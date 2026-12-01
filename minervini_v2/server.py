@@ -247,9 +247,18 @@ class ScannerAppState:
             with self._lock:
                 self._scanning = False
                 current = dict(self.scanner.get_progress())
-                stopped = self._stop_event.is_set() and current.get("phase") != "error"
-                phase = "stopped" if stopped else current.get("phase", "completed")
-                message = "تم إيقاف الفحص" if stopped else current.get("message", "اكتمل الفحص")
+                failed = self._last_error is not None
+                stopped = self._stop_event.is_set() and not failed
+                phase = (
+                    "error" if failed
+                    else "stopped" if stopped
+                    else current.get("phase", "completed")
+                )
+                message = (
+                    f"فشل الفحص: {self._last_error}" if failed
+                    else "تم إيقاف الفحص" if stopped
+                    else current.get("message", "اكتمل الفحص")
+                )
                 self.scanner._set_progress(
                     active=False,
                     phase=phase,
