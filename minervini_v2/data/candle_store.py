@@ -171,7 +171,7 @@ def sync_symbol(
             symbol,
             period=fetch_period,
             interval="1d",
-            auto_adjust=True,
+            auto_adjust=False,
         )
         fresh = _completed_only(fresh)
         if fresh.empty:
