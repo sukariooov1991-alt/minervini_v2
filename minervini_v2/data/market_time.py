@@ -27,32 +27,94 @@ def is_weekday(value: date) -> bool:
     return value.weekday() in TRADING_WEEKDAYS
 
 
-HOLIDAYS_2026: dict[date, str] = {
-    date(2026, 1, 1): "New Year's Day",
-    date(2026, 1, 19): "Martin Luther King, Jr. Day",
-    date(2026, 2, 16): "Presidents' Day (Washington's Birthday)",
-    date(2026, 4, 3): "Good Friday",
-    date(2026, 5, 25): "Memorial Day",
-    date(2026, 6, 19): "Juneteenth National Independence Day",
-    date(2026, 7, 3): "Independence Day (observed)",
-    date(2026, 9, 7): "Labor Day",
-    date(2026, 11, 26): "Thanksgiving Day",
-    date(2026, 12, 25): "Christmas Day",
-}
+def _observed(day: date) -> date:
+    if day.weekday() == 5:
+        return day - timedelta(days=1)
+    if day.weekday() == 6:
+        return day + timedelta(days=1)
+    return day
 
 
-EARLY_CLOSE_2026: dict[date, time] = {
-    date(2026, 11, 27): time(13, 0),
-    date(2026, 12, 24): time(13, 0),
-}
+def _nth_weekday(year: int, month: int, weekday: int, occurrence: int) -> date:
+    first = date(year, month, 1)
+    offset = (weekday - first.weekday()) % 7
+    return first + timedelta(days=offset + (occurrence - 1) * 7)
+
+
+def _last_weekday(year: int, month: int, weekday: int) -> date:
+    if month == 12:
+        last = date(year, 12, 31)
+    else:
+        last = date(year, month + 1, 1) - timedelta(days=1)
+    return last - timedelta(days=(last.weekday() - weekday) % 7)
+
+
+def _easter_sunday(year: int) -> date:
+    a = year % 19
+    b = year // 100
+    c = year % 100
+    d = b // 4
+    e = b % 4
+    f = (b + 8) // 25
+    g = (b - f + 1) // 3
+    h = (19 * a + b - d - g + 15) % 30
+    i = c // 4
+    k = c % 4
+    l = (32 + 2 * e + 2 * i - h - k) % 7
+    m = (a + 11 * h + 22 * l) // 451
+    month = (h + l - 7 * m + 114) // 31
+    day = ((h + l - 7 * m + 114) % 31) + 1
+    return date(year, month, day)
+
+
+def holidays_for_year(year: int) -> dict[date, str]:
+    independence = _observed(date(year, 7, 4))
+    holidays = {
+        _observed(date(year, 1, 1)): "New Year's Day",
+        _nth_weekday(year, 1, 0, 3): "Martin Luther King, Jr. Day",
+        _nth_weekday(year, 2, 0, 3): "Presidents' Day (Washington's Birthday)",
+        _easter_sunday(year) - timedelta(days=2): "Good Friday",
+        _last_weekday(year, 5, 0): "Memorial Day",
+        _observed(date(year, 6, 19)): "Juneteenth National Independence Day",
+        independence: "Independence Day",
+        _nth_weekday(year, 9, 0, 1): "Labor Day",
+        _nth_weekday(year, 11, 3, 4): "Thanksgiving Day",
+        _observed(date(year, 12, 25)): "Christmas Day",
+    }
+    if year < 2022:
+        holidays.pop(_observed(date(year, 6, 19)), None)
+    return holidays
+
+
+def _previous_weekday(value: date) -> date:
+    candidate = value - timedelta(days=1)
+    while candidate.weekday() >= 5:
+        candidate -= timedelta(days=1)
+    return candidate
+
+
+def early_closes_for_year(year: int) -> dict[date, time]:
+    thanksgiving = _nth_weekday(year, 11, 3, 4)
+    christmas_observed = _observed(date(year, 12, 25))
+    independence_observed = _observed(date(year, 7, 4))
+    days = {
+        thanksgiving + timedelta(days=1),
+        _previous_weekday(christmas_observed),
+        _previous_weekday(independence_observed),
+    }
+    return {
+        day: time(13, 0)
+        for day in days
+        if day.year == year and day.weekday() < 5 and day not in holidays_for_year(year)
+    }
 
 
 def is_holiday(value: date) -> bool:
-    return value in HOLIDAYS_2026
+    return value in holidays_for_year(value.year)
 
 
 def is_early_close(value: date) -> bool:
-    return value in EARLY_CLOSE_2026
+    return value in early_closes_for_year(value.year)
 
 
 def is_trading_day(value: date) -> bool:
@@ -60,7 +122,7 @@ def is_trading_day(value: date) -> bool:
 
 
 def regular_close_time(value: date) -> time:
-    return EARLY_CLOSE_2026.get(value, time(16, 0))
+    return early_closes_for_year(value.year).get(value, time(16, 0))
 
 
 PRE_MARKET_OPEN = time(4, 0)
