@@ -430,9 +430,11 @@ class MinerviniScanner:
         self.longbridge.subscribe(canonical)
         result["live_monitor_created"] = True
 
-    def start_watchlist_monitoring(self) -> Dict[str, str]:
+    def start_watchlist_monitoring(self, stop_callback=None) -> Dict[str, str]:
         errors: Dict[str, str] = {}
         for symbol in self.get_watchlist_symbols():
+            if stop_callback is not None and stop_callback():
+                break
             try:
                 self.start_live_monitoring(symbol)
             except Exception as exc:
@@ -603,7 +605,7 @@ class MinerviniScanner:
             self._evaluate_loaded_symbol(symbol, frame)
 
         if not (stop_callback and stop_callback()):
-            self.start_watchlist_monitoring()
+            self.start_watchlist_monitoring(stop_callback=stop_callback)
         if not (stop_callback and stop_callback()):
             qualified_cnt = len(self.get_watchlist_symbols())
             logger.info(
