@@ -447,7 +447,7 @@ class MinerviniScanner:
                 self.results[symbol]["live_monitor_error"] = str(exc)
         return errors
 
-    def scan_all(self, max_workers: int = 8, stop_callback=None) -> Dict[str, Dict[str, Any]]:
+    def scan_all(self, max_workers: int = 4, stop_callback=None) -> Dict[str, Dict[str, Any]]:
         total = len(SP500_SYMBOLS)
         logger.info("بدء فحص شامل | الموقع: MinerviniScanner.scan_all | المؤشر: %s | إجمالي الأسهم: %d", self.index_symbol, total)
         self._set_progress(
