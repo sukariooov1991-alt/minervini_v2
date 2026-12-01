@@ -1450,6 +1450,12 @@
         isScanning = true;
         startScanBtn.disabled = true;
         loadPersistedState();
+        // A fresh full scan is a new eligibility cycle: allow previously
+        // dismissed candidates to reappear if they qualify again.
+        dismissedSymbols.clear();
+        try {
+          localStorage.setItem(STORAGE_DISMISSED_KEY, "[]");
+        } catch (_) {}
         renderProgress(
           { active: true, phase: "market", message: "جاري الفحص", current_symbol: null, scanned_count: 0, total_count: 500, percent: 2 },
           true
