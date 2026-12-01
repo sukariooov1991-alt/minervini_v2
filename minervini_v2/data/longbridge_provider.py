@@ -20,6 +20,7 @@ class LongbridgeLiveProvider:
         self._subscribed_symbols: set[str] = set()
         self._latest_fields: Dict[str, dict] = {}
         self._session_dates: Dict[str, object] = {}
+        self._first_quote_logged: set[str] = set()
         self.on_alert = on_alert
 
     def _ensure_context(self):
@@ -101,6 +102,11 @@ class LongbridgeLiveProvider:
         self._ensure_context()
         self._context.subscribe(pending, [self._sub_type])
         self._subscribed_symbols.update(pending)
+        logging.getLogger("minervini_v2.longbridge").info(
+            "تم قبول اشتراك أسعار Longbridge | عدد الرموز: %d | الرموز: %s",
+            len(pending),
+            ",".join(pending),
+        )
 
     def unsubscribe(self, symbol: str) -> None:
         self.unsubscribe_many([symbol])
@@ -136,6 +142,12 @@ class LongbridgeLiveProvider:
         monitor = self._monitors.get(normalized)
         if monitor is None:
             return None
+        if normalized not in self._first_quote_logged:
+            self._first_quote_logged.add(normalized)
+            logging.getLogger("minervini_v2.longbridge").info(
+                "تم استلام أول تحديث سعر من Longbridge | الرمز: %s",
+                normalized,
+            )
 
         raw_timestamp = self._value(raw_quote, "timestamp")
         if raw_timestamp is None:
@@ -202,11 +214,13 @@ class LongbridgeLiveProvider:
                 self._subscribed_symbols.clear()
                 self._latest_fields.clear()
                 self._session_dates.clear()
+                self._first_quote_logged.clear()
                 self._monitors.clear()
                 self._symbol_aliases.clear()
         else:
             self._subscribed_symbols.clear()
             self._latest_fields.clear()
             self._session_dates.clear()
+            self._first_quote_logged.clear()
             self._monitors.clear()
             self._symbol_aliases.clear()
