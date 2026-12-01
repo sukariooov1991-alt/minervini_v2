@@ -512,7 +512,7 @@ class MinerviniScanner:
                 current_symbol=symbol,
                 scanned_count=completed,
                 total_count=total,
-                percent_override=round(50 * completed / max(total_downloads, 1)),
+                percent_override=max(2, round(50 * completed / max(total_downloads, 1))),
             )
 
         fetched = fetch_many(
