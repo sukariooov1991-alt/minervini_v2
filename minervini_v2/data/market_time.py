@@ -72,7 +72,9 @@ def holidays_for_year(year: int) -> dict[date, str]:
     if new_year.weekday() == 6:
         new_year += timedelta(days=1)
     elif new_year.weekday() == 5:
-        new_year = None
+        # When January 1 falls on Saturday, the exchange observes
+        # New Year's Day on the preceding Friday (December 31).
+        new_year -= timedelta(days=1)
 
     independence = _observed(date(year, 7, 4))
     holidays = {
