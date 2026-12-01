@@ -1164,6 +1164,31 @@
         if (refs.targetVal.textContent !== targetText) refs.targetVal.textContent = targetText;
       }
 
+      // Rank cards by the stock's technical setup only. Market caution is
+      // displayed on the card but must never demote an otherwise valid setup.
+      function cardPriority(item) {
+        if (!item || typeof item !== "object") return 0;
+        const trendOk = item.trend_ok !== false;
+        const vcpOk = item.vcp_ok === true || item.setup_path === "VCP_PATH";
+        const pullbackOk = item.pullback_ok === true || item.setup_path === "PULLBACK_PATH";
+        if (!trendOk) return 0;
+        if (vcpOk && pullbackOk) return 3;
+        if (vcpOk || pullbackOk) return 2;
+        return 1;
+      }
+
+      function reorderCardsBySetup() {
+        const previousPositions = new Map(cardOrder.map((symbol, index) => [symbol, index]));
+        cardOrder.sort((a, b) => {
+          const priorityDiff = cardPriority(cardsBySymbol.get(b)) - cardPriority(cardsBySymbol.get(a));
+          return priorityDiff || (previousPositions.get(a) - previousPositions.get(b));
+        });
+        cardOrder.forEach((symbol) => {
+          const refs = cardDomBySymbol.get(symbol);
+          if (refs && refs.card) cardsArea.appendChild(refs.card);
+        });
+      }
+
       function upsertCardIncremental(item) {
         if (!item || typeof item !== "object") return;
         const symbol = String(item.symbol || "AAPL").toUpperCase();
@@ -1181,6 +1206,7 @@
           cardsArea.appendChild(refs.card);
         }
         updateCardInPlace(refs, item);
+        reorderCardsBySetup();
         persistCardsState();
       }
 
