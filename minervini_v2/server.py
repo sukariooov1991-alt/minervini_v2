@@ -343,17 +343,6 @@ class ScannerAppState:
                 )
             else:
                 self._stop_event.clear()
-                self._scanning = False
-                current = dict(self.scanner.get_progress())
-                self.scanner._set_progress(
-                    active=False,
-                    phase="stopped",
-                    message="لا يوجد فحص نشط",
-                    current_symbol=current.get("current_symbol"),
-                    scanned_count=current.get("scanned_count", 0),
-                    total_count=current.get("total_count", 0),
-                    percent_override=current.get("percent", 0),
-                )
         self._publish_progress_if_changed()
         return self.status_payload()
 
