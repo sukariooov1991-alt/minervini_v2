@@ -80,6 +80,7 @@ def fetch_yahoo(
                     auto_adjust=auto_adjust,
                     progress=False,
                     threads=False,
+                    timeout=20,
                 )
 
             if df is None or df.empty:
