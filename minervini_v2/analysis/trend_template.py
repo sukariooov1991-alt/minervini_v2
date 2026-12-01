@@ -3,7 +3,6 @@ Mark Minervini - Trend Template
 """
 
 from typing import Any, Dict
-import numpy as np
 import pandas as pd
 
 
@@ -95,16 +94,10 @@ def check_trend_template(df: pd.DataFrame) -> Dict[str, Any]:
         )
 
     ma200_values = ma200_month.to_numpy(dtype=float)
-    x = np.arange(len(ma200_values), dtype=float)
-
-    ma200_slope = float(np.polyfit(x, ma200_values, 1)[0])
     ma200_month_start = float(ma200_values[0])
     ma200_month_end = float(ma200_values[-1])
 
-    ma200_rising_month = (
-        ma200_slope > 0
-        and ma200_month_end > ma200_month_start
-    )
+    ma200_rising_month = ma200_month_end > ma200_month_start
 
     last_252 = data.tail(252)
     low_52w = float(last_252["Low"].min())
@@ -153,7 +146,6 @@ def check_trend_template(df: pd.DataFrame) -> Dict[str, Any]:
             "ma200": round(current_ma200, 4),
             "ma200_one_month_start": round(ma200_month_start, 4),
             "ma200_one_month_end": round(ma200_month_end, 4),
-            "ma200_one_month_slope": round(ma200_slope, 6),
             "ma200_rising_one_month": ma200_rising_month,
         },
         "52_week": {
