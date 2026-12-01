@@ -202,7 +202,11 @@ class LongbridgeLiveProvider:
                 self._subscribed_symbols.clear()
                 self._latest_fields.clear()
                 self._session_dates.clear()
+                self._monitors.clear()
+                self._symbol_aliases.clear()
         else:
             self._subscribed_symbols.clear()
             self._latest_fields.clear()
             self._session_dates.clear()
+            self._monitors.clear()
+            self._symbol_aliases.clear()
