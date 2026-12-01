@@ -1,0 +1,1510 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#0b0d10" />
+  <title>minervini — الصفحة الرئيسية</title>
+  <style>
+    :root {
+      --bg-app: #0b0d10;
+      --bg-header: #07080a;
+      --bg-card: #12161e;
+      --bg-card-soft: #171c26;
+      --bg-pill: #101318;
+      --border-subtle: #232936;
+      --border-soft: #1d222d;
+      --text-main: #f3f5f8;
+      --text-muted: #9ea8b8;
+      --text-dim: #737e90;
+      --btn-scan-bg: #1236b8;
+      --btn-scan-hover: #1741d8;
+      --btn-scan-active: #0e2b94;
+      --btn-stop-bg: #8e1414;
+      --btn-stop-hover: #a81919;
+      --btn-stop-active: #720f0f;
+      --accent-green: #22c55e;
+      --accent-green-soft: rgba(34, 197, 94, 0.14);
+      --accent-green-border: rgba(34, 197, 94, 0.34);
+      --accent-green-text: #4ade80;
+      --accent-amber: #f59e0b;
+      --accent-amber-soft: rgba(245, 158, 11, 0.14);
+      --accent-amber-border: rgba(245, 158, 11, 0.34);
+      --accent-amber-text: #fbbf24;
+      --accent-red: #ef4444;
+      --accent-red-soft: rgba(239, 68, 68, 0.14);
+      --accent-red-border: rgba(239, 68, 68, 0.34);
+      --accent-red-text: #f87171;
+      --accent-blue-soft: rgba(59, 130, 246, 0.15);
+      --accent-blue-text: #60a5fa;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      min-height: 100%;
+      background-color: var(--bg-app);
+      color: var(--text-main);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans Arabic", Tahoma, sans-serif;
+      direction: rtl;
+      text-align: right;
+    }
+
+    .app-shell {
+      width: 100%;
+      max-width: 520px;
+      margin: 0 auto;
+      min-height: 100dvh;
+      background-color: var(--bg-app);
+      display: flex;
+      flex-direction: column;
+    }
+
+    .top-bar {
+      background-color: var(--bg-header);
+      padding: 16px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      position: sticky;
+      top: 0;
+      z-index: 20;
+    }
+
+    .brand-title {
+      margin: 0;
+      font-size: 1.25rem;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+      color: #ffffff;
+      direction: ltr;
+    }
+
+    .main-content {
+      padding: 14px 12px 28px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      flex: 1;
+    }
+
+    .status-row {
+      display: flex;
+      align-items: center;
+      justify-content: flex-start;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .market-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background-color: var(--bg-pill);
+      border: 1px solid var(--border-subtle);
+      border-radius: 10px;
+      padding: 9px 14px;
+      font-size: 0.92rem;
+      font-weight: 500;
+      color: var(--text-main);
+      line-height: 1.35;
+    }
+
+    .status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background-color: var(--accent-amber);
+      flex-shrink: 0;
+    }
+
+    .status-dot.open {
+      background-color: var(--accent-green);
+    }
+
+    .status-dot.closed {
+      background-color: var(--accent-red);
+    }
+
+    .action-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+      width: 100%;
+    }
+
+    .action-btn {
+      width: 100%;
+      min-height: 46px;
+      padding: 11px 14px;
+      border: none;
+      border-radius: 10px;
+      font-family: inherit;
+      font-size: 0.98rem;
+      font-weight: 600;
+      color: #ffffff;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      transition: background-color 0.15s ease, transform 0.08s ease, opacity 0.15s ease;
+    }
+
+    .action-btn:active {
+      transform: scale(0.985);
+    }
+
+    .action-btn:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+
+    .btn-stop {
+      background-color: var(--btn-stop-bg);
+    }
+
+    .btn-stop:hover:not(:disabled) {
+      background-color: var(--btn-stop-hover);
+    }
+
+    .btn-stop:active:not(:disabled) {
+      background-color: var(--btn-stop-active);
+    }
+
+    .btn-scan {
+      background-color: var(--btn-scan-bg);
+    }
+
+    .btn-scan:hover:not(:disabled) {
+      background-color: var(--btn-scan-hover);
+    }
+
+    .btn-scan:active:not(:disabled) {
+      background-color: var(--btn-scan-active);
+    }
+
+        .progress-box {
+      display: none;
+      flex-direction: column;
+      gap: 8px;
+      background-color: var(--bg-card);
+      border: 1px solid var(--border-subtle);
+      border-radius: 12px;
+      padding: 11px 13px;
+    }
+
+    .progress-box.visible {
+      display: flex;
+    }
+
+    .progress-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 0.84rem;
+    }
+
+    .progress-status-group {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      min-width: 0;
+    }
+
+    .spinner-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background-color: var(--accent-blue-text);
+      box-shadow: 0 0 0 0 rgba(96, 165, 250, 0.65);
+      animation: pulseDot 1.3s infinite;
+      flex-shrink: 0;
+    }
+
+    .progress-box:not(.running) .spinner-dot {
+      animation: none;
+      background-color: var(--text-muted);
+      box-shadow: none;
+    }
+
+    @keyframes pulseDot {
+      0% { box-shadow: 0 0 0 0 rgba(96, 165, 250, 0.65); }
+      70% { box-shadow: 0 0 0 7px rgba(96, 165, 250, 0); }
+      100% { box-shadow: 0 0 0 0 rgba(96, 165, 250, 0); }
+    }
+
+    .progress-msg {
+      font-weight: 700;
+      color: var(--text-main);
+      white-space: nowrap;
+    }
+
+    .progress-symbol {
+      font-weight: 800;
+      color: var(--accent-blue-text);
+      background-color: var(--accent-blue-soft);
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      direction: ltr;
+      unicode-bidi: isolate;
+      white-space: nowrap;
+    }
+
+    .progress-counter {
+      font-size: 0.78rem;
+      font-weight: 700;
+      color: var(--text-muted);
+      direction: ltr;
+      unicode-bidi: isolate;
+      white-space: nowrap;
+    }
+
+    .progress-track {
+      width: 100%;
+      height: 8px;
+      background-color: var(--bg-card-soft);
+      border-radius: 999px;
+      overflow: hidden;
+      border: 1px solid var(--border-soft);
+    }
+
+    .progress-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, #1236b8 0%, #3b82f6 100%);
+      border-radius: 999px;
+      transition: width 0.25s ease;
+    }
+
+    .cards-area {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      margin-top: 2px;
+    }
+
+    .stock-card {
+      background-color: var(--bg-card);
+      border: 1px solid var(--border-subtle);
+      border-radius: 14px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .card-header-grid {
+      display: grid;
+      grid-template-columns: minmax(66px, auto) 1fr auto auto;
+      align-items: center;
+      gap: 8px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid var(--border-soft);
+    }
+
+    .col-label {
+      font-size: 0.7rem;
+      color: var(--text-dim);
+      margin-bottom: 3px;
+      line-height: 1.2;
+    }
+
+    .symbol-block {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+    }
+
+    .symbol-code {
+      font-size: 1rem;
+      font-weight: 800;
+      color: #ffffff;
+      line-height: 1.15;
+      direction: ltr;
+    }
+
+    .symbol-name {
+      font-size: 0.72rem;
+      color: var(--text-muted);
+      line-height: 1.25;
+      margin-top: 1px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 78px;
+    }
+
+    .price-block {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      min-width: 0;
+    }
+
+    .price-value {
+      font-size: 0.98rem;
+      font-weight: 800;
+      color: #ffffff;
+      line-height: 1.15;
+      direction: ltr;
+      unicode-bidi: isolate;
+    }
+
+    .price-change {
+      font-size: 0.69rem;
+      font-weight: 600;
+      line-height: 1.25;
+      margin-top: 2px;
+      direction: ltr;
+      unicode-bidi: isolate;
+      white-space: nowrap;
+    }
+
+    .price-change.up {
+      color: var(--accent-green-text);
+    }
+
+    .price-change.down {
+      color: var(--accent-red-text);
+    }
+
+    .volume-block {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+
+    .vol-bars {
+      display: inline-flex;
+      align-items: flex-end;
+      gap: 2px;
+      height: 16px;
+      margin-bottom: 2px;
+    }
+
+    .vol-bar {
+      width: 3px;
+      border-radius: 1.5px;
+      background-color: var(--accent-blue-text);
+      opacity: 0.55;
+    }
+
+    .vol-bar.active {
+      opacity: 1;
+      background-color: #60a5fa;
+    }
+
+    .vol-value {
+      font-size: 0.74rem;
+      font-weight: 700;
+      color: var(--text-main);
+      line-height: 1.2;
+      direction: ltr;
+      unicode-bidi: isolate;
+      white-space: nowrap;
+    }
+
+    .status-actions {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .status-col {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+
+    .confirm-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 4px 8px;
+      border-radius: 999px;
+      font-size: 0.72rem;
+      font-weight: 700;
+      white-space: nowrap;
+      border: 1px solid transparent;
+    }
+
+    .confirm-pill.ok {
+      background-color: var(--accent-green-soft);
+      color: var(--accent-green-text);
+      border-color: var(--accent-green-border);
+    }
+
+    .confirm-pill.wait {
+      background-color: var(--accent-amber-soft);
+      color: var(--accent-amber-text);
+      border-color: var(--accent-amber-border);
+    }
+
+    .confirm-pill.no {
+      background-color: var(--accent-red-soft);
+      color: var(--accent-red-text);
+      border-color: var(--accent-red-border);
+    }
+
+    .delete-btn {
+      width: 28px;
+      height: 28px;
+      border-radius: 8px;
+      border: 1px solid var(--border-subtle);
+      background-color: var(--bg-card-soft);
+      color: var(--text-muted);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+    }
+
+    .delete-btn:hover {
+      background-color: var(--accent-red-soft);
+      border-color: var(--accent-red-border);
+      color: var(--accent-red-text);
+    }
+
+    .criteria-row {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 6px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid var(--border-soft);
+    }
+
+    .criterion-box {
+      background-color: var(--bg-card-soft);
+      border: 1px solid var(--border-soft);
+      border-radius: 10px;
+      padding: 7px 5px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      min-width: 0;
+    }
+
+    .criterion-head {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 3px;
+      text-align: center;
+    }
+
+    .criterion-icon {
+      width: 16px;
+      height: 16px;
+      color: var(--accent-blue-text);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .criterion-title {
+      font-size: 0.69rem;
+      font-weight: 700;
+      color: var(--text-main);
+      line-height: 1.2;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 100%;
+    }
+
+    .criterion-sub {
+      font-size: 0.61rem;
+      color: var(--text-dim);
+      line-height: 1.15;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 100%;
+    }
+
+    .mini-badge {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 3px;
+      padding: 3px 6px;
+      border-radius: 999px;
+      font-size: 0.66rem;
+      font-weight: 700;
+      line-height: 1.15;
+      white-space: nowrap;
+      border: 1px solid transparent;
+    }
+
+    .mini-badge.ok {
+      background-color: var(--accent-green-soft);
+      color: var(--accent-green-text);
+      border-color: var(--accent-green-border);
+    }
+
+    .mini-badge.wait {
+      background-color: var(--accent-amber-soft);
+      color: var(--accent-amber-text);
+      border-color: var(--accent-amber-border);
+    }
+
+    .mini-badge.no {
+      background-color: var(--accent-red-soft);
+      color: var(--accent-red-text);
+      border-color: var(--accent-red-border);
+    }
+
+    .entry-footer {
+      background-color: var(--bg-card-soft);
+      border: 1px solid var(--border-soft);
+      border-radius: 10px;
+      padding: 8px 10px;
+      display: grid;
+      grid-template-columns: 1.15fr 0.95fr 1fr 0.95fr;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .entry-footer.ready {
+      background-color: rgba(34, 197, 94, 0.08);
+      border-color: var(--accent-green-border);
+    }
+
+    .ready-block {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      min-width: 0;
+    }
+
+    .check-circle {
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      background-color: var(--accent-green);
+      color: #07110a;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 0.78rem;
+      font-weight: 900;
+      flex-shrink: 0;
+    }
+
+    .check-circle.pending {
+      background-color: var(--accent-amber);
+      color: #161004;
+    }
+
+    .ready-texts {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+    }
+
+    .ready-main {
+      font-size: 0.76rem;
+      font-weight: 800;
+      color: var(--accent-green-text);
+      line-height: 1.2;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .ready-main.pending {
+      color: var(--accent-amber-text);
+    }
+
+    .ready-sub {
+      font-size: 0.62rem;
+      color: var(--text-muted);
+      line-height: 1.2;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .trade-metric {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      border-right: 1px solid var(--border-subtle);
+      padding-right: 6px;
+      min-width: 0;
+    }
+
+    .trade-label {
+      font-size: 0.62rem;
+      color: var(--text-muted);
+      line-height: 1.15;
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      white-space: nowrap;
+    }
+
+    .trade-val {
+      font-size: 0.75rem;
+      font-weight: 800;
+      color: #ffffff;
+      line-height: 1.25;
+      margin-top: 2px;
+      direction: ltr;
+      unicode-bidi: isolate;
+      white-space: nowrap;
+    }
+
+    .trade-val.stop {
+      color: var(--accent-red-text);
+    }
+
+    .trade-val.zone {
+      color: var(--accent-blue-text);
+      font-size: 0.7rem;
+    }
+
+    .trade-val.target {
+      color: var(--accent-green-text);
+    }
+
+    .trade-note {
+      font-size: 0.58rem;
+      color: var(--text-dim);
+      line-height: 1.1;
+      white-space: nowrap;
+    }
+
+    .empty-state {
+      color: var(--text-muted);
+      font-size: 0.85rem;
+      padding: 6px 2px;
+    }
+
+    @media (max-width: 420px) {
+      .card-header-grid {
+        grid-template-columns: auto 1fr auto;
+      }
+
+      .volume-block {
+        display: none;
+      }
+
+      .criteria-row {
+        gap: 4px;
+      }
+
+      .criterion-box {
+        padding: 6px 3px;
+      }
+
+      .entry-footer {
+        grid-template-columns: 1fr 1fr;
+        gap: 8px;
+      }
+
+      .trade-metric {
+        border-right: none;
+        padding-right: 0;
+        align-items: flex-start;
+        text-align: right;
+        background-color: rgba(255, 255, 255, 0.02);
+        border-radius: 8px;
+        padding: 6px 8px;
+      }
+    }
+
+    @media (max-width: 360px) {
+      .action-grid {
+        grid-template-columns: 1fr;
+      }
+
+      .market-pill {
+        width: 100%;
+        justify-content: center;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <header class="top-bar">
+      <h1 class="brand-title">minervini</h1>
+    </header>
+
+    <main class="main-content">
+      <div class="status-row">
+        <div id="marketStatusPill" class="market-pill" role="status" aria-live="polite">
+          <span id="marketDot" class="status-dot"></span>
+          <span id="marketStatusText">حالة السوق: قبل الافتتاح</span>
+        </div>
+      </div>
+
+      <div class="action-grid">
+        <button id="stopScanBtn" type="button" class="action-btn btn-stop">
+          إيقاف الفحص
+        </button>
+        <button id="startScanBtn" type="button" class="action-btn btn-scan">
+          فحص
+        </button>
+      </div>
+
+      <div id="progressBox" class="progress-box" role="region" aria-label="شريط تقدم الفحص">
+        <div class="progress-top">
+          <div class="progress-status-group">
+            <span class="spinner-dot" aria-hidden="true"></span>
+            <span id="progressMessage" class="progress-msg">جاري الفحص</span>
+            <span id="progressSymbol" class="progress-symbol" style="display:none;"></span>
+          </div>
+          <span id="progressCounter" class="progress-counter">0/500 (0%)</span>
+        </div>
+        <div class="progress-track">
+          <div id="progressFill" class="progress-fill"></div>
+        </div>
+      </div>
+
+      <section id="cardsArea" class="cards-area" aria-label="بطاقات الأسهم"></section>
+    </main>
+  </div>
+
+  <script>
+    (function () {
+      const marketDot = document.getElementById("marketDot");
+      const marketStatusText = document.getElementById("marketStatusText");
+      const startScanBtn = document.getElementById("startScanBtn");
+      const stopScanBtn = document.getElementById("stopScanBtn");
+      const progressBox = document.getElementById("progressBox");
+      const progressMessage = document.getElementById("progressMessage");
+      const progressSymbol = document.getElementById("progressSymbol");
+      const progressCounter = document.getElementById("progressCounter");
+      const progressFill = document.getElementById("progressFill");
+      const cardsArea = document.getElementById("cardsArea");
+
+      const SESSION_LABELS = {
+        PRE_MARKET: { label: "قبل الافتتاح", state: "warm" },
+        REGULAR: { label: "السوق مفتوح", state: "open" },
+        AFTER_HOURS: { label: "بعد الإغلاق", state: "warm" },
+        OVERNIGHT: { label: "تداول ليلي", state: "warm" },
+        MAINTENANCE: { label: "صيانة النظام", state: "closed" },
+        CLOSED: { label: "السوق مغلق", state: "closed" }
+      };
+
+      let scanAbortController = null;
+      let pollTimerId = null;
+      let wsReconnectTimerId = null;
+      let wsSocket = null;
+      let isScanning = false;
+      const STORAGE_CARDS_KEY = "minervini_saved_cards_v1";
+      const STORAGE_DISMISSED_KEY = "minervini_dismissed_symbols_v1";
+      const cardOrder = [];
+      const cardsBySymbol = new Map();
+      const cardDomBySymbol = new Map();
+      const dismissedSymbols = new Set();
+
+      function loadPersistedState() {
+        try {
+          const rawDismissed = localStorage.getItem(STORAGE_DISMISSED_KEY);
+          if (rawDismissed) {
+            const arr = JSON.parse(rawDismissed);
+            if (Array.isArray(arr)) {
+              arr.forEach((s) => {
+                if (s) dismissedSymbols.add(String(s).toUpperCase());
+              });
+            }
+          }
+        } catch (_) {}
+        try {
+          const rawCards = localStorage.getItem(STORAGE_CARDS_KEY);
+          if (rawCards) {
+            const parsed = JSON.parse(rawCards);
+            if (Array.isArray(parsed)) {
+              parsed.forEach((item) => {
+                if (item && item.symbol) {
+                  const sym = String(item.symbol).toUpperCase();
+                  if (!dismissedSymbols.has(sym)) {
+                    upsertCardIncremental(item);
+                  }
+                }
+              });
+            }
+          }
+        } catch (_) {}
+      }
+
+      function persistCardsState() {
+        try {
+          const list = cardOrder
+            .map((sym) => cardsBySymbol.get(sym))
+            .filter((item) => item && item.symbol && !dismissedSymbols.has(String(item.symbol).toUpperCase()));
+          localStorage.setItem(STORAGE_CARDS_KEY, JSON.stringify(list));
+          localStorage.setItem(STORAGE_DISMISSED_KEY, JSON.stringify(Array.from(dismissedSymbols)));
+        } catch (_) {}
+      }
+
+      function renderProgress(prog, fallbackRunning) {
+        const p = prog && typeof prog === "object" ? prog : {};
+        const running = Boolean(fallbackRunning || p.active);
+        const phase = p.phase || (running ? "analyzing" : "idle");
+        const scanned = Number.isFinite(Number(p.scanned_count)) ? Number(p.scanned_count) : 0;
+        const total = Number.isFinite(Number(p.total_count)) && Number(p.total_count) > 0 ? Number(p.total_count) : 500;
+        const pct = Number.isFinite(Number(p.percent))
+          ? Math.max(0, Math.min(100, Number(p.percent)))
+          : Math.round((scanned / total) * 100);
+
+        if (!running && phase === "idle") {
+          progressBox.classList.remove("visible", "running");
+          progressFill.style.width = "0%";
+          return;
+        }
+
+        progressBox.classList.add("visible");
+        progressBox.classList.toggle("running", running);
+        progressMessage.textContent = p.message || (running ? "جاري الفحص" : "اكتمل الفحص");
+
+        if (p.current_symbol) {
+          progressSymbol.style.display = "inline-block";
+          progressSymbol.textContent = String(p.current_symbol);
+        } else {
+          progressSymbol.style.display = "none";
+          progressSymbol.textContent = "";
+        }
+
+        progressCounter.textContent = `${scanned}/${total} (${pct}%)`;
+        progressFill.style.width = `${pct}%`;
+      }
+
+      function clearPollTimer() {
+        if (pollTimerId !== null) {
+          clearTimeout(pollTimerId);
+          pollTimerId = null;
+        }
+      }
+
+      function setMarketStatus(sessionKeyOrLabel) {
+        const mapped = SESSION_LABELS[sessionKeyOrLabel];
+        if (mapped) {
+          marketStatusText.textContent = `حالة السوق: ${mapped.label}`;
+          marketDot.className = `status-dot ${mapped.state === "open" ? "open" : mapped.state === "closed" ? "closed" : ""}`;
+          return;
+        }
+        marketStatusText.textContent = `حالة السوق: ${sessionKeyOrLabel || "قبل الافتتاح"}`;
+        marketDot.className = "status-dot";
+      }
+
+      function formatVolume(val) {
+        if (val == null || Number.isNaN(Number(val))) return "—";
+        if (typeof val === "string") return val;
+        const num = Number(val);
+        if (num >= 1e9) return `${(num / 1e9).toFixed(1)}B`;
+        if (num >= 1e6) return `${(num / 1e6).toFixed(1)}M`;
+        if (num >= 1e3) return `${(num / 1e3).toFixed(1)}K`;
+        return num.toFixed(0);
+      }
+
+      function formatPrice(val) {
+        if (val == null || Number.isNaN(Number(val))) return "—";
+        return Number(val).toFixed(2);
+      }
+
+      function createVolumeBars() {
+        const wrap = document.createElement("div");
+        wrap.className = "vol-bars";
+        const heights = [45, 70, 55, 85, 100, 65];
+        heights.forEach((h, idx) => {
+          const bar = document.createElement("span");
+          bar.className = `vol-bar ${idx >= 3 ? "active" : ""}`;
+          bar.style.height = `${h}%`;
+          wrap.appendChild(bar);
+        });
+        return wrap;
+      }
+
+      function createCriterionBox(title, subtitle, iconType) {
+        const box = document.createElement("div");
+        box.className = "criterion-box";
+
+        const head = document.createElement("div");
+        head.className = "criterion-head";
+
+        const icon = document.createElement("span");
+        icon.className = "criterion-icon";
+        if (iconType === "market") {
+          icon.textContent = "📈";
+        } else if (iconType === "trend") {
+          icon.textContent = "📋";
+        } else if (iconType === "vcp") {
+          icon.textContent = "📐";
+        } else {
+          icon.textContent = "↩️";
+        }
+
+        const t = document.createElement("span");
+        t.className = "criterion-title";
+        t.textContent = title;
+
+        const sub = document.createElement("span");
+        sub.className = "criterion-sub";
+        sub.textContent = subtitle;
+
+        head.appendChild(icon);
+        head.appendChild(t);
+        head.appendChild(sub);
+
+        const badge = document.createElement("span");
+        badge.className = "mini-badge wait";
+
+        box.appendChild(head);
+        box.appendChild(badge);
+        return { box, badge };
+      }
+
+      function createTradeMetric(labelText, extraClass, noteText) {
+        const col = document.createElement("div");
+        col.className = "trade-metric";
+
+        const lbl = document.createElement("span");
+        lbl.className = "trade-label";
+        lbl.textContent = labelText;
+
+        const val = document.createElement("span");
+        val.className = `trade-val ${extraClass || ""}`.trim();
+
+        col.appendChild(lbl);
+        col.appendChild(val);
+
+        let note = null;
+        if (noteText) {
+          note = document.createElement("span");
+          note.className = "trade-note";
+          note.textContent = noteText;
+          col.appendChild(note);
+        }
+
+        return { col, val, note };
+      }
+
+      function removeCardElement(symbol, notifyServer) {
+        const sym = String(symbol || "").toUpperCase();
+        if (!sym) return;
+        dismissedSymbols.add(sym);
+        const idx = cardOrder.indexOf(sym);
+        if (idx !== -1) cardOrder.splice(idx, 1);
+        cardsBySymbol.delete(sym);
+        const refs = cardDomBySymbol.get(sym);
+        if (refs && refs.card && refs.card.parentNode) {
+          refs.card.parentNode.removeChild(refs.card);
+        }
+        cardDomBySymbol.delete(sym);
+        persistCardsState();
+        if (notifyServer !== false) {
+          fetch("/api/cards/delete", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ symbol: sym })
+          }).catch(() => {});
+        }
+      }
+
+      function buildCardDom(symbol) {
+        const card = document.createElement("article");
+        card.className = "stock-card";
+        card.dataset.symbol = symbol;
+
+        const headerGrid = document.createElement("div");
+        headerGrid.className = "card-header-grid";
+
+        const symBlock = document.createElement("div");
+        symBlock.className = "symbol-block";
+        const symCode = document.createElement("span");
+        symCode.className = "symbol-code";
+        symCode.textContent = symbol;
+        const symName = document.createElement("span");
+        symName.className = "symbol-name";
+        symBlock.appendChild(symCode);
+        symBlock.appendChild(symName);
+
+        const priceBlock = document.createElement("div");
+        priceBlock.className = "price-block";
+        const pLbl = document.createElement("span");
+        pLbl.className = "col-label";
+        pLbl.textContent = "السعر اللحظي";
+        const pVal = document.createElement("span");
+        pVal.className = "price-value";
+        const pChg = document.createElement("span");
+        pChg.className = "price-change up";
+        priceBlock.appendChild(pLbl);
+        priceBlock.appendChild(pVal);
+        priceBlock.appendChild(pChg);
+
+        const volBlock = document.createElement("div");
+        volBlock.className = "volume-block";
+        const vLbl = document.createElement("span");
+        vLbl.className = "col-label";
+        vLbl.textContent = "حجم التداول";
+        const vBars = createVolumeBars();
+        const vVal = document.createElement("span");
+        vVal.className = "vol-value";
+        volBlock.appendChild(vLbl);
+        volBlock.appendChild(vBars);
+        volBlock.appendChild(vVal);
+
+        const statusCol = document.createElement("div");
+        statusCol.className = "status-col";
+        const sLbl = document.createElement("span");
+        sLbl.className = "col-label";
+        sLbl.textContent = "الحالة";
+
+        const statusActions = document.createElement("div");
+        statusActions.className = "status-actions";
+
+        const statusPill = document.createElement("span");
+        statusPill.className = "confirm-pill wait";
+
+        const delBtn = document.createElement("button");
+        delBtn.type = "button";
+        delBtn.className = "delete-btn";
+        delBtn.title = "حذف البطاقة";
+        delBtn.setAttribute("aria-label", `حذف بطاقة ${symbol}`);
+        delBtn.textContent = "🗑";
+        delBtn.addEventListener("click", () => {
+          removeCardElement(symbol, true);
+        });
+
+        statusActions.appendChild(statusPill);
+        statusActions.appendChild(delBtn);
+        statusCol.appendChild(sLbl);
+        statusCol.appendChild(statusActions);
+
+        headerGrid.appendChild(symBlock);
+        headerGrid.appendChild(priceBlock);
+        headerGrid.appendChild(volBlock);
+        headerGrid.appendChild(statusCol);
+
+        const criteriaRow = document.createElement("div");
+        criteriaRow.className = "criteria-row";
+
+        const cMarket = createCriterionBox("حالة السوق", "Market Status", "market");
+        const cTrend = createCriterionBox("Trend Template", "Trend Template", "trend");
+        const cVcp = createCriterionBox("VCP", "VCP", "vcp");
+        const cPullback = createCriterionBox("Pullback", "Pullback", "pullback");
+
+        criteriaRow.appendChild(cMarket.box);
+        criteriaRow.appendChild(cTrend.box);
+        criteriaRow.appendChild(cVcp.box);
+        criteriaRow.appendChild(cPullback.box);
+
+        const footer = document.createElement("div");
+        footer.className = "entry-footer";
+
+        const readyBlock = document.createElement("div");
+        readyBlock.className = "ready-block";
+
+        const circle = document.createElement("span");
+        circle.className = "check-circle pending";
+
+        const readyTexts = document.createElement("div");
+        readyTexts.className = "ready-texts";
+
+        const rMain = document.createElement("span");
+        rMain.className = "ready-main pending";
+
+        const rSub = document.createElement("span");
+        rSub.className = "ready-sub";
+
+        readyTexts.appendChild(rMain);
+        readyTexts.appendChild(rSub);
+        readyBlock.appendChild(circle);
+        readyBlock.appendChild(readyTexts);
+
+        const mStop = createTradeMetric("🛡 وقف الخسارة", "stop", "(أو حسب القاع الهيكلي)");
+        const mZone = createTradeMetric("🎯 نطاق الشراء", "zone", "");
+        const mTarget = createTradeMetric("🏆 السعر المستهدف", "target", "");
+
+        footer.appendChild(readyBlock);
+        footer.appendChild(mStop.col);
+        footer.appendChild(mZone.col);
+        footer.appendChild(mTarget.col);
+
+        card.appendChild(headerGrid);
+        card.appendChild(criteriaRow);
+        card.appendChild(footer);
+
+        const refs = {
+          card,
+          symCode,
+          symName,
+          pVal,
+          pChg,
+          vVal,
+          statusPill,
+          cMarketBadge: cMarket.badge,
+          cTrendBadge: cTrend.badge,
+          cVcpBadge: cVcp.badge,
+          cPullbackBadge: cPullback.badge,
+          footer,
+          circle,
+          rMain,
+          rSub,
+          stopVal: mStop.val,
+          stopNote: mStop.note,
+          zoneVal: mZone.val,
+          targetVal: mTarget.val
+        };
+        cardDomBySymbol.set(symbol, refs);
+        return refs;
+      }
+
+      function updateCardInPlace(refs, item) {
+        const symbol = item.symbol || refs.symCode.textContent || "AAPL";
+        const nameText = item.company_name || item.name || item.symbol || "";
+        if (refs.symCode.textContent !== symbol) refs.symCode.textContent = symbol;
+        if (refs.symName.textContent !== nameText) refs.symName.textContent = nameText;
+
+        const priceStr = formatPrice(item.price ?? item.last_price);
+        if (refs.pVal.textContent !== priceStr) refs.pVal.textContent = priceStr;
+
+        const chgVal = item.change_text || (
+          item.change != null && item.change_pct != null
+            ? `${Number(item.change) >= 0 ? "▲ +" : "▼ "}${Number(item.change).toFixed(2)} (${Number(item.change_pct) >= 0 ? "+" : ""}${Number(item.change_pct).toFixed(2)}%)`
+            : ""
+        );
+        const isDown = String(chgVal).includes("-") || String(chgVal).includes("▼");
+        const nextChgClass = `price-change ${isDown ? "down" : "up"}`;
+        if (refs.pChg.className !== nextChgClass) refs.pChg.className = nextChgClass;
+        if (refs.pChg.textContent !== chgVal) refs.pChg.textContent = chgVal;
+
+        const volStr = formatVolume(item.volume ?? item.last_volume);
+        if (refs.vVal.textContent !== volStr) refs.vVal.textContent = volStr;
+
+        const isConfirmed =
+          item.confirmed === true ||
+          item.stage === "READY_FOR_LIVE_MONITORING" ||
+          item.status_label === "تأكيد";
+        const nextPillClass = `confirm-pill ${isConfirmed ? "ok" : "wait"}`;
+        const nextPillText = item.status_label || (isConfirmed ? "تأكيد ✓" : "متابعة");
+        if (refs.statusPill.className !== nextPillClass) refs.statusPill.className = nextPillClass;
+        if (refs.statusPill.textContent !== nextPillText) refs.statusPill.textContent = nextPillText;
+
+        const marketFavorable = item.market_favorable !== false;
+        const mBadgeCls = `mini-badge ${marketFavorable ? "ok" : "wait"}`;
+        const mBadgeTxt = item.market_label || (marketFavorable ? "صاعد ↑" : "حذر");
+        if (refs.cMarketBadge.className !== mBadgeCls) refs.cMarketBadge.className = mBadgeCls;
+        if (refs.cMarketBadge.textContent !== mBadgeTxt) refs.cMarketBadge.textContent = mBadgeTxt;
+
+        const trendOk = item.trend_ok !== false;
+        const tBadgeCls = `mini-badge ${trendOk ? "ok" : "no"}`;
+        const tBadgeTxt = item.trend_label || (trendOk ? "متوافق ✓" : "غير مكتمل");
+        if (refs.cTrendBadge.className !== tBadgeCls) refs.cTrendBadge.className = tBadgeCls;
+        if (refs.cTrendBadge.textContent !== tBadgeTxt) refs.cTrendBadge.textContent = tBadgeTxt;
+
+        const vcpOk = item.vcp_ok === true || item.setup_path === "VCP_PATH";
+        const vBadgeCls = `mini-badge ${vcpOk ? "ok" : "wait"}`;
+        const vBadgeTxt = item.vcp_label || (vcpOk ? "متوافق ✓" : "انتظار");
+        if (refs.cVcpBadge.className !== vBadgeCls) refs.cVcpBadge.className = vBadgeCls;
+        if (refs.cVcpBadge.textContent !== vBadgeTxt) refs.cVcpBadge.textContent = vBadgeTxt;
+
+        const pullbackOk = item.pullback_ok === true || item.setup_path === "PULLBACK_PATH";
+        const pBadgeCls = `mini-badge ${pullbackOk ? "ok" : "wait"}`;
+        const pBadgeTxt = item.pullback_label || (pullbackOk ? "متوافق ✓" : "انتظار");
+        if (refs.cPullbackBadge.className !== pBadgeCls) refs.cPullbackBadge.className = pBadgeCls;
+        if (refs.cPullbackBadge.textContent !== pBadgeTxt) refs.cPullbackBadge.textContent = pBadgeTxt;
+
+        const isReady = item.stage === "READY_FOR_LIVE_MONITORING" || item.ready_for_entry === true;
+        const nextFooterCls = `entry-footer ${isReady ? "ready" : ""}`;
+        if (refs.footer.className !== nextFooterCls) refs.footer.className = nextFooterCls;
+
+        const nextCircleCls = `check-circle ${isReady ? "" : "pending"}`;
+        const nextCircleTxt = isReady ? "✓" : "•";
+        if (refs.circle.className !== nextCircleCls) refs.circle.className = nextCircleCls;
+        if (refs.circle.textContent !== nextCircleTxt) refs.circle.textContent = nextCircleTxt;
+
+        const nextMainCls = `ready-main ${isReady ? "" : "pending"}`;
+        const nextMainTxt = item.ready_title || (isReady ? "جاهز للدخول" : "قيد المتابعة");
+        const nextSubTxt = item.ready_subtitle || (isReady ? "السهم استوفى شروط الدخول" : "بانتظار اكتمال الشروط");
+        if (refs.rMain.className !== nextMainCls) refs.rMain.className = nextMainCls;
+        if (refs.rMain.textContent !== nextMainTxt) refs.rMain.textContent = nextMainTxt;
+        if (refs.rSub.textContent !== nextSubTxt) refs.rSub.textContent = nextSubTxt;
+
+        const stopText = item.stop_loss != null ? formatPrice(item.stop_loss) : "—";
+        const zoneText = (item.entry_zone_low != null && item.entry_zone_high != null)
+          ? `${formatPrice(item.entry_zone_low)}–${formatPrice(item.entry_zone_high)}`
+          : (item.entry_zone || "—");
+        const targetText = item.target != null ? formatPrice(item.target) : "—";
+        const noteText = item.stop_note || "(أو حسب القاع الهيكلي)";
+
+        if (refs.stopVal.textContent !== stopText) refs.stopVal.textContent = stopText;
+        if (refs.stopNote && refs.stopNote.textContent !== noteText) refs.stopNote.textContent = noteText;
+        if (refs.zoneVal.textContent !== zoneText) refs.zoneVal.textContent = zoneText;
+        if (refs.targetVal.textContent !== targetText) refs.targetVal.textContent = targetText;
+      }
+
+      function upsertCardIncremental(item) {
+        if (!item || typeof item !== "object") return;
+        const symbol = String(item.symbol || "AAPL").toUpperCase();
+        if (dismissedSymbols.has(symbol)) return;
+        cardsBySymbol.set(symbol, item);
+
+        let refs = cardDomBySymbol.get(symbol);
+        if (!refs) {
+          const emptyNote = cardsArea.querySelector(".empty-state");
+          if (emptyNote && emptyNote.parentNode) {
+            emptyNote.parentNode.removeChild(emptyNote);
+          }
+          cardOrder.push(symbol);
+          refs = buildCardDom(symbol);
+          cardsArea.appendChild(refs.card);
+        }
+        updateCardInPlace(refs, item);
+        persistCardsState();
+      }
+
+      function applyCardsSnapshot(items, resetMissing) {
+        const list = Array.isArray(items) ? items : [];
+        if (resetMissing) {
+          const incomingSet = new Set(list.map((it) => it && it.symbol).filter(Boolean));
+          for (const existingSym of Array.from(cardDomBySymbol.keys())) {
+            if (!incomingSet.has(existingSym)) {
+              removeCardElement(existingSym);
+            }
+          }
+        }
+        list.forEach((item) => upsertCardIncremental(item));
+      }
+
+      function handleWsMessage(rawText) {
+        let msg;
+        try {
+          msg = JSON.parse(rawText);
+        } catch (_) {
+          return;
+        }
+        if (!msg || typeof msg !== "object") return;
+
+        if (msg.session) setMarketStatus(msg.session);
+
+        if (msg.type === "snapshot") {
+          if (Array.isArray(msg.cards)) {
+            applyCardsSnapshot(msg.cards, true);
+          }
+          renderProgress(msg.progress, Boolean(msg.scanning));
+          if (typeof msg.scanning === "boolean") {
+            isScanning = msg.scanning;
+            startScanBtn.disabled = isScanning;
+          }
+        } else if (msg.type === "card_removed") {
+          if (msg.symbol) {
+            removeCardElement(msg.symbol, false);
+          }
+        } else if (msg.type === "scan_started") {
+          if (Array.isArray(msg.cards) && msg.cards.length > 0) {
+            applyCardsSnapshot(msg.cards, false);
+          }
+          isScanning = true;
+          startScanBtn.disabled = true;
+          renderProgress(
+            msg.progress || { active: true, phase: "market", message: "جاري الفحص", scanned_count: 0, total_count: 500, percent: 2 },
+            true
+          );
+        } else if (msg.type === "progress") {
+          if (typeof msg.scanning === "boolean") {
+            isScanning = msg.scanning;
+            startScanBtn.disabled = isScanning;
+          }
+          renderProgress(msg.progress, isScanning);
+        } else if (msg.type === "card_added" || msg.type === "card_update") {
+          if (msg.card) {
+            upsertCardIncremental(msg.card);
+          }
+        } else if (msg.type === "scan_finished" || msg.type === "scan_stopped") {
+          isScanning = false;
+          startScanBtn.disabled = false;
+          clearPollTimer();
+          renderProgress(msg.progress, false);
+        }
+      }
+
+      function connectWebSocket() {
+        if (typeof WebSocket === "undefined") return;
+        if (wsSocket && (wsSocket.readyState === WebSocket.OPEN || wsSocket.readyState === WebSocket.CONNECTING)) {
+          return;
+        }
+        if (wsReconnectTimerId !== null) {
+          clearTimeout(wsReconnectTimerId);
+          wsReconnectTimerId = null;
+        }
+        try {
+          const proto = window.location.protocol === "https:" ? "wss:" : "ws:";
+          const wsUrl = `${proto}//${window.location.host}/ws`;
+          const socket = new WebSocket(wsUrl);
+          wsSocket = socket;
+
+          socket.addEventListener("message", (event) => {
+            handleWsMessage(event.data);
+          });
+
+          socket.addEventListener("close", () => {
+            if (wsSocket === socket) wsSocket = null;
+            wsReconnectTimerId = setTimeout(connectWebSocket, 2000);
+          });
+
+          socket.addEventListener("error", () => {
+            try { socket.close(); } catch (_) {}
+          });
+        } catch (_) {
+          wsReconnectTimerId = setTimeout(connectWebSocket, 2500);
+        }
+      }
+
+      async function pollScanStatus() {
+        if (!isScanning) return;
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 12000);
+        try {
+          const response = await fetch("/api/status", { signal: controller.signal });
+          if (response.ok) {
+            const data = await response.json();
+            if (data.session) setMarketStatus(data.session);
+            if (Array.isArray(data.cards)) applyCardsSnapshot(data.cards, false);
+            renderProgress(data.progress, Boolean(data.scanning));
+            if (!data.scanning) {
+              isScanning = false;
+              startScanBtn.disabled = false;
+              clearPollTimer();
+              return;
+            }
+          }
+        } catch (_) {
+          // يتكرر الاستعلام تلقائياً طالما الفحص نشط
+        } finally {
+          clearTimeout(timer);
+        }
+        if (isScanning) {
+          pollTimerId = setTimeout(pollScanStatus, 1000);
+        }
+      }
+
+      async function refreshStatus() {
+        try {
+          const response = await fetch("/api/status");
+          if (!response.ok) return;
+          const data = await response.json();
+          if (data.session) {
+            setMarketStatus(data.session);
+          }
+          if (Array.isArray(data.cards)) {
+            applyCardsSnapshot(data.cards, true);
+          }
+          renderProgress(data.progress, Boolean(data.scanning));
+          if (data.scanning && !isScanning) {
+            isScanning = true;
+            startScanBtn.disabled = true;
+            clearPollTimer();
+            pollTimerId = setTimeout(pollScanStatus, 1000);
+          }
+        } catch (_) {
+          // يعمل محلياً دون خادم عند فتح الملف مباشرة
+        }
+      }
+
+      async function triggerScan() {
+        if (isScanning) return;
+        isScanning = true;
+        startScanBtn.disabled = true;
+        loadPersistedState();
+        renderProgress(
+          { active: true, phase: "market", message: "جاري الفحص", current_symbol: null, scanned_count: 0, total_count: 500, percent: 2 },
+          true
+        );
+        connectWebSocket();
+        clearPollTimer();
+        scanAbortController = new AbortController();
+        const reqTimeout = setTimeout(() => {
+          if (scanAbortController) scanAbortController.abort();
+        }, 15000);
+
+        try {
+          const response = await fetch("/api/scan", {
+            method: "POST",
+            signal: scanAbortController.signal
+          });
+          if (!response.ok) {
+            throw new Error(`HTTP ${response.status}`);
+          }
+          const data = await response.json();
+          if (data.session) {
+            setMarketStatus(data.session);
+          }
+          if (Array.isArray(data.cards)) {
+            applyCardsSnapshot(data.cards, false);
+          }
+          renderProgress(data.progress, Boolean(data.scanning));
+          if (data.scanning) {
+            pollTimerId = setTimeout(pollScanStatus, 1000);
+            return;
+          }
+        } catch (err) {
+          if (err.name !== "AbortError") {
+            const existingNote = cardsArea.querySelector(".empty-state");
+            if (!existingNote) {
+              const note = document.createElement("div");
+              note.className = "empty-state";
+              note.textContent = "تعذر الاتصال بخدمة الفحص حالياً.";
+              cardsArea.appendChild(note);
+            }
+          }
+        } finally {
+          clearTimeout(reqTimeout);
+          if (!pollTimerId) {
+            isScanning = false;
+            startScanBtn.disabled = false;
+          }
+          scanAbortController = null;
+        }
+      }
+
+      async function stopScan() {
+        clearPollTimer();
+        if (scanAbortController) {
+          scanAbortController.abort();
+        }
+        isScanning = false;
+        startScanBtn.disabled = false;
+        renderProgress(
+          { active: false, phase: "stopped", message: "تم إيقاف الفحص", current_symbol: null },
+          false
+        );
+        try {
+          const response = await fetch("/api/scan/stop", { method: "POST" });
+          if (response.ok) {
+            const data = await response.json();
+            renderProgress(data.progress, false);
+          }
+        } catch (_) {
+          // تجاهل خطأ الشبكة عند الإيقاف المحلي
+        }
+      }
+
+      startScanBtn.addEventListener("click", triggerScan);
+      stopScanBtn.addEventListener("click", stopScan);
+
+      setMarketStatus("PRE_MARKET");
+      loadPersistedState();
+      connectWebSocket();
+      refreshStatus();
+    })();
+  </script>
+</body>
+</html>
