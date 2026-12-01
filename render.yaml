@@ -1,0 +1,10 @@
+services:
+  - type: web
+    name: minervini
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: python -m minervini_v2.server
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.11.9
