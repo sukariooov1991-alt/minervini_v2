@@ -8,7 +8,7 @@ from typing import Iterable
 import pandas as pd
 
 from .yahoo_provider import fetch_yahoo
-from .market_time import today_et
+from .market_time import is_trading_day, now_et, regular_close_time, today_et
 
 
 REQUIRED_COLUMNS = ("open", "high", "low", "close", "volume")
@@ -119,7 +119,11 @@ def fetch_ohlcv(
     )
 
     normalized = normalize_ohlcv(raw)
-    completed = normalized[normalized.index.date < today_et()]
+    today = today_et()
+    if is_trading_day(today) and now_et().time() < regular_close_time(today):
+        completed = normalized[normalized.index.date < today]
+    else:
+        completed = normalized[normalized.index.date <= today]
     if completed.empty:
         raise ValueError(f"No completed daily candles available for {symbol!r}")
     return completed
