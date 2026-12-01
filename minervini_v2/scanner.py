@@ -32,6 +32,7 @@ from minervini_v2.data import (
     fetch_ohlcv,
     fetch_many,
     fetch_index,
+    sync_symbol,
     sync_many,
     LongbridgeLiveProvider,
     SP500_SYMBOLS,
@@ -333,7 +334,7 @@ class MinerviniScanner:
     def scan_symbol(self, symbol: str) -> Dict[str, Any]:
         canonical = self._canonical_symbol(symbol)
         try:
-            stock_df = fetch_ohlcv(canonical, period="2y", interval="1d", auto_adjust=True)
+            stock_df = sync_symbol(canonical)
         except Exception as exc:
             logger.error(
                 "خطأ في جلب بيانات السهم | الموقع: MinerviniScanner.scan_symbol | الرمز: %s | السبب: %s\n%s",
@@ -395,7 +396,7 @@ class MinerviniScanner:
             raise ValueError(f"{canonical} is not ready for live monitoring")
         stock_df = historical_df if historical_df is not None else self._stock_data.get(canonical)
         if stock_df is None:
-            stock_df = fetch_ohlcv(canonical, period="2y", interval="1d", auto_adjust=True)
+            stock_df = sync_symbol(canonical)
             self._stock_data[canonical] = stock_df
         entry_kwargs = _build_entry_kwargs(result)
         monitor = create_live_monitor(
@@ -418,7 +419,7 @@ class MinerviniScanner:
             if result.get("stage") == "WAITING":
                 stock_df = self._stock_data.get(canonical)
                 if stock_df is None:
-                    stock_df = fetch_ohlcv(canonical, period="2y", interval="1d", auto_adjust=True)
+                    stock_df = sync_symbol(canonical)
                     self._stock_data[canonical] = stock_df
                 monitor = _WaitingCandidateMonitor(self, canonical, stock_df)
                 self.live_monitors[canonical] = monitor
