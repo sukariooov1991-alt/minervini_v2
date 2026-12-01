@@ -29,8 +29,6 @@ from minervini_v2.analysis import (
     calculate_entry_alert,
 )
 from minervini_v2.data import (
-    fetch_ohlcv,
-    fetch_many,
     fetch_index,
     sync_symbol,
     sync_many,
