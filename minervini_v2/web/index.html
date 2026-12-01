@@ -1408,7 +1408,7 @@
             setMarketStatus(data.session);
           }
           if (Array.isArray(data.cards)) {
-            applyCardsSnapshot(data.cards, true);
+            applyCardsSnapshot(data.cards, false);
           }
           renderProgress(data.progress, Boolean(data.scanning));
           if (data.scanning && !isScanning) {
