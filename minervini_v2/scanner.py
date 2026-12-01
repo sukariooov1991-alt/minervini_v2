@@ -406,7 +406,7 @@ class MinerviniScanner:
         result["live_monitor_created"] = True
         return monitor
 
-    def start_live_monitoring(self, symbol: str) -> None:
+    def start_live_monitoring(self, symbol: str, subscribe: bool = True) -> None:
         canonical = self._canonical_symbol(symbol)
         result = self.results.get(canonical)
         if result is None:
@@ -427,24 +427,43 @@ class MinerviniScanner:
                 raise ValueError(f"{canonical} is not eligible for live monitoring")
 
         self.longbridge.register_monitor(canonical, monitor)
-        self.longbridge.subscribe(canonical)
         result["live_monitor_created"] = True
+        if subscribe:
+            self.longbridge.subscribe(canonical)
 
     def start_watchlist_monitoring(self, stop_callback=None) -> Dict[str, str]:
         errors: Dict[str, str] = {}
+        prepared: list[str] = []
         for symbol in self.get_watchlist_symbols():
             if stop_callback is not None and stop_callback():
                 break
             try:
-                self.start_live_monitoring(symbol)
+                self.start_live_monitoring(symbol, subscribe=False)
+                prepared.append(symbol)
             except Exception as exc:
                 logger.warning(
-                    "فشل تشغيل المراقبة اللحظية لرمز القائمة | الموقع: MinerviniScanner.start_watchlist_monitoring | الرمز: %s | السبب: %s",
+                    "فشل تجهيز المراقبة اللحظية لرمز القائمة | الموقع: MinerviniScanner.start_watchlist_monitoring | الرمز: %s | السبب: %s",
                     symbol,
                     exc,
                 )
                 errors[symbol] = str(exc)
                 self.results[symbol]["live_monitor_error"] = str(exc)
+
+        if prepared and not (stop_callback is not None and stop_callback()):
+            try:
+                self.longbridge.subscribe_many(prepared)
+            except Exception as exc:
+                logger.warning(
+                    "فشل الاشتراك الجماعي في أسعار Longbridge | الموقع: MinerviniScanner.start_watchlist_monitoring | الرموز: %s | السبب: %s",
+                    ",".join(prepared),
+                    exc,
+                )
+                for symbol in prepared:
+                    self.longbridge.unregister_monitor(symbol)
+                    self.live_monitors.pop(symbol, None)
+                    self.results[symbol]["live_monitor_created"] = False
+                    self.results[symbol]["live_monitor_error"] = str(exc)
+                    errors[symbol] = str(exc)
         return errors
 
     def scan_all(self, max_workers: int = 4, stop_callback=None) -> Dict[str, Dict[str, Any]]:
@@ -476,9 +495,11 @@ class MinerviniScanner:
                 total_count=total,
             )
             raise
-        for symbol in list(self.live_monitors):
+        active_symbols = list(self.live_monitors)
+        for symbol in active_symbols:
             self.longbridge.unregister_monitor(symbol)
-            self.longbridge.unsubscribe(symbol)
+        if active_symbols:
+            self.longbridge.unsubscribe_many(active_symbols)
         self.live_monitors.clear()
         self._stock_data.clear()
         self.results.clear()
