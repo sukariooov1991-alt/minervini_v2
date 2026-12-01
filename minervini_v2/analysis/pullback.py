@@ -142,7 +142,7 @@ def _in_any_zone(
     price: float,
     zones: list[tuple[float, float]],
 ) -> tuple[bool, Optional[tuple[float, float]]]:
-    for zone in zones:
+    for zone in reversed(zones):
         if zone[0] <= price <= zone[1]:
             return True, zone
 
@@ -213,7 +213,7 @@ def detect_pullback(
 
         distance = (current_close - ma_value) / ma_value * 100.0
 
-        if distance >= -2.0:
+        if -2.0 <= distance <= proximity_pct:
             reference_ma = length
             ma_distance_pct = float(distance)
             break
@@ -240,14 +240,7 @@ def detect_pullback(
         and np.isfinite(reference_ma_value)
         and np.isfinite(previous_reference_ma_value)
         and current_close > reference_ma_value
-        and (
-            prev_close <= previous_reference_ma_value
-            or (
-                ma_distance_pct is not None
-                and -2.0 <= ma_distance_pct <= proximity_pct
-                and current_close > prev_close
-            )
-        )
+        and prev_close <= previous_reference_ma_value
     )
 
     pullback_window = high.iloc[-max_pullback_bars:]
@@ -320,9 +313,11 @@ def detect_pullback(
     support_zone: Optional[tuple[float, float]] = None
 
     if support_zones:
-        recent_low = float(low.iloc[-max_pullback_bars:].min())
+        pullback_segment_low = float(
+            low.loc[pullback_high_idx:last_idx].min()
+        )
         support_tested, support_zone = _in_any_zone(
-            recent_low,
+            pullback_segment_low,
             support_zones,
         )
 
