@@ -1382,7 +1382,12 @@
           if (response.ok) {
             const data = await response.json();
             if (data.session) setMarketStatus(data.session);
-            if (Array.isArray(data.cards)) applyCardsSnapshot(data.cards, false);
+            if (Array.isArray(data.cards)) {
+              const completed = !data.scanning
+                && data.progress
+                && data.progress.phase === "completed";
+              applyCardsSnapshot(data.cards, Boolean(completed));
+            }
             renderProgress(data.progress, Boolean(data.scanning));
             if (!data.scanning) {
               isScanning = false;
@@ -1411,7 +1416,10 @@
             setMarketStatus(data.session);
           }
           if (Array.isArray(data.cards)) {
-            applyCardsSnapshot(data.cards, false);
+            const completed = !data.scanning
+              && data.progress
+              && data.progress.phase === "completed";
+            applyCardsSnapshot(data.cards, Boolean(completed));
           }
           renderProgress(data.progress, Boolean(data.scanning));
           if (data.scanning && !isScanning) {
