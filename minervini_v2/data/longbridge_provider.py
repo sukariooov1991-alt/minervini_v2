@@ -96,7 +96,6 @@ class LongbridgeLiveProvider:
         try:
             self._context.unsubscribe([normalized], [self._sub_type])
         except Exception as exc:
-            import logging
             logging.getLogger("minervini_v2.longbridge").warning(
                 "تعذر إلغاء اشتراك السهم اللحظي | الموقع: LongbridgeLiveProvider.unsubscribe | الرمز: %s | السبب: %s",
                 normalized,
