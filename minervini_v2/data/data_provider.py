@@ -195,7 +195,7 @@ def fetch_many(
                         len(output),
                     )
     finally:
-        pool.shutdown(wait=not stopped, cancel_futures=stopped)
+        pool.shutdown(wait=True, cancel_futures=stopped)
 
     return {sym: output[sym] for sym in symbol_list if sym in output}
 
