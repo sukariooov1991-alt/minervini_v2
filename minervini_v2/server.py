@@ -264,6 +264,7 @@ class ScannerAppState:
                 "session": self.current_session(),
                 "scanning": False,
                 "progress": self.scanner.get_progress(),
+                "cards": self.scanner.to_ui_cards(include_waiting=True),
             })
 
     def start_scan_async(self) -> Dict[str, Any]:
