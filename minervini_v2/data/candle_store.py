@@ -8,7 +8,7 @@ from typing import Iterable
 import pandas as pd
 
 from .data_provider import fetch_ohlcv, REQUIRED_COLUMNS, _normalize_dt_index
-from .market_time import today_et
+from .market_time import is_trading_day, now_et, regular_close_time, today_et
 
 
 WINDOW_SIZE = 300
@@ -46,7 +46,9 @@ def _completed_only(df: pd.DataFrame) -> pd.DataFrame:
         return df
 
     today = today_et()
-    return df[df.index.date < today]
+    if is_trading_day(today) and now_et().time() < regular_close_time(today):
+        return df[df.index.date < today]
+    return df[df.index.date <= today]
 
 
 def load_candles(
