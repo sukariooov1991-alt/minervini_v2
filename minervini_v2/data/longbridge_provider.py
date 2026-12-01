@@ -86,26 +86,45 @@ class LongbridgeLiveProvider:
         return self._monitors.get(normalized)
 
     def subscribe(self, symbol: str) -> None:
-        self._ensure_context()
-        normalized = self.normalize_symbol(symbol)
-        if normalized in self._subscribed_symbols:
+        self.subscribe_many([symbol])
+
+    def subscribe_many(self, symbols) -> None:
+        normalized_symbols = list(dict.fromkeys(
+            self.normalize_symbol(symbol) for symbol in symbols
+        ))
+        pending = [
+            symbol for symbol in normalized_symbols
+            if symbol not in self._subscribed_symbols
+        ]
+        if not pending:
             return
-        self._context.subscribe([normalized], [self._sub_type])
-        self._subscribed_symbols.add(normalized)
+        self._ensure_context()
+        self._context.subscribe(pending, [self._sub_type])
+        self._subscribed_symbols.update(pending)
 
     def unsubscribe(self, symbol: str) -> None:
-        normalized = self.normalize_symbol(symbol)
-        self._subscribed_symbols.discard(normalized)
-        self._latest_fields.pop(normalized, None)
-        self._session_dates.pop(normalized, None)
-        if self._context is None:
+        self.unsubscribe_many([symbol])
+
+    def unsubscribe_many(self, symbols) -> None:
+        normalized_symbols = list(dict.fromkeys(
+            self.normalize_symbol(symbol) for symbol in symbols
+        ))
+        pending = [
+            symbol for symbol in normalized_symbols
+            if symbol in self._subscribed_symbols
+        ]
+        for normalized in normalized_symbols:
+            self._subscribed_symbols.discard(normalized)
+            self._latest_fields.pop(normalized, None)
+            self._session_dates.pop(normalized, None)
+        if self._context is None or not pending:
             return
         try:
-            self._context.unsubscribe([normalized], [self._sub_type])
+            self._context.unsubscribe(pending, [self._sub_type])
         except Exception as exc:
             logging.getLogger("minervini_v2.longbridge").warning(
-                "تعذر إلغاء اشتراك السهم اللحظي | الموقع: LongbridgeLiveProvider.unsubscribe | الرمز: %s | السبب: %s",
-                normalized,
+                "تعذر إلغاء اشتراكات الأسهم اللحظية | الموقع: LongbridgeLiveProvider.unsubscribe_many | الرموز: %s | السبب: %s",
+                ",".join(pending),
                 exc,
             )
 
