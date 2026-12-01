@@ -567,7 +567,10 @@ class MinerviniScanner:
             self._set_progress(
                 active=True,
                 phase="fetching",
-                message=f"تم تنزيل بيانات {completed} من {total_downloads} سهماً",
+                message=(
+                    f"تمت معالجة {completed} من {total_downloads} سهماً "
+                    f"(نجح تنزيل {successful})"
+                ),
                 current_symbol=symbol,
                 scanned_count=completed,
                 total_count=total,
