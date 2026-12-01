@@ -358,6 +358,16 @@ class ScannerAppState:
         self.scanner.close()
 
 
+def _recv_exact(conn: socket.socket, size: int) -> bytes | None:
+    chunks = bytearray()
+    while len(chunks) < size:
+        part = conn.recv(size - len(chunks))
+        if not part:
+            return None
+        chunks.extend(part)
+    return bytes(chunks)
+
+
 def _handle_ws_upgrade(handler: SimpleHTTPRequestHandler, state: ScannerAppState) -> None:
     key = handler.headers.get("Sec-WebSocket-Key", "").strip()
     if not key:
@@ -388,25 +398,25 @@ def _handle_ws_upgrade(handler: SimpleHTTPRequestHandler, state: ScannerAppState
     try:
         state.ws_hub.send_frame(conn, WebSocketHub._encode_text_frame(json.dumps(init_msg, ensure_ascii=False, default=str)))
         while not state._emitter_stop.is_set():
-            hdr = conn.recv(2)
-            if not hdr or len(hdr) < 2:
+            hdr = _recv_exact(conn, 2)
+            if hdr is None:
                 break
             b1, b2 = hdr[0], hdr[1]
             opcode = b1 & 0x0F
             masked = bool(b2 & 0x80)
             length = b2 & 0x7F
             if length == 126:
-                ext = conn.recv(2)
-                if len(ext) < 2:
+                ext = _recv_exact(conn, 2)
+                if ext is None:
                     break
                 length = struct.unpack("!H", ext)[0]
             elif length == 127:
-                ext = conn.recv(8)
-                if len(ext) < 8:
+                ext = _recv_exact(conn, 8)
+                if ext is None:
                     break
                 length = struct.unpack("!Q", ext)[0]
-            mask = conn.recv(4) if masked else b""
-            if masked and len(mask) < 4:
+            mask = _recv_exact(conn, 4) if masked else b""
+            if mask is None:
                 break
             remaining = length
             while remaining > 0:
