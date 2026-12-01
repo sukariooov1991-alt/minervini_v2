@@ -35,7 +35,7 @@ class CandleStoreRecoveryTests(unittest.TestCase):
             "TEST",
             period="3y",
             interval="1d",
-            auto_adjust=True,
+            auto_adjust=False,
         )
         save.assert_called_once()
 
