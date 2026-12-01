@@ -110,7 +110,10 @@ def early_closes_for_year(year: int) -> dict[date, time]:
 
 
 def is_holiday(value: date) -> bool:
-    return value in holidays_for_year(value.year)
+    return (
+        value in holidays_for_year(value.year)
+        or value in holidays_for_year(value.year + 1)
+    )
 
 
 def is_early_close(value: date) -> bool:
