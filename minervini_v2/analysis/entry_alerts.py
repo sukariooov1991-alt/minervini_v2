@@ -171,7 +171,7 @@ def _detect_nearest_resistance(
         return None
 
     candidates: list[float] = []
-    recent_highs = high.iloc[-lookback:-1]
+    recent_highs = high.iloc[-lookback - 1:-1]
 
     for value in recent_highs:
         candidate = float(value)
