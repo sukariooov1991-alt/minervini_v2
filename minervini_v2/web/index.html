@@ -574,69 +574,9 @@
       border-radius: 10px;
       padding: 8px 10px;
       display: grid;
-      grid-template-columns: 1.15fr 0.95fr 1fr 0.95fr;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
       align-items: center;
       gap: 6px;
-    }
-
-    .entry-footer.ready {
-      background-color: rgba(34, 197, 94, 0.08);
-      border-color: var(--accent-green-border);
-    }
-
-    .ready-block {
-      display: flex;
-      align-items: center;
-      gap: 7px;
-      min-width: 0;
-    }
-
-    .check-circle {
-      width: 22px;
-      height: 22px;
-      border-radius: 50%;
-      background-color: var(--accent-green);
-      color: #07110a;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      font-size: 0.78rem;
-      font-weight: 900;
-      flex-shrink: 0;
-    }
-
-    .check-circle.pending {
-      background-color: var(--accent-amber);
-      color: #161004;
-    }
-
-    .ready-texts {
-      display: flex;
-      flex-direction: column;
-      min-width: 0;
-    }
-
-    .ready-main {
-      font-size: 0.76rem;
-      font-weight: 800;
-      color: var(--accent-green-text);
-      line-height: 1.2;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-
-    .ready-main.pending {
-      color: var(--accent-amber-text);
-    }
-
-    .ready-sub {
-      font-size: 0.62rem;
-      color: var(--text-muted);
-      line-height: 1.2;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
     }
 
     .trade-metric {
@@ -1121,31 +1061,10 @@
         const footer = document.createElement("div");
         footer.className = "entry-footer";
 
-        const readyBlock = document.createElement("div");
-        readyBlock.className = "ready-block";
-
-        const circle = document.createElement("span");
-        circle.className = "check-circle pending";
-
-        const readyTexts = document.createElement("div");
-        readyTexts.className = "ready-texts";
-
-        const rMain = document.createElement("span");
-        rMain.className = "ready-main pending";
-
-        const rSub = document.createElement("span");
-        rSub.className = "ready-sub";
-
-        readyTexts.appendChild(rMain);
-        readyTexts.appendChild(rSub);
-        readyBlock.appendChild(circle);
-        readyBlock.appendChild(readyTexts);
-
         const mStop = createTradeMetric("🛡 وقف الخسارة", "stop", "(أو حسب القاع الهيكلي)");
         const mZone = createTradeMetric("🎯 نطاق الشراء", "zone", "");
         const mTarget = createTradeMetric("🏆 السعر المستهدف", "target", "");
 
-        footer.appendChild(readyBlock);
         footer.appendChild(mStop.col);
         footer.appendChild(mZone.col);
         footer.appendChild(mTarget.col);
@@ -1166,10 +1085,6 @@
           cTrendBadge: cTrend.badge,
           cVcpBadge: cVcp.badge,
           cPullbackBadge: cPullback.badge,
-          footer,
-          circle,
-          rMain,
-          rSub,
           stopVal: mStop.val,
           stopNote: mStop.note,
           zoneVal: mZone.val,
@@ -1233,22 +1148,6 @@
         const pBadgeTxt = item.pullback_label || (pullbackOk ? "متوافق ✓" : "انتظار");
         if (refs.cPullbackBadge.className !== pBadgeCls) refs.cPullbackBadge.className = pBadgeCls;
         if (refs.cPullbackBadge.textContent !== pBadgeTxt) refs.cPullbackBadge.textContent = pBadgeTxt;
-
-        const isReady = item.stage === "READY_FOR_LIVE_MONITORING" || item.ready_for_entry === true;
-        const nextFooterCls = `entry-footer ${isReady ? "ready" : ""}`;
-        if (refs.footer.className !== nextFooterCls) refs.footer.className = nextFooterCls;
-
-        const nextCircleCls = `check-circle ${isReady ? "" : "pending"}`;
-        const nextCircleTxt = isReady ? "✓" : "•";
-        if (refs.circle.className !== nextCircleCls) refs.circle.className = nextCircleCls;
-        if (refs.circle.textContent !== nextCircleTxt) refs.circle.textContent = nextCircleTxt;
-
-        const nextMainCls = `ready-main ${isReady ? "" : "pending"}`;
-        const nextMainTxt = item.ready_title || (isReady ? "جاهز للدخول" : "قيد المتابعة");
-        const nextSubTxt = item.ready_subtitle || (isReady ? "السهم استوفى شروط الدخول" : "بانتظار اكتمال الشروط");
-        if (refs.rMain.className !== nextMainCls) refs.rMain.className = nextMainCls;
-        if (refs.rMain.textContent !== nextMainTxt) refs.rMain.textContent = nextMainTxt;
-        if (refs.rSub.textContent !== nextSubTxt) refs.rSub.textContent = nextSubTxt;
 
         const stopText = item.stop_loss != null ? formatPrice(item.stop_loss) : "—";
         const zoneText = (item.entry_zone_low != null && item.entry_zone_high != null)
