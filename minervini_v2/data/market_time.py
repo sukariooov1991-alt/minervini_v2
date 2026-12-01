@@ -95,13 +95,14 @@ def _previous_weekday(value: date) -> date:
 
 def early_closes_for_year(year: int) -> dict[date, time]:
     thanksgiving = _nth_weekday(year, 11, 3, 4)
-    christmas_observed = _observed(date(year, 12, 25))
+    christmas_eve = date(year, 12, 24)
     independence_observed = _observed(date(year, 7, 4))
     days = {
         thanksgiving + timedelta(days=1),
-        _previous_weekday(christmas_observed),
         _previous_weekday(independence_observed),
     }
+    if christmas_eve.weekday() < 5 and christmas_eve not in holidays_for_year(year):
+        days.add(christmas_eve)
     return {
         day: time(13, 0)
         for day in days
