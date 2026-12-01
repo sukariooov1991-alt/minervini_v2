@@ -14,7 +14,29 @@ class RecordingMonitor:
         return kwargs
 
 
+class RecordingContext:
+    def __init__(self):
+        self.calls = []
+
+    def subscribe(self, symbols, sub_types, is_first_push=False):
+        self.calls.append((symbols, sub_types, is_first_push))
+
+
 class LongbridgeSparseQuoteTests(unittest.TestCase):
+    def test_subscription_requests_complete_initial_quote(self):
+        provider = LongbridgeLiveProvider()
+        context = RecordingContext()
+        provider._context = context
+        provider._sub_type = "quote"
+
+        provider.subscribe_many(["AAPL", "MSFT"])
+
+        self.assertEqual(len(context.calls), 1)
+        symbols, sub_types, is_first_push = context.calls[0]
+        self.assertEqual(symbols, ["AAPL.US", "MSFT.US"])
+        self.assertEqual(sub_types, ["quote"])
+        self.assertTrue(is_first_push)
+
     def test_unchanged_quote_fields_are_retained_between_pushes(self):
         provider = LongbridgeLiveProvider()
         monitor = RecordingMonitor()
