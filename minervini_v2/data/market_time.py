@@ -68,9 +68,14 @@ def _easter_sunday(year: int) -> date:
 
 
 def holidays_for_year(year: int) -> dict[date, str]:
+    new_year = date(year, 1, 1)
+    if new_year.weekday() == 6:
+        new_year += timedelta(days=1)
+    elif new_year.weekday() == 5:
+        new_year = None
+
     independence = _observed(date(year, 7, 4))
     holidays = {
-        _observed(date(year, 1, 1)): "New Year's Day",
         _nth_weekday(year, 1, 0, 3): "Martin Luther King, Jr. Day",
         _nth_weekday(year, 2, 0, 3): "Presidents' Day (Washington's Birthday)",
         _easter_sunday(year) - timedelta(days=2): "Good Friday",
@@ -81,6 +86,8 @@ def holidays_for_year(year: int) -> dict[date, str]:
         _nth_weekday(year, 11, 3, 4): "Thanksgiving Day",
         _observed(date(year, 12, 25)): "Christmas Day",
     }
+    if new_year is not None:
+        holidays[new_year] = "New Year's Day"
     if year < 2022:
         holidays.pop(_observed(date(year, 6, 19)), None)
     return holidays
