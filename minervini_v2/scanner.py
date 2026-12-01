@@ -755,7 +755,7 @@ class MinerviniScanner:
             "price": price,
             "change_text": change_text,
             "volume": volume,
-            "confirmed": bool(is_ready or vcp_ok or pullback_ok),
+            "confirmed": bool(is_ready),
             "status_label": "تأكيد ✓" if is_ready else "متابعة",
             "market_favorable": market_fav,
             "market_label": "صاعد ↑" if market_fav else "حذر",
