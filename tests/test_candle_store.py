@@ -1,3 +1,5 @@
+import os
+import tempfile
 import unittest
 from unittest.mock import patch
 
@@ -7,6 +9,23 @@ from minervini_v2.data import candle_store
 
 
 class CandleStoreRecoveryTests(unittest.TestCase):
+    def test_price_basis_change_invalidates_legacy_csv_cache(self):
+        with tempfile.TemporaryDirectory() as store_dir:
+            legacy_path = os.path.join(store_dir, 'AAPL.csv')
+            marker_path = os.path.join(store_dir, '.cache_version')
+            with open(legacy_path, 'w', encoding='utf-8') as handle:
+                handle.write('legacy adjusted data')
+            with open(marker_path, 'w', encoding='utf-8') as handle:
+                handle.write('1-dividend-adjusted')
+
+            cache_key = os.path.abspath(store_dir)
+            candle_store._CACHE_VERSION_CHECKED.discard(cache_key)
+            candle_store._ensure_cache_version(store_dir)
+
+            self.assertFalse(os.path.exists(legacy_path))
+            with open(marker_path, 'r', encoding='utf-8') as handle:
+                self.assertEqual(handle.read(), candle_store.CACHE_VERSION)
+
     def test_unreadable_cache_triggers_full_history_refresh(self):
         index = pd.bdate_range(end="2026-11-30", periods=300, name="date")
         frame = pd.DataFrame(
@@ -21,6 +40,7 @@ class CandleStoreRecoveryTests(unittest.TestCase):
         )
 
         with (
+            patch.object(candle_store, "_ensure_cache_version"),
             patch.object(candle_store, "_load_raw", side_effect=ValueError("corrupt CSV")),
             patch.object(candle_store, "_completed_only", side_effect=lambda value: value),
             patch.object(candle_store, "_latest_completed_session", return_value=index[-1].date()),
