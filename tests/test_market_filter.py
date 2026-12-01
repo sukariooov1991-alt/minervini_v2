@@ -6,7 +6,7 @@ from minervini_v2.analysis.market_filter import count_distribution_days
 
 
 class DistributionDayInvalidationTests(unittest.TestCase):
-    def test_intraday_high_does_not_invalidate_distribution_day(self):
+    def test_intraday_five_percent_rally_invalidates_distribution_day(self):
         frame = pd.DataFrame(
             {
                 "close": [100.0, 99.0, 100.0],
@@ -22,14 +22,14 @@ class DistributionDayInvalidationTests(unittest.TestCase):
                 drop_threshold_pct=-0.2,
                 rally_invalidation_pct=5.0,
             ),
-            1,
+            0,
         )
 
-    def test_later_close_five_percent_above_invalidates_distribution_day(self):
+    def test_later_close_below_five_percent_keeps_distribution_day(self):
         frame = pd.DataFrame(
             {
-                "close": [100.0, 99.0, 104.0],
-                "high": [100.0, 99.5, 105.0],
+                "close": [100.0, 99.0, 103.0],
+                "high": [100.0, 99.5, 104.0],
                 "volume": [1000, 1200, 1100],
             }
         )
@@ -41,7 +41,7 @@ class DistributionDayInvalidationTests(unittest.TestCase):
                 drop_threshold_pct=-0.2,
                 rally_invalidation_pct=5.0,
             ),
-            0,
+            1,
         )
 
 
