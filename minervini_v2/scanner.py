@@ -489,6 +489,18 @@ class MinerviniScanner:
             scanned_count=0,
             total_count=total,
         )
+        if stop_callback is not None and stop_callback():
+            self._set_progress(
+                active=False,
+                phase="stopped",
+                message="تم إيقاف الفحص",
+                current_symbol=None,
+                scanned_count=0,
+                total_count=total,
+                percent_override=self.progress.get("percent", 0),
+            )
+            return self.results
+
         try:
             self.load_market_data()
         except Exception as exc:
@@ -507,6 +519,18 @@ class MinerviniScanner:
                 total_count=total,
             )
             raise
+        if stop_callback is not None and stop_callback():
+            self._set_progress(
+                active=False,
+                phase="stopped",
+                message="تم إيقاف الفحص",
+                current_symbol=None,
+                scanned_count=0,
+                total_count=total,
+                percent_override=self.progress.get("percent", 0),
+            )
+            return self.results
+
         active_symbols = list(self.live_monitors)
         for symbol in active_symbols:
             self.longbridge.unregister_monitor(symbol)
