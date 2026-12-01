@@ -130,7 +130,6 @@ PRE_MARKET_OPEN = time(4, 0)
 PRE_MARKET_CLOSE = time(9, 30)
 REGULAR_OPEN = time(9, 30)
 AFTER_HOURS_CLOSE = time(20, 0)
-MAINTENANCE_START = time(20, 0)
 MAINTENANCE_END = time(21, 0)
 OVERNIGHT_CLOSE = time(4, 0)
 
@@ -146,7 +145,7 @@ def session_for_time(value: datetime) -> str:
 
     close_time = regular_close_time(current_date)
 
-    if current_time >= time(20, 0):
+    if current_time >= AFTER_HOURS_CLOSE:
         next_day = current_date + timedelta(days=1)
         if is_trading_day(next_day):
             if current_time < MAINTENANCE_END:
