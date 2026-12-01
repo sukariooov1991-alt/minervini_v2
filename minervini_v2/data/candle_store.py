@@ -9,6 +9,7 @@ atomically saved as the latest WINDOW_SIZE candles.
 
 import os
 import tempfile
+import threading
 import warnings
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from typing import Iterable
@@ -27,6 +28,9 @@ from .market_time import (
 
 
 WINDOW_SIZE = 300
+CACHE_VERSION = "2-split-adjusted-raw-prices"
+_CACHE_VERSION_LOCK = threading.Lock()
+_CACHE_VERSION_CHECKED: set[str] = set()
 INCREMENTAL_FETCH_PERIOD = "1mo"
 MAX_INCREMENTAL_GAP_SESSIONS = 20
 DEFAULT_STORE_DIR = os.environ.get(
@@ -38,6 +42,38 @@ DEFAULT_STORE_DIR = os.environ.get(
 def _symbol_path(symbol: str, store_dir: str) -> str:
     safe = symbol.replace("^", "_").replace("/", "_")
     return os.path.join(store_dir, f"{safe}.csv")
+
+
+def _ensure_cache_version(store_dir: str) -> None:
+    """Invalidate legacy dividend-adjusted caches after switching price basis."""
+    os.makedirs(store_dir, exist_ok=True)
+    cache_key = os.path.abspath(store_dir)
+    with _CACHE_VERSION_LOCK:
+        if cache_key in _CACHE_VERSION_CHECKED:
+            return
+
+        marker_path = os.path.join(store_dir, ".cache_version")
+        try:
+            with open(marker_path, "r", encoding="utf-8") as marker:
+                current_version = marker.read().strip()
+        except OSError:
+            current_version = None
+
+        if current_version != CACHE_VERSION:
+            for filename in os.listdir(store_dir):
+                if filename.endswith(".csv"):
+                    try:
+                        os.remove(os.path.join(store_dir, filename))
+                    except FileNotFoundError:
+                        pass
+            temp_marker = marker_path + ".tmp"
+            with open(temp_marker, "w", encoding="utf-8") as marker:
+                marker.write(CACHE_VERSION)
+                marker.flush()
+                os.fsync(marker.fileno())
+            os.replace(temp_marker, marker_path)
+
+        _CACHE_VERSION_CHECKED.add(cache_key)
 
 
 def _load_raw(symbol: str, store_dir: str) -> pd.DataFrame:
@@ -135,6 +171,7 @@ def sync_symbol(
     New session(s): fetch only a short recent period and roll the 300-row
     window forward. A long outage triggers a full refresh to repair gaps.
     """
+    _ensure_cache_version(store_dir)
     try:
         existing = _completed_only(_load_raw(symbol, store_dir))
     except (OSError, ValueError, KeyError, pd.errors.ParserError) as exc:
