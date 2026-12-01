@@ -457,6 +457,13 @@ class MinerviniScanner:
         elif prepared:
             try:
                 self.longbridge.subscribe_many(prepared)
+                if stop_callback is not None and stop_callback():
+                    for symbol in prepared:
+                        self.longbridge.unregister_monitor(symbol)
+                        self.results[symbol]["live_monitor_created"] = False
+                    self.longbridge.unsubscribe_many(prepared)
+                    for symbol in prepared:
+                        self.live_monitors.pop(symbol, None)
             except Exception as exc:
                 logger.warning(
                     "فشل الاشتراك الجماعي في أسعار Longbridge | الموقع: MinerviniScanner.start_watchlist_monitoring | الرموز: %s | السبب: %s",
