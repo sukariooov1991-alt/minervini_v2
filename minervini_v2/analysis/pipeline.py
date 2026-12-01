@@ -2,7 +2,7 @@
 Stock evaluation and live-monitoring pipeline.
 """
 
-from typing import Any, Dict
+from typing import Any, Dict, Optional
 import pandas as pd
 
 from .trend_template import check_trend_template
@@ -17,6 +17,7 @@ def evaluate_stock(
     stock_df: pd.DataFrame,
     index_df: pd.DataFrame,
     breadth_pct: float = None,
+    trend_template_override: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     result = {
         "symbol": symbol,
@@ -36,13 +37,20 @@ def evaluate_stock(
     )
     result["market_filter"] = market
 
-    trend = check_trend_template(stock_df)
+    # A candidate that passed the initial daily Trend Template check remains
+    # eligible while its intraday setup is monitored. Rechecking the template
+    # against every live tick can remove it on a temporary price fluctuation.
+    trend = (
+        dict(trend_template_override)
+        if trend_template_override is not None
+        else check_trend_template(stock_df)
+    )
     result["trend_template"] = trend
 
-    if not trend["passed"]:
+    if not trend.get("passed", False):
         result["stage"] = "TREND_TEMPLATE_FAILED"
         result["reason"] = (
-            f"Trend Template score is {trend['score']}/7; "
+            f"Trend Template score is {trend.get('score')}/7; "
             "7/7 is required."
         )
         return result
