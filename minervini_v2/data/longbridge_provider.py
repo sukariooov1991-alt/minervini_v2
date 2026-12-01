@@ -2,8 +2,12 @@
 
 from __future__ import annotations
 
+import logging
 from datetime import datetime, timezone
 from typing import Callable, Dict, Optional
+from zoneinfo import ZoneInfo
+
+from minervini_v2.data.market_time import next_trading_day, session_for_time
 
 
 class LongbridgeLiveProvider:
@@ -15,6 +19,7 @@ class LongbridgeLiveProvider:
         self._symbol_aliases: Dict[str, str] = {}
         self._subscribed_symbols: set[str] = set()
         self._latest_fields: Dict[str, dict] = {}
+        self._session_dates: Dict[str, object] = {}
         self.on_alert = on_alert
 
     def _ensure_context(self):
@@ -78,13 +83,14 @@ class LongbridgeLiveProvider:
         normalized = self.normalize_symbol(symbol)
         if normalized in self._subscribed_symbols:
             return
-        self._context.subscribe([normalized], [self._sub_type], is_first_push=True)
+        self._context.subscribe([normalized], [self._sub_type])
         self._subscribed_symbols.add(normalized)
 
     def unsubscribe(self, symbol: str) -> None:
         normalized = self.normalize_symbol(symbol)
         self._subscribed_symbols.discard(normalized)
         self._latest_fields.pop(normalized, None)
+        self._session_dates.pop(normalized, None)
         if self._context is None:
             return
         try:
@@ -106,8 +112,27 @@ class LongbridgeLiveProvider:
         if monitor is None:
             return None
 
+        raw_timestamp = self._value(raw_quote, "timestamp")
+        if raw_timestamp is None:
+            timestamp = datetime.now(timezone.utc)
+        elif isinstance(raw_timestamp, (int, float)):
+            timestamp = datetime.fromtimestamp(raw_timestamp, tz=timezone.utc)
+        else:
+            timestamp = raw_timestamp
+            if timestamp.tzinfo is None:
+                timestamp = timestamp.replace(tzinfo=timezone.utc)
+
+        local_timestamp = timestamp.astimezone(ZoneInfo("America/New_York"))
+        session_date = local_timestamp.date()
+        session = session_for_time(local_timestamp)
+        if session in {"OVERNIGHT", "MAINTENANCE"} and local_timestamp.hour >= 20:
+            session_date = next_trading_day(session_date)
+
+        if self._session_dates.get(normalized) != session_date:
+            self._latest_fields[normalized] = {}
+            self._session_dates[normalized] = session_date
         fields = self._latest_fields.setdefault(normalized, {})
-        for name in ("last_done", "open", "high", "low", "volume", "timestamp"):
+        for name in ("last_done", "open", "high", "low", "volume"):
             value = self._value(raw_quote, name)
             if value is not None:
                 fields[name] = value
@@ -122,23 +147,22 @@ class LongbridgeLiveProvider:
         fields["high"] = high
         fields["low"] = low
 
-        raw_timestamp = fields.get("timestamp")
-        if raw_timestamp is None:
-            timestamp = datetime.now(timezone.utc)
-        elif isinstance(raw_timestamp, (int, float)):
-            timestamp = datetime.fromtimestamp(raw_timestamp, tz=timezone.utc)
-        else:
-            timestamp = raw_timestamp
-
         volume = float(fields.get("volume", 0) or 0)
-        alert = monitor.update_live(
-            timestamp=timestamp,
-            price=price,
-            high=high,
-            low=low,
-            volume=volume,
-            open_price=float(fields.get("open", price)),
-        )
+        try:
+            alert = monitor.update_live(
+                timestamp=timestamp,
+                price=price,
+                high=high,
+                low=low,
+                volume=volume,
+                open_price=float(fields.get("open", price)),
+            )
+        except Exception:
+            logging.getLogger("minervini_v2.longbridge").exception(
+                "فشل تحديث نموذج السهم من سعر Longbridge | الرمز: %s",
+                normalized,
+            )
+            return None
         if self.on_alert is not None:
             canonical = self._symbol_aliases.get(normalized, self.canonical_symbol(normalized))
             self.on_alert(canonical, alert)
@@ -152,6 +176,8 @@ class LongbridgeLiveProvider:
                 self._context = None
                 self._subscribed_symbols.clear()
                 self._latest_fields.clear()
+                self._session_dates.clear()
         else:
             self._subscribed_symbols.clear()
             self._latest_fields.clear()
+            self._session_dates.clear()
