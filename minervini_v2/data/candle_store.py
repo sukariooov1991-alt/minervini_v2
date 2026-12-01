@@ -135,7 +135,18 @@ def sync_symbol(
     New session(s): fetch only a short recent period and roll the 300-row
     window forward. A long outage triggers a full refresh to repair gaps.
     """
-    existing = _completed_only(_load_raw(symbol, store_dir))
+    try:
+        existing = _completed_only(_load_raw(symbol, store_dir))
+    except (OSError, ValueError, KeyError, pd.errors.ParserError) as exc:
+        # A damaged or incompatible cache must not permanently block this
+        # symbol. Ignore it and rebuild from Yahoo's historical candles.
+        warnings.warn(
+            f"Ignoring unreadable candle cache for {symbol!r}; "
+            f"performing a full refresh: {exc}",
+            stacklevel=2,
+        )
+        existing = pd.DataFrame()
+
     if not existing.empty:
         existing = existing.tail(WINDOW_SIZE)
 
