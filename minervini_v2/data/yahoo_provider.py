@@ -44,14 +44,14 @@ def _flatten_yahoo_columns(df: pd.DataFrame, requested_symbol: str) -> pd.DataFr
 
 MAX_RETRIES = 4
 RETRY_DELAY_SECONDS = 2
-_YAHOO_DOWNLOAD_SEMAPHORE = threading.BoundedSemaphore(4)
+_YAHOO_DOWNLOAD_SEMAPHORE = threading.BoundedSemaphore(2)
 
 
 def fetch_yahoo(
     symbol: str,
     period: str = "2y",
     interval: str = "1d",
-    auto_adjust: bool = True,
+    auto_adjust: bool = False,
 ) -> pd.DataFrame:
     try:
         import yfinance as yf
