@@ -300,10 +300,7 @@ class ScannerAppState:
                 self._last_card_snapshots.clear()
                 self._scanning = True
                 self._worker = threading.Thread(target=self._run_scan_worker, daemon=True)
-                worker = self._worker
-                worker.start()
-            else:
-                worker = None
+                self._worker.start()
         if already_running:
             return self.status_payload()
         logger.info("تم بدء الفحص بناءً على طلب المستخدم | الموقع: ScannerAppState.start_scan_async | الجلسة: %s", self.current_session())
