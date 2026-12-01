@@ -807,6 +807,7 @@
       let wsReconnectTimerId = null;
       let wsSocket = null;
       let isScanning = false;
+      let isStopping = false;
       const STORAGE_CARDS_KEY = "minervini_saved_cards_v1";
       const STORAGE_DISMISSED_KEY = "minervini_dismissed_symbols_v1";
       const cardOrder = [];
@@ -1329,6 +1330,7 @@
             upsertCardIncremental(msg.card);
           }
         } else if (msg.type === "scan_finished" || msg.type === "scan_stopped") {
+          isStopping = false;
           if (msg.type === "scan_finished" && Array.isArray(msg.cards)) {
             applyCardsSnapshot(msg.cards, true);
           }
@@ -1384,6 +1386,7 @@
             renderProgress(data.progress, Boolean(data.scanning));
             if (!data.scanning) {
               isScanning = false;
+              isStopping = false;
               startScanBtn.disabled = false;
               clearPollTimer();
               return;
@@ -1424,6 +1427,7 @@
 
       async function triggerScan() {
         if (isScanning) return;
+        isStopping = false;
         isScanning = true;
         startScanBtn.disabled = true;
         loadPersistedState();
@@ -1470,7 +1474,7 @@
           }
         } finally {
           clearTimeout(reqTimeout);
-          if (!pollTimerId) {
+          if (!pollTimerId && !isStopping) {
             isScanning = false;
             startScanBtn.disabled = false;
           }
@@ -1479,10 +1483,9 @@
       }
 
       async function stopScan() {
+        if (!isScanning || isStopping) return;
+        isStopping = true;
         clearPollTimer();
-        if (scanAbortController) {
-          scanAbortController.abort();
-        }
         isScanning = true;
         startScanBtn.disabled = true;
         renderProgress(
@@ -1496,11 +1499,16 @@
             renderProgress(data.progress, Boolean(data.scanning));
             if (!data.scanning) {
               isScanning = false;
+              isStopping = false;
               startScanBtn.disabled = false;
+            } else {
+              pollTimerId = setTimeout(pollScanStatus, 1000);
             }
+          } else {
+            pollTimerId = setTimeout(pollScanStatus, 1000);
           }
         } catch (_) {
-          // تجاهل خطأ الشبكة عند الإيقاف المحلي
+          pollTimerId = setTimeout(pollScanStatus, 1000);
         }
       }
 
