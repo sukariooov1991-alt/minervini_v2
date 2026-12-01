@@ -1,0 +1,742 @@
+"""Main Minervini scanner integrating historical analysis and live quotes."""
+
+from __future__ import annotations
+
+import logging
+import math
+import traceback
+from typing import Any, Dict, Optional
+
+logger = logging.getLogger("minervini_v2.scanner")
+if not logger.handlers:
+    _handler = logging.StreamHandler()
+    _handler.setFormatter(
+        logging.Formatter(
+            "[%(asctime)s] [%(levelname)s] [%(name)s] %(message)s",
+            datefmt="%Y-%m-%d %H:%M:%S",
+        )
+    )
+    logger.addHandler(_handler)
+logger.setLevel(logging.INFO)
+logger.propagate = False
+
+import pandas as pd
+
+from minervini_v2.analysis import (
+    evaluate_stock,
+    create_live_monitor,
+    calculate_market_breadth,
+    calculate_entry_alert,
+)
+from minervini_v2.data import (
+    fetch_ohlcv,
+    fetch_many,
+    fetch_index,
+    LongbridgeLiveProvider,
+    SP500_SYMBOLS,
+)
+from minervini_v2.data.market_time import session_for_time, next_trading_day
+
+
+def _build_entry_kwargs(result: Dict[str, Any]) -> Dict[str, Any]:
+    setup_path = result.get("setup_path")
+    if setup_path == "VCP_PATH":
+        vcp_result = result.get("vcp") or {}
+        vcp_pivot = (vcp_result.get("pivot") or {}).get("price")
+        if vcp_pivot is not None:
+            return {
+                "pivot_price": vcp_pivot,
+                "pivot_source_override": "vcp_pivot",
+            }
+    elif setup_path == "PULLBACK_PATH":
+        pullback_result = result.get("pullback") or {}
+        pb_high = pullback_result.get("pullback_high")
+        if pb_high is not None:
+            return {
+                "pivot_price": pb_high,
+                "pivot_source_override": "pullback_high",
+            }
+    return {}
+
+
+class _WaitingCandidateMonitor:
+    """Re-evaluate a Trend Template candidate on each Longbridge quote push."""
+
+    def __init__(self, scanner: "MinerviniScanner", symbol: str, historical_df: pd.DataFrame):
+        self.scanner = scanner
+        self.symbol = LongbridgeLiveProvider.canonical_symbol(symbol)
+        self.historical_df = historical_df.copy().sort_index()
+        self.base_df = self.historical_df.copy()
+        self.current_session_date = None
+        self.current_df = self.base_df
+
+    @staticmethod
+    def _session_date(timestamp) -> pd.Timestamp:
+        if isinstance(timestamp, (int, float)):
+            stamp = pd.to_datetime(timestamp, unit="s", utc=True)
+        else:
+            stamp = pd.Timestamp(timestamp)
+            if stamp.tzinfo is None:
+                stamp = stamp.tz_localize("UTC")
+        local_stamp = stamp.tz_convert("America/New_York")
+        session_date = local_stamp.date()
+        session = session_for_time(local_stamp.to_pydatetime())
+        if session in {"OVERNIGHT", "MAINTENANCE"} and local_stamp.hour >= 20:
+            session_date = next_trading_day(session_date)
+        return pd.Timestamp(session_date)
+
+    def update_live(
+        self,
+        timestamp,
+        price: float,
+        high: float,
+        low: float,
+        volume: float,
+        open_price: Optional[float] = None,
+        **kwargs,
+    ):
+        values = [price, high, low, volume]
+        if open_price is not None:
+            values.append(open_price)
+        if not all(math.isfinite(float(value)) for value in values):
+            raise ValueError("Live candidate quote contains invalid numeric values")
+        if min(float(price), float(high), float(low)) <= 0 or float(volume) < 0:
+            raise ValueError("Live candidate quote contains out-of-range values")
+        if open_price is not None and float(open_price) <= 0:
+            raise ValueError("Live candidate open price must be positive")
+        if float(high) < float(low):
+            raise ValueError("Live candidate high cannot be lower than low")
+
+        session_date = self._session_date(timestamp)
+        if self.current_session_date is not None and session_date != self.current_session_date:
+            self.base_df = self.current_df.copy()
+            self.historical_df = self.base_df.copy()
+
+        self.current_session_date = session_date
+        open_value = float(open_price) if open_price is not None else float(price)
+        high_value = max(float(high), float(price), open_value)
+        low_value = min(float(low), float(price), open_value)
+        live_row = pd.DataFrame(
+            {
+                "open": [open_value],
+                "high": [high_value],
+                "low": [low_value],
+                "close": [float(price)],
+                "volume": [float(volume)],
+            },
+            index=pd.DatetimeIndex([session_date], name="date"),
+        )
+        combined = pd.concat([self.base_df, live_row])
+        combined = combined[~combined.index.duplicated(keep="last")].sort_index()
+        self.current_df = combined
+
+        result = evaluate_stock(
+            symbol=self.symbol,
+            stock_df=combined,
+            index_df=self.scanner.index_df,
+            breadth_pct=self.scanner.breadth_pct,
+        )
+        result["market_filter"] = dict(self.scanner.market_status)
+        self.scanner.results[self.symbol] = result
+        self.scanner._stock_data[self.symbol] = combined
+
+        if result.get("stage") == "READY_FOR_LIVE_MONITORING":
+            entry_kwargs = _build_entry_kwargs(result)
+            entry_monitor = create_live_monitor(
+                symbol=self.symbol,
+                historical_df=self.historical_df,
+                **entry_kwargs,
+            )
+            result["live_monitor_created"] = True
+            self.scanner.live_monitors[self.symbol] = entry_monitor
+            self.scanner.longbridge.register_monitor(self.symbol, entry_monitor)
+            alert = entry_monitor.update_live(
+                timestamp=timestamp,
+                price=price,
+                high=high_value,
+                low=low_value,
+                volume=volume,
+                open_price=open_value,
+            )
+            result["latest_alert"] = alert.to_dict() if hasattr(alert, "to_dict") else alert
+            return result
+
+        if result.get("stage") not in {"WAITING", "READY_FOR_LIVE_MONITORING"}:
+            self.scanner.live_monitors.pop(self.symbol, None)
+            result["live_monitor_created"] = False
+            self.scanner.longbridge.unregister_monitor(self.symbol)
+            self.scanner.longbridge.unsubscribe(self.symbol)
+
+        return result
+
+
+class MinerviniScanner:
+    def __init__(self, index_symbol: str = "^GSPC", breadth_pct: Optional[float] = None):
+        self.index_symbol = index_symbol
+        self.breadth_pct = breadth_pct
+        self._explicit_breadth_pct = breadth_pct is not None
+        self._explicit_breadth_value = breadth_pct
+        self.breadth_status: Dict[str, Any] = {
+            "available": breadth_pct is not None,
+            "reason": None if breadth_pct is not None else "breadth has not been calculated",
+        }
+        self.index_df: Optional[pd.DataFrame] = None
+        self.market_status: Dict[str, Any] = {
+            "market_favorable": False,
+            "regime": "UNKNOWN",
+            "reasons": ["market data has not been loaded"],
+        }
+        self.results: Dict[str, Dict[str, Any]] = {}
+        self.live_monitors: Dict[str, object] = {}
+        self._stock_data: Dict[str, pd.DataFrame] = {}
+        self._card_order: list[str] = []
+        self._saved_cards: Dict[str, Dict[str, Any]] = {}
+        self._dismissed_symbols: set[str] = set()
+        self._progress_seq: int = 0
+        self.progress: Dict[str, Any] = {
+            "active": False,
+            "phase": "idle",
+            "message": "جاهز للفحص",
+            "current_symbol": None,
+            "scanned_count": 0,
+            "total_count": len(SP500_SYMBOLS),
+            "percent": 0,
+            "seq": 0,
+        }
+        self.longbridge = LongbridgeLiveProvider(on_alert=self._handle_live_alert)
+
+    def get_progress(self) -> Dict[str, Any]:
+        return dict(self.progress)
+
+    def _set_progress(
+        self,
+        *,
+        active: bool,
+        phase: str,
+        message: str,
+        current_symbol: Optional[str],
+        scanned_count: int,
+        total_count: int,
+    ) -> None:
+        safe_total = max(int(total_count), 1)
+        safe_scanned = max(0, min(int(scanned_count), int(total_count)))
+        pct = int(round((safe_scanned / safe_total) * 100)) if total_count > 0 else 0
+        if active and pct == 0 and scanned_count == 0 and phase != "idle":
+            pct = 2
+        self._progress_seq += 1
+        self.progress = {
+            "active": bool(active),
+            "phase": phase,
+            "message": message,
+            "current_symbol": current_symbol,
+            "scanned_count": safe_scanned,
+            "total_count": int(total_count),
+            "percent": pct,
+            "seq": self._progress_seq,
+        }
+
+    @staticmethod
+    def _canonical_symbol(symbol: str) -> str:
+        return LongbridgeLiveProvider.canonical_symbol(symbol)
+
+    def _handle_live_alert(self, symbol: str, alert_or_result: object) -> None:
+        canonical = self._canonical_symbol(symbol)
+        result = self.results.get(canonical)
+        if result is None:
+            return
+        if hasattr(alert_or_result, "to_dict"):
+            result["latest_alert"] = alert_or_result.to_dict()
+        elif isinstance(alert_or_result, dict) and "latest_alert" in alert_or_result:
+            result["latest_alert"] = alert_or_result["latest_alert"]
+        monitor = self.live_monitors.get(canonical)
+        if monitor is not None and hasattr(monitor, "current_df"):
+            self._stock_data[canonical] = monitor.current_df
+
+    def load_market_data(self) -> pd.DataFrame:
+        self.index_df = fetch_index(self.index_symbol, period="2y", interval="1d")
+        self.refresh_market_filter()
+        return self.index_df
+
+    def refresh_market_filter(self) -> Dict[str, Any]:
+        from minervini_v2.analysis.market_filter import check_market_regime
+
+        if self.index_df is None:
+            self.market_status = {
+                "market_favorable": False,
+                "regime": "UNKNOWN",
+                "reasons": ["market index data is unavailable"],
+            }
+        else:
+            self.market_status = check_market_regime(
+                self.index_df,
+                breadth_pct=self.breadth_pct,
+            )
+            self.market_status["breadth"] = dict(self.breadth_status)
+
+        for result in self.results.values():
+            result["market_filter"] = dict(self.market_status)
+        return dict(self.market_status)
+
+    def _record_card_order_if_eligible(self, canonical: str, result: Dict[str, Any]) -> None:
+        stage = result.get("stage")
+        if stage in {"WAITING", "READY_FOR_LIVE_MONITORING"}:
+            self._dismissed_symbols.discard(canonical)
+            if canonical not in self._card_order:
+                self._card_order.append(canonical)
+
+    def dismiss_card(self, symbol: str) -> None:
+        canonical = self._canonical_symbol(symbol)
+        self._dismissed_symbols.add(canonical)
+        self._saved_cards.pop(canonical, None)
+        if canonical in self._card_order:
+            self._card_order.remove(canonical)
+
+    def _evaluate_loaded_symbol(self, symbol: str, stock_df: pd.DataFrame) -> Dict[str, Any]:
+        canonical = self._canonical_symbol(symbol)
+        self._stock_data[canonical] = stock_df
+        try:
+            result = evaluate_stock(
+                symbol=canonical,
+                stock_df=stock_df,
+                index_df=self.index_df,
+                breadth_pct=self.breadth_pct,
+            )
+        except Exception as exc:
+            logger.error(
+                "خطأ في تحليل السهم | الموقع: MinerviniScanner._evaluate_loaded_symbol | الرمز: %s | السبب: %s\n%s",
+                canonical,
+                exc,
+                traceback.format_exc(),
+            )
+            result = {
+                "symbol": canonical,
+                "stage": "ANALYSIS_ERROR",
+                "setup_path": None,
+                "trend_template": None,
+                "vcp": None,
+                "pullback": None,
+                "market_filter": dict(self.market_status),
+                "live_monitor_created": False,
+                "reason": str(exc),
+            }
+        result["market_filter"] = dict(self.market_status)
+        self.results[canonical] = result
+        self._record_card_order_if_eligible(canonical, result)
+        return result
+
+    def scan_symbol(self, symbol: str) -> Dict[str, Any]:
+        canonical = self._canonical_symbol(symbol)
+        try:
+            stock_df = fetch_ohlcv(canonical, period="2y", interval="1d", auto_adjust=True)
+        except Exception as exc:
+            logger.error(
+                "خطأ في جلب بيانات السهم | الموقع: MinerviniScanner.scan_symbol | الرمز: %s | السبب: %s\n%s",
+                canonical,
+                exc,
+                traceback.format_exc(),
+            )
+            result = {
+                "symbol": canonical,
+                "stage": "DATA_ERROR",
+                "setup_path": None,
+                "trend_template": None,
+                "vcp": None,
+                "pullback": None,
+                "market_filter": dict(self.market_status),
+                "live_monitor_created": False,
+                "reason": str(exc),
+            }
+            self.results[canonical] = result
+            return result
+        if self.index_df is None:
+            try:
+                self.load_market_data()
+            except Exception as exc:
+                logger.error(
+                    "خطأ في تحميل بيانات المؤشر أثناء فحص السهم | الموقع: MinerviniScanner.scan_symbol -> load_market_data | الرمز: %s | المؤشر: %s | السبب: %s\n%s",
+                    canonical,
+                    self.index_symbol,
+                    exc,
+                    traceback.format_exc(),
+                )
+                result = {
+                    "symbol": canonical,
+                    "stage": "MARKET_DATA_ERROR",
+                    "setup_path": None,
+                    "trend_template": None,
+                    "vcp": None,
+                    "pullback": None,
+                    "market_filter": None,
+                    "live_monitor_created": False,
+                    "reason": str(exc),
+                }
+                self.results[canonical] = result
+                return result
+        if self._explicit_breadth_pct:
+            self.breadth_pct = self._explicit_breadth_value
+            self.breadth_status = {"available": True, "reason": None}
+            self.refresh_market_filter()
+        elif not self.breadth_status.get("available"):
+            self.breadth_status = {"available": False, "reason": "full-universe scan required"}
+            self.breadth_pct = None
+            self.refresh_market_filter()
+        return self._evaluate_loaded_symbol(canonical, stock_df)
+
+    def create_live_monitor(self, symbol: str, historical_df: Optional[pd.DataFrame] = None) -> object:
+        canonical = self._canonical_symbol(symbol)
+        result = self.results.get(canonical)
+        if result is None or result.get("stage") != "READY_FOR_LIVE_MONITORING":
+            raise ValueError(f"{canonical} is not ready for live monitoring")
+        stock_df = historical_df if historical_df is not None else self._stock_data.get(canonical)
+        if stock_df is None:
+            stock_df = fetch_ohlcv(canonical, period="2y", interval="1d", auto_adjust=True)
+            self._stock_data[canonical] = stock_df
+        entry_kwargs = _build_entry_kwargs(result)
+        monitor = create_live_monitor(
+            symbol=canonical,
+            historical_df=stock_df,
+            **entry_kwargs,
+        )
+        self.live_monitors[canonical] = monitor
+        result["live_monitor_created"] = True
+        return monitor
+
+    def start_live_monitoring(self, symbol: str) -> None:
+        canonical = self._canonical_symbol(symbol)
+        result = self.results.get(canonical)
+        if result is None:
+            raise ValueError(f"{canonical} has not been scanned")
+
+        monitor = self.live_monitors.get(canonical)
+        if monitor is None:
+            if result.get("stage") == "WAITING":
+                stock_df = self._stock_data.get(canonical)
+                if stock_df is None:
+                    stock_df = fetch_ohlcv(canonical, period="2y", interval="1d", auto_adjust=True)
+                    self._stock_data[canonical] = stock_df
+                monitor = _WaitingCandidateMonitor(self, canonical, stock_df)
+                self.live_monitors[canonical] = monitor
+            elif result.get("stage") == "READY_FOR_LIVE_MONITORING":
+                monitor = self.create_live_monitor(canonical)
+            else:
+                raise ValueError(f"{canonical} is not eligible for live monitoring")
+
+        self.longbridge.register_monitor(canonical, monitor)
+        self.longbridge.subscribe(canonical)
+        result["live_monitor_created"] = True
+
+    def start_watchlist_monitoring(self) -> Dict[str, str]:
+        errors: Dict[str, str] = {}
+        for symbol in self.get_watchlist_symbols():
+            try:
+                self.start_live_monitoring(symbol)
+            except Exception as exc:
+                logger.warning(
+                    "فشل تشغيل المراقبة اللحظية لرمز القائمة | الموقع: MinerviniScanner.start_watchlist_monitoring | الرمز: %s | السبب: %s",
+                    symbol,
+                    exc,
+                )
+                errors[symbol] = str(exc)
+                self.results[symbol]["live_monitor_error"] = str(exc)
+        return errors
+
+    def scan_all(self, max_workers: int = 8, stop_callback=None) -> Dict[str, Dict[str, Any]]:
+        total = len(SP500_SYMBOLS)
+        logger.info("بدء فحص شامل | الموقع: MinerviniScanner.scan_all | المؤشر: %s | إجمالي الأسهم: %d", self.index_symbol, total)
+        self._set_progress(
+            active=True,
+            phase="market",
+            message="جاري تحميل بيانات المؤشر العام...",
+            current_symbol=self.index_symbol,
+            scanned_count=0,
+            total_count=total,
+        )
+        try:
+            self.load_market_data()
+        except Exception as exc:
+            logger.error(
+                "فشل تحميل بيانات المؤشر العام | الموقع: MinerviniScanner.scan_all -> load_market_data | المؤشر: %s | السبب: %s\n%s",
+                self.index_symbol,
+                exc,
+                traceback.format_exc(),
+            )
+            self._set_progress(
+                active=False,
+                phase="error",
+                message=f"خطأ في المؤشر: {exc}",
+                current_symbol=self.index_symbol,
+                scanned_count=0,
+                total_count=total,
+            )
+            raise
+        for symbol in list(self.live_monitors):
+            self.longbridge.unregister_monitor(symbol)
+            self.longbridge.unsubscribe(symbol)
+        self.live_monitors.clear()
+        self._stock_data.clear()
+        self.results.clear()
+        self.breadth_pct = None
+        self.breadth_status = {"available": False, "reason": "breadth has not been calculated"}
+
+        if stop_callback and stop_callback():
+            self._set_progress(
+                active=False,
+                phase="stopped",
+                message="تم إيقاف الفحص",
+                current_symbol=None,
+                scanned_count=0,
+                total_count=total,
+            )
+            return self.results
+
+        self._set_progress(
+            active=True,
+            phase="fetching",
+            message="جاري جلب بيانات الأسهم...",
+            current_symbol=SP500_SYMBOLS[0] if total > 0 else None,
+            scanned_count=0,
+            total_count=total,
+        )
+
+        fetched = fetch_many(
+            SP500_SYMBOLS,
+            period="2y",
+            interval="1d",
+            auto_adjust=True,
+            skip_errors=True,
+            max_workers=max_workers,
+        )
+        if stop_callback and stop_callback():
+            self._set_progress(
+                active=False,
+                phase="stopped",
+                message="تم إيقاف الفحص",
+                current_symbol=None,
+                scanned_count=0,
+                total_count=total,
+            )
+            return self.results
+
+        self._stock_data.update(fetched)
+
+        if stop_callback and stop_callback():
+            self._set_progress(
+                active=False,
+                phase="stopped",
+                message="تم إيقاف الفحص",
+                current_symbol=None,
+                scanned_count=0,
+                total_count=total,
+            )
+            return self.results
+
+        self.breadth_status = calculate_market_breadth(
+            self._stock_data, universe_size=total
+        )
+        self.breadth_pct = (
+            self.breadth_status.get("above_sma50_pct")
+            if self.breadth_status.get("available")
+            else None
+        )
+        self.refresh_market_filter()
+
+        for idx, symbol in enumerate(SP500_SYMBOLS, start=1):
+            if stop_callback and stop_callback():
+                self._set_progress(
+                    active=False,
+                    phase="stopped",
+                    message="تم إيقاف الفحص",
+                    current_symbol=symbol,
+                    scanned_count=idx - 1,
+                    total_count=total,
+                )
+                break
+            self._set_progress(
+                active=True,
+                phase="analyzing",
+                message="جاري الفحص",
+                current_symbol=symbol,
+                scanned_count=idx,
+                total_count=total,
+            )
+            frame = self._stock_data.get(symbol)
+            if frame is None:
+                logger.warning(
+                    "بيانات السهم اليومية غير متوفرة | الموقع: MinerviniScanner.scan_all | الرمز: %s | السبب: daily data unavailable",
+                    symbol,
+                )
+                self.results[symbol] = {
+                    "symbol": symbol,
+                    "stage": "DATA_ERROR",
+                    "setup_path": None,
+                    "trend_template": None,
+                    "vcp": None,
+                    "pullback": None,
+                    "market_filter": dict(self.market_status),
+                    "live_monitor_created": False,
+                    "reason": "daily data unavailable",
+                }
+                continue
+            self._evaluate_loaded_symbol(symbol, frame)
+
+        self.start_watchlist_monitoring()
+        if not (stop_callback and stop_callback()):
+            qualified_cnt = len(self.get_watchlist_symbols())
+            logger.info(
+                "اكتمل الفحص الشامل | الموقع: MinerviniScanner.scan_all | إجمالي الأسهم: %d | الأسهم المؤهلة: %d",
+                total,
+                qualified_cnt,
+            )
+            self._set_progress(
+                active=False,
+                phase="completed",
+                message="اكتمل الفحص",
+                current_symbol=None,
+                scanned_count=total,
+                total_count=total,
+            )
+        return self.results
+
+    def build_card_for_symbol(
+        self,
+        symbol: str,
+        include_waiting: bool = True,
+        _allow_saved: bool = True,
+    ) -> Optional[Dict[str, Any]]:
+        canonical = self._canonical_symbol(symbol)
+        if canonical in self._dismissed_symbols:
+            return None
+        item = self.results.get(canonical)
+        if not item:
+            if _allow_saved and canonical in self._saved_cards:
+                return dict(self._saved_cards[canonical])
+            return None
+        stage = item.get("stage")
+        if stage in {"DATA_ERROR", "MARKET_DATA_ERROR", "ANALYSIS_ERROR", "TREND_TEMPLATE_FAILED"}:
+            return None
+        if not include_waiting and stage != "READY_FOR_LIVE_MONITORING":
+            return None
+
+        df = self._stock_data.get(canonical)
+        latest_alert = item.get("latest_alert") or {}
+        trend = item.get("trend_template") or {}
+        vcp = item.get("vcp") or {}
+        pullback = item.get("pullback") or {}
+        market = item.get("market_filter") or self.market_status or {}
+
+        price = latest_alert.get("last_price")
+        volume = latest_alert.get("last_volume")
+        change_text = ""
+
+        if df is not None and not df.empty and "close" in df.columns:
+            close_series = pd.to_numeric(df["close"], errors="coerce").dropna()
+            if len(close_series) >= 1:
+                last_closed_c = float(close_series.iloc[-1])
+                if price is None:
+                    price = last_closed_c
+                    ref_c = float(close_series.iloc[-2]) if len(close_series) >= 2 else None
+                else:
+                    ref_c = last_closed_c
+                curr_c = float(price)
+                if ref_c is not None and ref_c > 0:
+                    diff = curr_c - ref_c
+                    pct = diff / ref_c * 100.0
+                    sign_arrow = "▲ +" if diff >= 0 else "▼ "
+                    sign_pct = "+" if pct >= 0 else ""
+                    change_text = f"{sign_arrow}{diff:.2f} ({sign_pct}{pct:.2f}%)"
+            if volume is None and "volume" in df.columns:
+                vol_series = pd.to_numeric(df["volume"], errors="coerce").dropna()
+                if len(vol_series) >= 1:
+                    volume = float(vol_series.iloc[-1])
+
+        if price is None and trend.get("price") is not None:
+            price = float(trend["price"])
+
+        alert_preview = None
+        if df is not None and not df.empty and not latest_alert:
+            try:
+                entry_kwargs = _build_entry_kwargs(item)
+                alert_obj = calculate_entry_alert(df=df, symbol=canonical, **entry_kwargs)
+                alert_preview = alert_obj.to_dict()
+            except Exception:
+                alert_preview = None
+
+        alert_data = latest_alert or alert_preview or {}
+        market_fav = bool(market.get("market_favorable"))
+        trend_ok = bool(trend.get("passed"))
+        vcp_ok = item.get("setup_path") == "VCP_PATH" or (vcp.get("pattern_state") in {"VCP_READY", "VCP_BREAKOUT"})
+        pullback_ok = item.get("setup_path") == "PULLBACK_PATH" or bool(pullback.get("pullback_active"))
+        is_ready = stage == "READY_FOR_LIVE_MONITORING"
+
+        card_payload = {
+            "symbol": canonical,
+            "company_name": canonical,
+            "stage": stage,
+            "setup_path": item.get("setup_path"),
+            "price": price,
+            "change_text": change_text,
+            "volume": volume,
+            "confirmed": bool(is_ready or vcp_ok or pullback_ok),
+            "status_label": "تأكيد ✓" if is_ready else "متابعة",
+            "market_favorable": market_fav,
+            "market_label": "صاعد ↑" if market_fav else "حذر",
+            "trend_ok": trend_ok,
+            "trend_label": "متوافق ✓" if trend_ok else f"{trend.get('score_text') or 'غير مكتمل'}",
+            "vcp_ok": vcp_ok,
+            "vcp_label": "متوافق ✓" if vcp_ok else "انتظار",
+            "pullback_ok": pullback_ok,
+            "pullback_label": "متوافق ✓" if pullback_ok else "انتظار",
+            "ready_for_entry": is_ready,
+            "ready_title": "جاهز للدخول" if is_ready else "قيد المتابعة",
+            "ready_subtitle": "السهم استوفى شروط الدخول" if is_ready else (item.get("reason") or "بانتظار اكتمال الشروط"),
+            "stop_loss": alert_data.get("stop_loss"),
+            "stop_note": "(أو حسب القاع الهيكلي)",
+            "entry_zone_low": alert_data.get("entry_zone_low"),
+            "entry_zone_high": alert_data.get("entry_zone_high"),
+            "target": alert_data.get("target"),
+        }
+        if stage in {"WAITING", "READY_FOR_LIVE_MONITORING"}:
+            self._saved_cards[canonical] = dict(card_payload)
+        return card_payload
+
+    def to_ui_cards(self, include_waiting: bool = True) -> list[Dict[str, Any]]:
+        """Convert scanner results into UI card dictionaries for index.html."""
+        cards: list[Dict[str, Any]] = []
+        ordered_symbols = [s for s in self._card_order if s not in self._dismissed_symbols]
+        for s in list(self._saved_cards.keys()) + list(self.results.keys()):
+            if s not in self._dismissed_symbols and s not in ordered_symbols:
+                ordered_symbols.append(s)
+        for symbol in ordered_symbols:
+            card = self.build_card_for_symbol(symbol, include_waiting=include_waiting)
+            if card is not None:
+                cards.append(card)
+        return cards
+
+    def get_qualified_symbols(self) -> list[str]:
+        return self.get_watchlist_symbols()
+
+    def get_watchlist_symbols(self) -> list[str]:
+        return [
+            symbol for symbol, result in self.results.items()
+            if result.get("stage") in {"WAITING", "READY_FOR_LIVE_MONITORING"}
+        ]
+
+    def get_active_monitors(self) -> Dict[str, object]:
+        return self.live_monitors.copy()
+
+    def get_results(self) -> Dict[str, Dict[str, Any]]:
+        return {symbol: result.copy() for symbol, result in self.results.items()}
+
+    def close(self) -> None:
+        self.longbridge.close()
+        self.live_monitors.clear()
+
+
+if __name__ == "__main__":
+    scanner = MinerviniScanner()
+    try:
+        results = scanner.scan_all()
+        for symbol, result in results.items():
+            print(symbol, result["stage"], result["setup_path"])
+    finally:
+        scanner.close()

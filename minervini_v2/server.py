@@ -1,0 +1,490 @@
+"""HTTP & WebSocket server connecting MinerviniScanner with web/index.html."""
+
+from __future__ import annotations
+
+import base64
+import hashlib
+import json
+import logging
+import os
+import socket
+import struct
+import sys
+import threading
+import traceback
+
+logger = logging.getLogger("minervini_v2.server")
+if not logger.handlers:
+    _srv_handler = logging.StreamHandler(sys.stdout)
+    _srv_handler.setFormatter(
+        logging.Formatter(
+            "[%(asctime)s] [%(levelname)s] [%(name)s] %(message)s",
+            datefmt="%Y-%m-%d %H:%M:%S",
+        )
+    )
+    logger.addHandler(_srv_handler)
+logger.setLevel(logging.INFO)
+logger.propagate = False
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from typing import Any, Callable, Dict, Set
+
+from minervini_v2.data.market_time import now_et, session_for_time
+from minervini_v2.scanner import MinerviniScanner
+
+
+WEB_DIR = os.path.join(os.path.dirname(__file__), "web")
+WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
+
+
+class WebSocketHub:
+    """Broadcasts JSON messages to connected browser WebSocket clients."""
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._clients: Set[socket.socket] = set()
+
+    @staticmethod
+    def _encode_text_frame(payload_text: str) -> bytes:
+        data = payload_text.encode("utf-8")
+        length = len(data)
+        header = bytearray([0x81])
+        if length < 126:
+            header.append(length)
+        elif length < 65536:
+            header.append(126)
+            header.extend(struct.pack("!H", length))
+        else:
+            header.append(127)
+            header.extend(struct.pack("!Q", length))
+        return bytes(header) + data
+
+    def register(self, conn: socket.socket) -> None:
+        with self._lock:
+            self._clients.add(conn)
+
+    def unregister(self, conn: socket.socket) -> None:
+        with self._lock:
+            self._clients.discard(conn)
+
+    def broadcast(self, message: Dict[str, Any]) -> None:
+        encoded = self._encode_text_frame(json.dumps(message, ensure_ascii=False, default=str))
+        dead: list[socket.socket] = []
+        with self._lock:
+            clients = list(self._clients)
+        for conn in clients:
+            try:
+                conn.sendall(encoded)
+            except Exception:
+                dead.append(conn)
+        if dead:
+            with self._lock:
+                for conn in dead:
+                    self._clients.discard(conn)
+
+    def close_all(self) -> None:
+        with self._lock:
+            clients = list(self._clients)
+            self._clients.clear()
+        for conn in clients:
+            try:
+                conn.close()
+            except Exception as exc:
+                logger.error(
+                    "خطأ في حلقة البث اللحظي | الموقع: ScannerAppState._emit_loop | السبب: %s\n%s",
+                    exc,
+                    traceback.format_exc(),
+                )
+
+
+class ScannerAppState:
+    def __init__(self) -> None:
+        self.scanner = MinerviniScanner()
+        self.ws_hub = WebSocketHub()
+        self._lock = threading.Lock()
+        self._stop_event = threading.Event()
+        self._scanning = False
+        self._last_error: str | None = None
+        self._worker: threading.Thread | None = None
+        self._emitter_stop = threading.Event()
+        self._emitter_thread: threading.Thread | None = None
+        self._emitted_symbols: Set[str] = set()
+        self._last_card_snapshots: Dict[str, str] = {}
+        self._last_progress_seq: int = 0
+
+        self._orig_eval = self.scanner._evaluate_loaded_symbol
+        self._orig_handle_alert = self.scanner._handle_live_alert
+
+        def _wrapped_eval(symbol: str, stock_df):
+            res = self._orig_eval(symbol, stock_df)
+            self._publish_symbol_update(res.get("symbol", symbol))
+            self._publish_progress_if_changed()
+            return res
+
+        def _wrapped_alert(symbol: str, alert_or_result: object):
+            self._orig_handle_alert(symbol, alert_or_result)
+            canonical = self.scanner._canonical_symbol(symbol)
+            self._publish_symbol_update(canonical, is_live_quote=True)
+
+        self.scanner._evaluate_loaded_symbol = _wrapped_eval
+        self.scanner._handle_live_alert = _wrapped_alert
+        self._start_emitter()
+
+    def _start_emitter(self) -> None:
+        if self._emitter_thread is not None and self._emitter_thread.is_alive():
+            return
+        self._emitter_stop.clear()
+        self._emitter_thread = threading.Thread(target=self._emit_loop, daemon=True)
+        self._emitter_thread.start()
+
+    def _emit_loop(self) -> None:
+        while not self._emitter_stop.is_set():
+            try:
+                self._publish_progress_if_changed()
+                active_syms = set(self.scanner.results.keys()) | set(self.scanner._saved_cards.keys())
+                for sym in list(active_syms):
+                    self._publish_symbol_update(sym)
+            except Exception as exc:
+                logger.error(
+                    "خطأ في حلقة البث اللحظي | الموقع: ScannerAppState._emit_loop | السبب: %s\n%s",
+                    exc,
+                    traceback.format_exc(),
+                )
+            self._emitter_stop.wait(0.35)
+
+    def _publish_progress_if_changed(self) -> None:
+        with self._lock:
+            prog = self.scanner.get_progress()
+            prog["active"] = bool(self._scanning and prog.get("active", True))
+            seq = int(prog.get("seq", 0))
+            if seq != self._last_progress_seq:
+                self._last_progress_seq = seq
+                payload = {
+                    "type": "progress",
+                    "session": self.current_session(),
+                    "scanning": self._scanning,
+                    "progress": prog,
+                }
+            else:
+                payload = None
+        if payload is not None:
+            self.ws_hub.broadcast(payload)
+
+    def _publish_symbol_update(self, symbol: str, is_live_quote: bool = False) -> None:
+        canonical = self.scanner._canonical_symbol(symbol)
+        with self._lock:
+            card = self.scanner.build_card_for_symbol(canonical, include_waiting=True)
+            if card is None:
+                return
+            snap = json.dumps(card, ensure_ascii=False, sort_keys=True, default=str)
+            already_emitted = canonical in self._emitted_symbols
+            prev_snap = self._last_card_snapshots.get(canonical)
+            if already_emitted and prev_snap == snap:
+                return
+            self._emitted_symbols.add(canonical)
+            self._last_card_snapshots[canonical] = snap
+            msg_type = "card_update" if already_emitted else "card_added"
+            payload = {
+                "type": msg_type,
+                "live": is_live_quote,
+                "session": self.current_session(),
+                "card": card,
+            }
+        self.ws_hub.broadcast(payload)
+
+    def is_stop_requested(self) -> bool:
+        return self._stop_event.is_set()
+
+    def current_session(self) -> str:
+        return session_for_time(now_et())
+
+    def status_payload(self) -> Dict[str, Any]:
+        with self._lock:
+            prog = self.scanner.get_progress()
+            prog["active"] = bool(self._scanning and prog.get("active", True))
+            return {
+                "session": self.current_session(),
+                "scanning": self._scanning,
+                "progress": prog,
+                "error": self._last_error,
+                "cards": self.scanner.to_ui_cards(include_waiting=True),
+            }
+
+    def _run_scan_worker(self) -> None:
+        try:
+            self.scanner.scan_all(stop_callback=self.is_stop_requested)
+            active_syms = set(self.scanner.results.keys()) | set(self.scanner._saved_cards.keys())
+            for sym in list(active_syms):
+                self._publish_symbol_update(sym)
+        except Exception as exc:
+            logger.error(
+                "فشل أثناء تنفيذ الفحص في الخلفية | الموقع: ScannerAppState._run_scan_worker | السبب: %s\n%s",
+                exc,
+                traceback.format_exc(),
+            )
+            with self._lock:
+                self._last_error = str(exc)
+        finally:
+            with self._lock:
+                self._scanning = False
+                prog = dict(self.scanner.get_progress())
+                prog["active"] = False
+                self.scanner.progress = prog
+            self._publish_progress_if_changed()
+            self.ws_hub.broadcast({
+                "type": "scan_finished",
+                "session": self.current_session(),
+                "scanning": False,
+                "progress": self.scanner.get_progress(),
+            })
+
+    def start_scan_async(self) -> Dict[str, Any]:
+        with self._lock:
+            if self._scanning:
+                return self.status_payload()
+            self._stop_event.clear()
+            self._last_error = None
+            self._last_card_snapshots.clear()
+            self._scanning = True
+            self._worker = threading.Thread(target=self._run_scan_worker, daemon=True)
+            worker = self._worker
+        logger.info("تم بدء الفحص بناءً على طلب المستخدم | الموقع: ScannerAppState.start_scan_async | الجلسة: %s", self.current_session())
+        self.ws_hub.broadcast({
+            "type": "scan_started",
+            "session": self.current_session(),
+            "scanning": True,
+            "cards": self.scanner.to_ui_cards(include_waiting=True),
+        })
+        worker.start()
+        return self.status_payload()
+
+    def run_scan(self) -> Dict[str, Any]:
+        self.start_scan_async()
+        while True:
+            with self._lock:
+                active = self._scanning
+                worker = self._worker
+            if not active:
+                break
+            if worker is not None:
+                worker.join(timeout=0.5)
+        return self.status_payload()
+
+    def stop_scan(self) -> Dict[str, Any]:
+        logger.info("تم طلب إيقاف الفحص من المستخدم | الموقع: ScannerAppState.stop_scan")
+        self._stop_event.set()
+        with self._lock:
+            self._scanning = False
+            self._progress_seq += 1
+            prog = dict(self.scanner.get_progress())
+            prog["active"] = False
+            prog["phase"] = "stopped"
+            prog["message"] = "تم إيقاف الفحص"
+            prog["seq"] = self._progress_seq
+            self.scanner.progress = prog
+        self.ws_hub.broadcast({
+            "type": "scan_stopped",
+            "session": self.current_session(),
+            "scanning": False,
+            "progress": self.scanner.get_progress(),
+        })
+        return self.status_payload()
+
+    def close(self) -> None:
+        self._stop_event.set()
+        self._emitter_stop.set()
+        with self._lock:
+            self._scanning = False
+            worker = self._worker
+            emitter = self._emitter_thread
+        if worker is not None and worker.is_alive():
+            worker.join(timeout=2.0)
+        if emitter is not None and emitter.is_alive():
+            emitter.join(timeout=1.0)
+        self.ws_hub.close_all()
+        self.scanner.close()
+
+
+def _handle_ws_upgrade(handler: SimpleHTTPRequestHandler, state: ScannerAppState) -> None:
+    key = handler.headers.get("Sec-WebSocket-Key", "").strip()
+    if not key:
+        handler.send_error(400, "Missing Sec-WebSocket-Key")
+        return
+    accept_raw = (key + WS_GUID).encode("utf-8")
+    accept_b64 = base64.b64encode(hashlib.sha1(accept_raw).digest()).decode("ascii")
+
+    response_headers = (
+        "HTTP/1.1 101 Switching Protocols\r\n"
+        "Upgrade: websocket\r\n"
+        "Connection: Upgrade\r\n"
+        f"Sec-WebSocket-Accept: {accept_b64}\r\n\r\n"
+    ).encode("ascii")
+
+    conn = handler.connection
+    conn.sendall(response_headers)
+    state.ws_hub.register(conn)
+
+    snap_data = state.status_payload()
+    init_msg = {
+        "type": "snapshot",
+        "session": snap_data.get("session", state.current_session()),
+        "scanning": snap_data.get("scanning", False),
+        "progress": snap_data.get("progress", {}),
+        "cards": snap_data.get("cards", []),
+    }
+    try:
+        conn.sendall(WebSocketHub._encode_text_frame(json.dumps(init_msg, ensure_ascii=False, default=str)))
+        while not state._emitter_stop.is_set():
+            hdr = conn.recv(2)
+            if not hdr or len(hdr) < 2:
+                break
+            b1, b2 = hdr[0], hdr[1]
+            opcode = b1 & 0x0F
+            masked = bool(b2 & 0x80)
+            length = b2 & 0x7F
+            if length == 126:
+                ext = conn.recv(2)
+                if len(ext) < 2:
+                    break
+                length = struct.unpack("!H", ext)[0]
+            elif length == 127:
+                ext = conn.recv(8)
+                if len(ext) < 8:
+                    break
+                length = struct.unpack("!Q", ext)[0]
+            mask = conn.recv(4) if masked else b""
+            if masked and len(mask) < 4:
+                break
+            remaining = length
+            while remaining > 0:
+                chunk = conn.recv(min(remaining, 4096))
+                if not chunk:
+                    remaining = -1
+                    break
+                remaining -= len(chunk)
+            if remaining < 0 or opcode == 0x8:
+                break
+            if opcode == 0x9:
+                conn.sendall(struct.pack("!BB", 0x8A, 0))
+    except OSError as exc:
+        logger.debug(
+            "انغلاق أو انقطاع اتصال WebSocket | الموقع: _handle_ws_upgrade | السبب: %s",
+            exc,
+        )
+    except Exception as exc:
+        logger.error(
+            "خطأ غير متوقع في جلسة WebSocket | الموقع: _handle_ws_upgrade | السبب: %s\n%s",
+            exc,
+            traceback.format_exc(),
+        )
+    finally:
+        state.ws_hub.unregister(conn)
+        try:
+            conn.close()
+        except OSError:
+            pass
+
+
+def create_handler(state: ScannerAppState) -> Callable[..., SimpleHTTPRequestHandler]:
+    class MinerviniRequestHandler(SimpleHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"
+
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, directory=WEB_DIR, **kwargs)
+
+        def _send_json(self, payload: Dict[str, Any], status: int = 200) -> None:
+            raw = json.dumps(payload, ensure_ascii=False, default=str).encode("utf-8")
+            self.send_response(status)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Length", str(len(raw)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(raw)
+
+        def do_GET(self) -> None:
+            path = self.path.split("?", 1)[0]
+            if path == "/ws":
+                upgrade = (self.headers.get("Upgrade") or "").lower()
+                if upgrade == "websocket":
+                    _handle_ws_upgrade(self, state)
+                    return
+                self.send_error(426, "Upgrade Required")
+                return
+            if path == "/api/status":
+                self._send_json(state.status_payload(), status=200)
+                return
+            if path == "/":
+                self.path = "/index.html"
+            return super().do_GET()
+
+        def do_POST(self) -> None:
+            path = self.path.split("?", 1)[0]
+            if path == "/api/scan":
+                try:
+                    data = state.start_scan_async()
+                    self._send_json(data, status=202 if data.get("scanning") else 200)
+                except Exception as exc:
+                    logger.error(
+                        "خطأ في معالجة طلب POST /api/scan | الموقع: MinerviniRequestHandler.do_POST | السبب: %s\n%s",
+                        exc,
+                        traceback.format_exc(),
+                    )
+                    self._send_json(
+                        {"error": str(exc), "session": state.current_session(), "cards": []},
+                        status=500,
+                    )
+                return
+            if path == "/api/scan/stop":
+                self._send_json(state.stop_scan(), status=200)
+                return
+            if path == "/api/cards/delete":
+                try:
+                    content_len = int(self.headers.get("Content-Length", "0") or "0")
+                    body = self.rfile.read(content_len).decode("utf-8") if content_len > 0 else "{}"
+                    payload = json.loads(body or "{}")
+                    symbol = str(payload.get("symbol") or "").strip()
+                    if symbol:
+                        canonical = state.scanner._canonical_symbol(symbol)
+                        with state._lock:
+                            state.scanner.dismiss_card(canonical)
+                            state._emitted_symbols.discard(canonical)
+                            state._last_card_snapshots.pop(canonical, None)
+                        state.ws_hub.broadcast({
+                            "type": "card_removed",
+                            "symbol": canonical,
+                            "session": state.current_session(),
+                        })
+                    self._send_json(state.status_payload(), status=200)
+                except Exception as exc:
+                    logger.error(
+                        "خطأ في حذف البطاقة | الموقع: MinerviniRequestHandler.do_POST (/api/cards/delete) | السبب: %s\n%s",
+                        exc,
+                        traceback.format_exc(),
+                    )
+                    self._send_json({"error": str(exc)}, status=500)
+                return
+            self._send_json({"error": "Not found"}, status=404)
+
+        def log_message(self, format: str, *args) -> None:
+            return
+
+    return MinerviniRequestHandler
+
+
+def run_server(host: str = "0.0.0.0", port: int | None = None) -> None:
+    if port is None:
+        port = int(os.environ.get("PORT", "8000"))
+    state = ScannerAppState()
+    server = ThreadingHTTPServer((host, port), create_handler(state))
+    server.daemon_threads = True
+    logger.info("تشغيل خادم Minervini و WebSocket | الموقع: run_server | العنوان: http://%s:%s", host, port)
+    try:
+        server.serve_forever(poll_interval=0.25)
+    except KeyboardInterrupt:
+        logger.info("إيقاف الخادم بناءً على إشارة المقاطعة | الموقع: run_server")
+    finally:
+        server.server_close()
+        state.close()
+
+
+if __name__ == "__main__":
+    run_server()
