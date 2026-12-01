@@ -301,19 +301,21 @@ class ScannerAppState:
                 self._scanning = True
                 self._worker = threading.Thread(target=self._run_scan_worker, daemon=True)
                 worker = self._worker
+                worker.start()
             else:
                 worker = None
         if already_running:
             return self.status_payload()
         logger.info("تم بدء الفحص بناءً على طلب المستخدم | الموقع: ScannerAppState.start_scan_async | الجلسة: %s", self.current_session())
+        snapshot = self.status_payload()
         self.ws_hub.broadcast({
             "type": "scan_started",
-            "session": self.current_session(),
+            "session": snapshot.get("session", self.current_session()),
             "scanning": True,
-            "cards": self.scanner.to_ui_cards(include_waiting=True),
+            "progress": snapshot.get("progress", {}),
+            "cards": snapshot.get("cards", []),
         })
-        worker.start()
-        return self.status_payload()
+        return snapshot
 
     def run_scan(self) -> Dict[str, Any]:
         self.start_scan_async()
