@@ -99,7 +99,7 @@ class LongbridgeLiveProvider:
         if not pending:
             return
         self._ensure_context()
-        self._context.subscribe(pending, [self._sub_type])
+        self._context.subscribe(pending, [self._sub_type], is_first_push=True)
         self._subscribed_symbols.update(pending)
 
     def unsubscribe(self, symbol: str) -> None:
