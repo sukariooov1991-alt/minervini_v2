@@ -211,7 +211,7 @@ def calculate_entry_alert(
     atr_period: int = 14,
     atr_target_multiple: float = 3.0,
     volume_lookback: int = 50,
-    breakout_volume_ratio: float = 1.40,
+    breakout_volume_ratio: float = 1.00,
     resistance_lookback: int = 60,
     resistance_buffer_atr: float = 0.10,
     min_resistance_distance_pct: float = 0.50,
@@ -350,7 +350,7 @@ def calculate_entry_alert(
             last_volume / average_volume_value
         )
         volume_confirmed = bool(
-            breakout_volume_ratio_value >= breakout_volume_ratio
+            breakout_volume_ratio_value > breakout_volume_ratio
         )
 
     if last_price <= stop_loss:
