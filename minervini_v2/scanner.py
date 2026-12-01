@@ -631,12 +631,10 @@ class MinerviniScanner:
         if df is not None and not df.empty and "close" in df.columns:
             close_series = pd.to_numeric(df["close"], errors="coerce").dropna()
             if len(close_series) >= 1:
-                last_closed_c = float(close_series.iloc[-1])
+                latest_data_close = float(close_series.iloc[-1])
                 if price is None:
-                    price = last_closed_c
-                    ref_c = float(close_series.iloc[-2]) if len(close_series) >= 2 else None
-                else:
-                    ref_c = last_closed_c
+                    price = latest_data_close
+                ref_c = float(close_series.iloc[-2]) if len(close_series) >= 2 else None
                 curr_c = float(price)
                 if ref_c is not None and ref_c > 0:
                     diff = curr_c - ref_c
@@ -686,9 +684,13 @@ class MinerviniScanner:
             "vcp_label": "متوافق ✓" if vcp_ok else "انتظار",
             "pullback_ok": pullback_ok,
             "pullback_label": "متوافق ✓" if pullback_ok else "انتظار",
-            "ready_for_entry": is_ready,
-            "ready_title": "جاهز للدخول" if is_ready else "قيد المتابعة",
-            "ready_subtitle": "السهم استوفى شروط الدخول" if is_ready else (item.get("reason") or "بانتظار اكتمال الشروط"),
+            "ready_for_entry": False,
+            "ready_title": "جاهز للمراقبة اللحظية" if is_ready else "قيد المتابعة",
+            "ready_subtitle": (
+                "تم تأكيد مسار الإعداد؛ بانتظار إشارة الاختراق والدخول."
+                if is_ready
+                else (item.get("reason") or "بانتظار اكتمال شروط النموذج")
+            ),
             "stop_loss": alert_data.get("stop_loss"),
             "stop_note": "(أو حسب القاع الهيكلي)",
             "entry_zone_low": alert_data.get("entry_zone_low"),
