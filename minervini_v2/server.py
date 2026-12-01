@@ -42,6 +42,8 @@ class WebSocketHub:
     def __init__(self) -> None:
         self._lock = threading.Lock()
         self._clients: Set[socket.socket] = set()
+        self._send_locks: Dict[socket.socket, threading.Lock] = {}
+
 
     @staticmethod
     def _encode_text_frame(payload_text: str) -> bytes:
@@ -61,10 +63,20 @@ class WebSocketHub:
     def register(self, conn: socket.socket) -> None:
         with self._lock:
             self._clients.add(conn)
+            self._send_locks.setdefault(conn, threading.Lock())
 
     def unregister(self, conn: socket.socket) -> None:
         with self._lock:
             self._clients.discard(conn)
+            self._send_locks.pop(conn, None)
+
+    def send_frame(self, conn: socket.socket, frame: bytes) -> None:
+        with self._lock:
+            send_lock = self._send_locks.get(conn)
+        if send_lock is None:
+            return
+        with send_lock:
+            conn.sendall(frame)
 
     def broadcast(self, message: Dict[str, Any]) -> None:
         encoded = self._encode_text_frame(json.dumps(message, ensure_ascii=False, default=str))
@@ -73,18 +85,17 @@ class WebSocketHub:
             clients = list(self._clients)
         for conn in clients:
             try:
-                conn.sendall(encoded)
-            except Exception:
+                self.send_frame(conn, encoded)
+            except (OSError, RuntimeError):
                 dead.append(conn)
-        if dead:
-            with self._lock:
-                for conn in dead:
-                    self._clients.discard(conn)
+        for conn in dead:
+            self.unregister(conn)
 
     def close_all(self) -> None:
         with self._lock:
             clients = list(self._clients)
             self._clients.clear()
+            self._send_locks.clear()
         for conn in clients:
             try:
                 conn.close()
@@ -173,22 +184,31 @@ class ScannerAppState:
         canonical = self.scanner._canonical_symbol(symbol)
         with self._lock:
             card = self.scanner.build_card_for_symbol(canonical, include_waiting=True)
-            if card is None:
-                return
-            snap = json.dumps(card, ensure_ascii=False, sort_keys=True, default=str)
             already_emitted = canonical in self._emitted_symbols
-            prev_snap = self._last_card_snapshots.get(canonical)
-            if already_emitted and prev_snap == snap:
-                return
-            self._emitted_symbols.add(canonical)
-            self._last_card_snapshots[canonical] = snap
-            msg_type = "card_update" if already_emitted else "card_added"
-            payload = {
-                "type": msg_type,
-                "live": is_live_quote,
-                "session": self.current_session(),
-                "card": card,
-            }
+            if card is None:
+                if not already_emitted:
+                    return
+                self._emitted_symbols.discard(canonical)
+                self._last_card_snapshots.pop(canonical, None)
+                payload = {
+                    "type": "card_removed",
+                    "symbol": canonical,
+                    "session": self.current_session(),
+                }
+            else:
+                snap = json.dumps(card, ensure_ascii=False, sort_keys=True, default=str)
+                prev_snap = self._last_card_snapshots.get(canonical)
+                if already_emitted and prev_snap == snap:
+                    return
+                self._emitted_symbols.add(canonical)
+                self._last_card_snapshots[canonical] = snap
+                msg_type = "card_update" if already_emitted else "card_added"
+                payload = {
+                    "type": msg_type,
+                    "live": is_live_quote,
+                    "session": self.current_session(),
+                    "card": card,
+                }
         self.ws_hub.broadcast(payload)
 
     def is_stop_requested(self) -> bool:
@@ -226,12 +246,21 @@ class ScannerAppState:
         finally:
             with self._lock:
                 self._scanning = False
-                prog = dict(self.scanner.get_progress())
-                prog["active"] = False
-                self.scanner.progress = prog
+                current = dict(self.scanner.get_progress())
+                stopped = self._stop_event.is_set() and current.get("phase") != "error"
+                phase = "stopped" if stopped else current.get("phase", "completed")
+                message = "تم إيقاف الفحص" if stopped else current.get("message", "اكتمل الفحص")
+                self.scanner._set_progress(
+                    active=False,
+                    phase=phase,
+                    message=message,
+                    current_symbol=current.get("current_symbol"),
+                    scanned_count=current.get("scanned_count", 0),
+                    total_count=current.get("total_count", 0),
+                )
             self._publish_progress_if_changed()
             self.ws_hub.broadcast({
-                "type": "scan_finished",
+                "type": "scan_stopped" if stopped else "scan_finished",
                 "session": self.current_session(),
                 "scanning": False,
                 "progress": self.scanner.get_progress(),
@@ -239,14 +268,19 @@ class ScannerAppState:
 
     def start_scan_async(self) -> Dict[str, Any]:
         with self._lock:
-            if self._scanning:
-                return self.status_payload()
-            self._stop_event.clear()
-            self._last_error = None
-            self._last_card_snapshots.clear()
-            self._scanning = True
-            self._worker = threading.Thread(target=self._run_scan_worker, daemon=True)
-            worker = self._worker
+            worker_alive = self._worker is not None and self._worker.is_alive()
+            already_running = self._scanning or worker_alive
+            if not already_running:
+                self._stop_event.clear()
+                self._last_error = None
+                self._last_card_snapshots.clear()
+                self._scanning = True
+                self._worker = threading.Thread(target=self._run_scan_worker, daemon=True)
+                worker = self._worker
+            else:
+                worker = None
+        if already_running:
+            return self.status_payload()
         logger.info("تم بدء الفحص بناءً على طلب المستخدم | الموقع: ScannerAppState.start_scan_async | الجلسة: %s", self.current_session())
         self.ws_hub.broadcast({
             "type": "scan_started",
@@ -271,22 +305,32 @@ class ScannerAppState:
 
     def stop_scan(self) -> Dict[str, Any]:
         logger.info("تم طلب إيقاف الفحص من المستخدم | الموقع: ScannerAppState.stop_scan")
-        self._stop_event.set()
         with self._lock:
-            self._scanning = False
-            self._progress_seq += 1
-            prog = dict(self.scanner.get_progress())
-            prog["active"] = False
-            prog["phase"] = "stopped"
-            prog["message"] = "تم إيقاف الفحص"
-            prog["seq"] = self._progress_seq
-            self.scanner.progress = prog
-        self.ws_hub.broadcast({
-            "type": "scan_stopped",
-            "session": self.current_session(),
-            "scanning": False,
-            "progress": self.scanner.get_progress(),
-        })
+            worker_alive = self._worker is not None and self._worker.is_alive()
+            if worker_alive:
+                self._stop_event.set()
+                current = dict(self.scanner.get_progress())
+                self.scanner._set_progress(
+                    active=True,
+                    phase="stopping",
+                    message="جارٍ إيقاف الفحص بعد إنهاء الطلبات الجارية...",
+                    current_symbol=current.get("current_symbol"),
+                    scanned_count=current.get("scanned_count", 0),
+                    total_count=current.get("total_count", 0),
+                )
+            else:
+                self._stop_event.clear()
+                self._scanning = False
+                current = dict(self.scanner.get_progress())
+                self.scanner._set_progress(
+                    active=False,
+                    phase="stopped",
+                    message="لا يوجد فحص نشط",
+                    current_symbol=current.get("current_symbol"),
+                    scanned_count=current.get("scanned_count", 0),
+                    total_count=current.get("total_count", 0),
+                )
+        self._publish_progress_if_changed()
         return self.status_payload()
 
     def close(self) -> None:
@@ -332,7 +376,7 @@ def _handle_ws_upgrade(handler: SimpleHTTPRequestHandler, state: ScannerAppState
         "cards": snap_data.get("cards", []),
     }
     try:
-        conn.sendall(WebSocketHub._encode_text_frame(json.dumps(init_msg, ensure_ascii=False, default=str)))
+        state.ws_hub.send_frame(conn, WebSocketHub._encode_text_frame(json.dumps(init_msg, ensure_ascii=False, default=str)))
         while not state._emitter_stop.is_set():
             hdr = conn.recv(2)
             if not hdr or len(hdr) < 2:
@@ -364,7 +408,7 @@ def _handle_ws_upgrade(handler: SimpleHTTPRequestHandler, state: ScannerAppState
             if remaining < 0 or opcode == 0x8:
                 break
             if opcode == 0x9:
-                conn.sendall(struct.pack("!BB", 0x8A, 0))
+                state.ws_hub.send_frame(conn, struct.pack("!BB", 0x8A, 0))
     except OSError as exc:
         logger.debug(
             "انغلاق أو انقطاع اتصال WebSocket | الموقع: _handle_ws_upgrade | السبب: %s",
