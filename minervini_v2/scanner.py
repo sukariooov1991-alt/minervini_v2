@@ -591,7 +591,8 @@ class MinerviniScanner:
                 continue
             self._evaluate_loaded_symbol(symbol, frame)
 
-        self.start_watchlist_monitoring()
+        if not (stop_callback and stop_callback()):
+            self.start_watchlist_monitoring()
         if not (stop_callback and stop_callback()):
             qualified_cnt = len(self.get_watchlist_symbols())
             logger.info(
