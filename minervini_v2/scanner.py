@@ -669,6 +669,7 @@ class MinerviniScanner:
         if not (stop_callback and stop_callback()):
             self.start_watchlist_monitoring(stop_callback=stop_callback)
         if not (stop_callback and stop_callback()):
+            self._reconcile_saved_cards()
             qualified_cnt = len(self.get_watchlist_symbols())
             logger.info(
                 "اكتمل الفحص الشامل | الموقع: MinerviniScanner.scan_all | إجمالي الأسهم: %d | الأسهم المؤهلة: %d",
@@ -801,6 +802,17 @@ class MinerviniScanner:
             if card is not None:
                 cards.append(card)
         return cards
+
+    def _reconcile_saved_cards(self) -> None:
+        """Drop persisted cards that are no longer eligible after a full scan."""
+        eligible = set(self.get_watchlist_symbols())
+        for symbol in list(self._saved_cards):
+            if symbol not in eligible:
+                self._saved_cards.pop(symbol, None)
+        self._card_order = [
+            symbol for symbol in self._card_order
+            if symbol in eligible
+        ]
 
     def get_qualified_symbols(self) -> list[str]:
         return self.get_watchlist_symbols()
