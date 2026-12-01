@@ -449,7 +449,12 @@ class MinerviniScanner:
                 errors[symbol] = str(exc)
                 self.results[symbol]["live_monitor_error"] = str(exc)
 
-        if prepared and not (stop_callback is not None and stop_callback()):
+        if prepared and stop_callback is not None and stop_callback():
+            for symbol in prepared:
+                self.longbridge.unregister_monitor(symbol)
+                self.live_monitors.pop(symbol, None)
+                self.results[symbol]["live_monitor_created"] = False
+        elif prepared:
             try:
                 self.longbridge.subscribe_many(prepared)
             except Exception as exc:
