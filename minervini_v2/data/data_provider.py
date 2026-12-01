@@ -104,7 +104,7 @@ def fetch_ohlcv(
     symbol: str,
     period: str = "2y",
     interval: str = "1d",
-    auto_adjust: bool = True,
+    auto_adjust: bool = False,
 ) -> pd.DataFrame:
     if interval != "1d":
         raise ValueError(
