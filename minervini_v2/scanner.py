@@ -498,6 +498,16 @@ class MinerviniScanner:
             total_count=total,
         )
 
+        def _download_progress(completed, total_downloads, symbol, successful):
+            self._set_progress(
+                active=True,
+                phase="fetching",
+                message=f"تم تنزيل بيانات {completed} من {total_downloads} سهماً",
+                current_symbol=symbol,
+                scanned_count=completed,
+                total_count=total,
+            )
+
         fetched = fetch_many(
             SP500_SYMBOLS,
             period="2y",
@@ -505,6 +515,8 @@ class MinerviniScanner:
             auto_adjust=True,
             skip_errors=True,
             max_workers=max_workers,
+            stop_callback=stop_callback,
+            progress_callback=_download_progress,
         )
         if stop_callback and stop_callback():
             self._set_progress(
