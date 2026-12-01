@@ -996,10 +996,10 @@
         return { col, val, note };
       }
 
-      function removeCardElement(symbol, notifyServer) {
+      function removeCardElement(symbol, notifyServer, markDismissed = true) {
         const sym = String(symbol || "").toUpperCase();
         if (!sym) return;
-        dismissedSymbols.add(sym);
+        if (markDismissed) dismissedSymbols.add(sym);
         const idx = cardOrder.indexOf(sym);
         if (idx !== -1) cardOrder.splice(idx, 1);
         cardsBySymbol.delete(sym);
@@ -1277,7 +1277,7 @@
           const incomingSet = new Set(list.map((it) => it && it.symbol).filter(Boolean));
           for (const existingSym of Array.from(cardDomBySymbol.keys())) {
             if (!incomingSet.has(existingSym)) {
-              removeCardElement(existingSym);
+              removeCardElement(existingSym, false, false);
             }
           }
         }
@@ -1297,7 +1297,7 @@
 
         if (msg.type === "snapshot") {
           if (Array.isArray(msg.cards)) {
-            applyCardsSnapshot(msg.cards, true);
+            applyCardsSnapshot(msg.cards, false);
           }
           renderProgress(msg.progress, Boolean(msg.scanning));
           if (typeof msg.scanning === "boolean") {
@@ -1306,7 +1306,7 @@
           }
         } else if (msg.type === "card_removed") {
           if (msg.symbol) {
-            removeCardElement(msg.symbol, false);
+            removeCardElement(msg.symbol, false, false);
           }
         } else if (msg.type === "scan_started") {
           if (Array.isArray(msg.cards) && msg.cards.length > 0) {
@@ -1329,6 +1329,9 @@
             upsertCardIncremental(msg.card);
           }
         } else if (msg.type === "scan_finished" || msg.type === "scan_stopped") {
+          if (msg.type === "scan_finished" && Array.isArray(msg.cards)) {
+            applyCardsSnapshot(msg.cards, true);
+          }
           isScanning = false;
           startScanBtn.disabled = false;
           clearPollTimer();
@@ -1480,17 +1483,21 @@
         if (scanAbortController) {
           scanAbortController.abort();
         }
-        isScanning = false;
-        startScanBtn.disabled = false;
+        isScanning = true;
+        startScanBtn.disabled = true;
         renderProgress(
-          { active: false, phase: "stopped", message: "تم إيقاف الفحص", current_symbol: null },
-          false
+          { active: true, phase: "stopping", message: "جارٍ إيقاف الفحص...", current_symbol: null },
+          true
         );
         try {
           const response = await fetch("/api/scan/stop", { method: "POST" });
           if (response.ok) {
             const data = await response.json();
-            renderProgress(data.progress, false);
+            renderProgress(data.progress, Boolean(data.scanning));
+            if (!data.scanning) {
+              isScanning = false;
+              startScanBtn.disabled = false;
+            }
           }
         } catch (_) {
           // تجاهل خطأ الشبكة عند الإيقاف المحلي
