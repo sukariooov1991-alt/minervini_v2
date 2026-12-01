@@ -29,7 +29,6 @@ def count_distribution_days(
     recent = _prepare_df(index_df).tail(lookback + 1).copy()
 
     close = pd.to_numeric(recent["close"], errors="coerce")
-    high = pd.to_numeric(recent["high"], errors="coerce") if "high" in recent.columns else close
     volume = pd.to_numeric(recent["volume"], errors="coerce")
 
     pct_change = close.pct_change() * 100.0
@@ -53,12 +52,14 @@ def count_distribution_days(
         if not pd.notna(distribution_close):
             continue
 
-        future_highs = high.iloc[position + 1:]
+        # A distribution day is invalidated by a qualifying recovery
+        # on a later close, not by a temporary intraday high.
+        future_closes = close.iloc[position + 1:]
         threshold = distribution_close * (
             1.0 + rally_invalidation_pct / 100.0
         )
 
-        if future_highs.notna().any() and (future_highs >= threshold).any():
+        if future_closes.notna().any() and (future_closes >= threshold).any():
             continue
 
         valid_count += 1
