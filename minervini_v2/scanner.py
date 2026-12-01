@@ -66,6 +66,12 @@ class _WaitingCandidateMonitor:
         self.symbol = LongbridgeLiveProvider.canonical_symbol(symbol)
         self.historical_df = historical_df.copy().sort_index()
         self.base_df = self.historical_df.copy()
+        initial_result = scanner.results.get(self.symbol) or {}
+        self.trend_template = dict(initial_result.get("trend_template") or {})
+        if not self.trend_template.get("passed"):
+            raise ValueError(
+                f"{self.symbol} must pass the initial Trend Template before live monitoring"
+            )
         self.current_session_date = None
         self.current_df = self.base_df
 
@@ -134,6 +140,7 @@ class _WaitingCandidateMonitor:
             stock_df=combined,
             index_df=self.scanner.index_df,
             breadth_pct=self.scanner.breadth_pct,
+            trend_template_override=self.trend_template,
         )
         result["market_filter"] = dict(self.scanner.market_status)
         self.scanner.results[self.symbol] = result
