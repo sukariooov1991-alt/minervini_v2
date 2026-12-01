@@ -266,6 +266,7 @@ class ScannerAppState:
                     current_symbol=current.get("current_symbol"),
                     scanned_count=current.get("scanned_count", 0),
                     total_count=current.get("total_count", 0),
+                    percent_override=current.get("percent", 0),
                 )
             self._publish_progress_if_changed()
             self.ws_hub.broadcast({
@@ -327,6 +328,7 @@ class ScannerAppState:
                     current_symbol=current.get("current_symbol"),
                     scanned_count=current.get("scanned_count", 0),
                     total_count=current.get("total_count", 0),
+                    percent_override=current.get("percent", 0),
                 )
             else:
                 self._stop_event.clear()
@@ -339,6 +341,7 @@ class ScannerAppState:
                     current_symbol=current.get("current_symbol"),
                     scanned_count=current.get("scanned_count", 0),
                     total_count=current.get("total_count", 0),
+                    percent_override=current.get("percent", 0),
                 )
         self._publish_progress_if_changed()
         return self.status_payload()
