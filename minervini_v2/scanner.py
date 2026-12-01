@@ -32,6 +32,7 @@ from minervini_v2.data import (
     fetch_ohlcv,
     fetch_many,
     fetch_index,
+    sync_many,
     LongbridgeLiveProvider,
     SP500_SYMBOLS,
 )
@@ -577,12 +578,8 @@ class MinerviniScanner:
                 percent_override=max(2, round(50 * completed / max(total_downloads, 1))),
             )
 
-        fetched = fetch_many(
+        fetched = sync_many(
             SP500_SYMBOLS,
-            period="2y",
-            interval="1d",
-            auto_adjust=True,
-            skip_errors=True,
             max_workers=max_workers,
             stop_callback=stop_callback,
             progress_callback=_download_progress,
