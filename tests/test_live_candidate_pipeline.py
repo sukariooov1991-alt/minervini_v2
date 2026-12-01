@@ -8,6 +8,83 @@ from minervini_v2.analysis.pipeline import evaluate_stock
 
 
 class LiveCandidatePipelineTests(unittest.TestCase):
+    def test_waiting_candidate_emits_live_quote_and_recalculated_entry_model(self):
+        from minervini_v2.scanner import _WaitingCandidateMonitor
+
+        class FakeLongbridge:
+            def register_monitor(self, *args):
+                pass
+
+            def unregister_monitor(self, *args):
+                pass
+
+            def unsubscribe(self, *args):
+                pass
+
+        class FakeScanner:
+            def __init__(self):
+                self.results = {
+                    "TEST": {"trend_template": {"passed": True, "score": 7}}
+                }
+                self.index_df = pd.DataFrame()
+                self.breadth_pct = None
+                self.market_status = {"market_favorable": True}
+                self.live_monitors = {}
+                self.longbridge = FakeLongbridge()
+                self._stock_data = {}
+
+        historical = pd.DataFrame(
+            {
+                "open": [99.0] * 60,
+                "high": [101.0] * 60,
+                "low": [98.0] * 60,
+                "close": [100.0] * 60,
+                "volume": [10000] * 60,
+            },
+            index=pd.date_range("2026-09-01", periods=60, freq="B"),
+        )
+        scanner = FakeScanner()
+        monitor = _WaitingCandidateMonitor(scanner, "TEST", historical)
+        live_alert = {
+            "last_price": 102.5,
+            "last_volume": 125000,
+            "stop_loss": 95.0,
+            "entry_zone_low": 101.0,
+            "entry_zone_high": 106.0,
+            "target": 115.0,
+        }
+
+        with (
+            patch(
+                "minervini_v2.scanner.evaluate_stock",
+                return_value={
+                    "symbol": "TEST",
+                    "stage": "WAITING",
+                    "setup_path": None,
+                    "trend_template": {"passed": True, "score": 7},
+                    "vcp": {},
+                    "pullback": {},
+                },
+            ),
+            patch(
+                "minervini_v2.scanner.calculate_entry_alert",
+                return_value=SimpleNamespace(to_dict=lambda: live_alert),
+            ) as calculate_alert,
+        ):
+            result = monitor.update_live(
+                timestamp=pd.Timestamp("2026-12-01T15:00:00Z"),
+                price=102.5,
+                high=103.0,
+                low=99.0,
+                volume=125000,
+                open_price=100.0,
+            )
+
+        calculate_alert.assert_called_once()
+        self.assertEqual(result["latest_alert"]["last_price"], 102.5)
+        self.assertEqual(result["latest_alert"]["last_volume"], 125000)
+        self.assertEqual(scanner.results["TEST"]["latest_alert"], live_alert)
+
     def test_initial_trend_template_pass_is_preserved_during_live_recheck(self):
         initial_trend = {
             "status": "PASSED",
