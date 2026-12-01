@@ -3,6 +3,7 @@ Yahoo Finance historical daily-candle provider.
 """
 
 import time
+import threading
 import pandas as pd
 
 
@@ -41,8 +42,9 @@ def _flatten_yahoo_columns(df: pd.DataFrame, requested_symbol: str) -> pd.DataFr
     return out
 
 
-MAX_RETRIES = 3
-RETRY_DELAY_SECONDS = 1
+MAX_RETRIES = 4
+RETRY_DELAY_SECONDS = 2
+_YAHOO_DOWNLOAD_SEMAPHORE = threading.BoundedSemaphore(4)
 
 
 def fetch_yahoo(
@@ -70,14 +72,15 @@ def fetch_yahoo(
     for attempt in range(1, MAX_RETRIES + 1):
         try:
             yahoo_symbol = _yahoo_symbol(symbol)
-            df = yf.download(
-                yahoo_symbol,
-                period=period,
-                interval=interval,
-                auto_adjust=auto_adjust,
-                progress=False,
-                threads=False,
-            )
+            with _YAHOO_DOWNLOAD_SEMAPHORE:
+                df = yf.download(
+                    yahoo_symbol,
+                    period=period,
+                    interval=interval,
+                    auto_adjust=auto_adjust,
+                    progress=False,
+                    threads=False,
+                )
 
             if df is None or df.empty:
                 raise ValueError(
