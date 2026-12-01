@@ -29,7 +29,7 @@ class DistributionDayInvalidationTests(unittest.TestCase):
         frame = pd.DataFrame(
             {
                 "close": [100.0, 99.0, 103.0],
-                "high": [100.0, 99.5, 104.0],
+                "high": [100.0, 99.5, 103.9],
                 "volume": [1000, 1200, 1100],
             }
         )
