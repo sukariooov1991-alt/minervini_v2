@@ -332,8 +332,7 @@ class ScannerAppState:
     def stop_scan(self) -> Dict[str, Any]:
         logger.info("تم طلب إيقاف الفحص من المستخدم | الموقع: ScannerAppState.stop_scan")
         with self._lock:
-            worker_alive = self._worker is not None and self._worker.is_alive()
-            if worker_alive:
+            if self._scanning:
                 self._stop_event.set()
                 current = dict(self.scanner.get_progress())
                 self.scanner._set_progress(
