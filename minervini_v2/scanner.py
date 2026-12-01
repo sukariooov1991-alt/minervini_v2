@@ -167,6 +167,19 @@ class _WaitingCandidateMonitor:
             result["latest_alert"] = alert.to_dict() if hasattr(alert, "to_dict") else alert
             return result
 
+        if result.get("stage") == "WAITING":
+            # WAITING candidates also receive quote pushes. Keep their live
+            # quote and recalculated entry model on the card instead of
+            # leaving the historical close/volume frozen until setup confirmation.
+            alert = calculate_entry_alert(
+                df=combined,
+                symbol=self.symbol,
+                **_build_entry_kwargs(result),
+            )
+            result["latest_alert"] = alert.to_dict()
+            result["live_monitor_created"] = True
+            return result
+
         if result.get("stage") not in {"WAITING", "READY_FOR_LIVE_MONITORING"}:
             self.scanner.live_monitors.pop(self.symbol, None)
             result["live_monitor_created"] = False
