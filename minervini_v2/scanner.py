@@ -29,7 +29,6 @@ from minervini_v2.analysis import (
     calculate_entry_alert,
 )
 from minervini_v2.data import (
-    fetch_index,
     sync_symbol,
     sync_many,
     LongbridgeLiveProvider,
@@ -258,7 +257,7 @@ class MinerviniScanner:
             self._stock_data[canonical] = monitor.current_df
 
     def load_market_data(self) -> pd.DataFrame:
-        self.index_df = fetch_index(self.index_symbol, period="2y", interval="1d")
+        self.index_df = sync_symbol(self.index_symbol)
         self.refresh_market_filter()
         return self.index_df
 
