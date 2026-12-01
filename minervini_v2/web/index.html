@@ -3,40 +3,40 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <meta name="theme-color" content="#0b0d10" />
+  <meta name="theme-color" content="#f3f5fb" />
   <title>minervini — الصفحة الرئيسية</title>
   <style>
     :root {
-      --bg-app: #0b0d10;
-      --bg-header: #07080a;
-      --bg-card: #12161e;
-      --bg-card-soft: #171c26;
-      --bg-pill: #101318;
-      --border-subtle: #232936;
-      --border-soft: #1d222d;
-      --text-main: #f3f5f8;
-      --text-muted: #9ea8b8;
-      --text-dim: #737e90;
-      --btn-scan-bg: #1236b8;
-      --btn-scan-hover: #1741d8;
-      --btn-scan-active: #0e2b94;
-      --btn-stop-bg: #8e1414;
-      --btn-stop-hover: #a81919;
-      --btn-stop-active: #720f0f;
-      --accent-green: #22c55e;
-      --accent-green-soft: rgba(34, 197, 94, 0.14);
-      --accent-green-border: rgba(34, 197, 94, 0.34);
-      --accent-green-text: #4ade80;
-      --accent-amber: #f59e0b;
-      --accent-amber-soft: rgba(245, 158, 11, 0.14);
-      --accent-amber-border: rgba(245, 158, 11, 0.34);
-      --accent-amber-text: #fbbf24;
-      --accent-red: #ef4444;
-      --accent-red-soft: rgba(239, 68, 68, 0.14);
-      --accent-red-border: rgba(239, 68, 68, 0.34);
-      --accent-red-text: #f87171;
-      --accent-blue-soft: rgba(59, 130, 246, 0.15);
-      --accent-blue-text: #60a5fa;
+      --bg-app: #f3f5fb;
+      --bg-header: #ffffff;
+      --bg-card: #ffffff;
+      --bg-card-soft: #f7f8fc;
+      --bg-pill: #ffffff;
+      --border-subtle: #e1e6f0;
+      --border-soft: #edf0f5;
+      --text-main: #17233f;
+      --text-muted: #64718a;
+      --text-dim: #8490a5;
+      --btn-scan-bg: #2457d6;
+      --btn-scan-hover: #1d4fc2;
+      --btn-scan-active: #173f9f;
+      --btn-stop-bg: #c93636;
+      --btn-stop-hover: #b92d2d;
+      --btn-stop-active: #982323;
+      --accent-green: #16a34a;
+      --accent-green-soft: rgba(22, 163, 74, 0.10);
+      --accent-green-border: rgba(22, 163, 74, 0.24);
+      --accent-green-text: #15803d;
+      --accent-amber: #d99016;
+      --accent-amber-soft: rgba(217, 144, 22, 0.11);
+      --accent-amber-border: rgba(217, 144, 22, 0.25);
+      --accent-amber-text: #a16207;
+      --accent-red: #dc4545;
+      --accent-red-soft: rgba(220, 69, 69, 0.10);
+      --accent-red-border: rgba(220, 69, 69, 0.24);
+      --accent-red-text: #c53030;
+      --accent-blue-soft: rgba(59, 130, 246, 0.10);
+      --accent-blue-text: #2563eb;
     }
 
     * {
@@ -68,7 +68,8 @@
     .top-bar {
       background-color: var(--bg-header);
       padding: 16px;
-      border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+      border-bottom: 1px solid #e8ecf3;
+      box-shadow: 0 2px 12px rgba(25, 42, 76, 0.04);
       display: flex;
       align-items: center;
       justify-content: center;
@@ -82,7 +83,7 @@
       font-size: 1.25rem;
       font-weight: 700;
       letter-spacing: 0.02em;
-      color: #ffffff;
+      color: #17233f;
       direction: ltr;
     }
 
@@ -294,7 +295,8 @@
     .stock-card {
       background-color: var(--bg-card);
       border: 1px solid var(--border-subtle);
-      border-radius: 14px;
+      border-radius: 16px;
+      box-shadow: 0 8px 24px rgba(31, 48, 82, 0.07);
       padding: 12px;
       display: flex;
       flex-direction: column;
@@ -326,7 +328,7 @@
     .symbol-code {
       font-size: 1rem;
       font-weight: 800;
-      color: #ffffff;
+      color: #17233f;
       line-height: 1.15;
       direction: ltr;
     }
@@ -352,7 +354,7 @@
     .price-value {
       font-size: 0.98rem;
       font-weight: 800;
-      color: #ffffff;
+      color: #17233f;
       line-height: 1.15;
       direction: ltr;
       unicode-bidi: isolate;
@@ -660,7 +662,7 @@
     .trade-val {
       font-size: 0.75rem;
       font-weight: 800;
-      color: #ffffff;
+      color: #17233f;
       line-height: 1.25;
       margin-top: 2px;
       direction: ltr;
@@ -696,12 +698,21 @@
 
     @media (max-width: 420px) {
       .card-header-grid {
-        grid-template-columns: auto 1fr auto;
+        grid-template-columns: minmax(42px, 0.8fr) minmax(76px, 1.2fr) minmax(48px, 0.7fr) auto;
+        gap: 5px;
       }
 
       .volume-block {
-        display: none;
+        display: flex;
       }
+
+      .symbol-name { max-width: 58px; font-size: 0.64rem; }
+      .col-label { font-size: 0.62rem; }
+      .price-value { font-size: 0.88rem; }
+      .price-change { font-size: 0.58rem; }
+      .vol-value { font-size: 0.62rem; }
+      .confirm-pill { font-size: 0.62rem; padding: 4px 6px; }
+      .delete-btn { width: 25px; height: 25px; }
 
       .criteria-row {
         gap: 4px;
@@ -721,7 +732,7 @@
         padding-right: 0;
         align-items: flex-start;
         text-align: right;
-        background-color: rgba(255, 255, 255, 0.02);
+        background-color: #ffffff;
         border-radius: 8px;
         padding: 6px 8px;
       }
