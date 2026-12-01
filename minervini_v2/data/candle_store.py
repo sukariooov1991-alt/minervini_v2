@@ -1,9 +1,10 @@
 """
 Persistent rolling window of completed daily candles.
 
-Each symbol is stored independently as CSV. A sync merges fresh provider
-data with the existing file, de-duplicates dates, and atomically retains the
-latest WINDOW_SIZE completed sessions.
+Each symbol is stored independently as CSV. A current 300-candle cache is
+read without contacting the provider. When a new completed trading session is
+available, only a short recent period is fetched, merged, de-duplicated, and
+atomically saved as the latest WINDOW_SIZE candles.
 """
 
 import os
@@ -15,10 +16,19 @@ from typing import Iterable
 import pandas as pd
 
 from .data_provider import fetch_ohlcv, REQUIRED_COLUMNS, _normalize_dt_index
-from .market_time import is_trading_day, now_et, regular_close_time, today_et
+from .market_time import (
+    is_trading_day,
+    next_trading_day,
+    now_et,
+    previous_trading_day,
+    regular_close_time,
+    today_et,
+)
 
 
 WINDOW_SIZE = 300
+INCREMENTAL_FETCH_PERIOD = "1mo"
+MAX_INCREMENTAL_GAP_SESSIONS = 20
 DEFAULT_STORE_DIR = os.environ.get(
     "CANDLE_STORE_DIR",
     os.path.join(os.path.dirname(__file__), "store"),
@@ -82,6 +92,27 @@ def _completed_only(df: pd.DataFrame) -> pd.DataFrame:
     return df[df.index.date <= today]
 
 
+def _latest_completed_session():
+    """Return the latest US trading session whose daily candle is complete."""
+    today = today_et()
+    if is_trading_day(today) and now_et().time() >= regular_close_time(today):
+        return today
+    return previous_trading_day(today)
+
+
+def _sessions_between(start_date, end_date) -> int:
+    """Count trading sessions after start_date through end_date."""
+    if start_date >= end_date:
+        return 0
+
+    count = 0
+    cursor = start_date
+    while cursor < end_date:
+        cursor = next_trading_day(cursor)
+        count += 1
+    return count
+
+
 def load_candles(
     symbol: str,
     store_dir: str = DEFAULT_STORE_DIR,
@@ -96,11 +127,38 @@ def sync_symbol(
     symbol: str,
     store_dir: str = DEFAULT_STORE_DIR,
 ) -> pd.DataFrame:
-    existing = _load_raw(symbol, store_dir)
+    """
+    Return exactly the latest 300 completed candles when available.
+
+    First run (or an undersized cache): fetch the full history.
+    Same session: return the cache without a provider request.
+    New session(s): fetch only a short recent period and roll the 300-row
+    window forward. A long outage triggers a full refresh to repair gaps.
+    """
+    existing = _completed_only(_load_raw(symbol, store_dir))
+    if not existing.empty:
+        existing = existing.tail(WINDOW_SIZE)
+
+    expected_latest = _latest_completed_session()
+
+    # A complete, current cache is authoritative: no Yahoo request.
+    if (
+        len(existing) == WINDOW_SIZE
+        and existing.index[-1].date() >= expected_latest
+    ):
+        return existing.tail(WINDOW_SIZE)
+
+    fetch_period = "3y"
+    if len(existing) == WINDOW_SIZE:
+        last_cached_date = existing.index[-1].date()
+        missing_sessions = _sessions_between(last_cached_date, expected_latest)
+        if 0 < missing_sessions <= MAX_INCREMENTAL_GAP_SESSIONS:
+            fetch_period = INCREMENTAL_FETCH_PERIOD
+
     try:
         fresh = fetch_ohlcv(
             symbol,
-            period="3y",
+            period=fetch_period,
             interval="1d",
             auto_adjust=True,
         )
@@ -111,11 +169,11 @@ def sync_symbol(
         if existing.empty:
             raise
         warnings.warn(
-            f"Using {len(existing.tail(WINDOW_SIZE))} cached candles for {symbol!r}; "
+            f"Using {len(existing)} cached candles for {symbol!r}; "
             f"refresh failed: {exc}",
             stacklevel=2,
         )
-        return _completed_only(existing).tail(WINDOW_SIZE)
+        return existing.tail(WINDOW_SIZE)
 
     merged = pd.concat([existing, fresh]) if not existing.empty else fresh
     merged = merged[~merged.index.duplicated(keep="last")].sort_index()
@@ -128,6 +186,8 @@ def sync_symbol(
     if merged.empty:
         raise ValueError(f"No completed daily candles available for {symbol!r}")
 
+    # Keep the persisted rolling window fixed at 300 whenever the symbol has
+    # at least 300 completed sessions (newly listed symbols may have fewer).
     _save_raw(symbol, merged, store_dir)
     return merged
 
@@ -139,7 +199,7 @@ def sync_many(
     stop_callback=None,
     progress_callback=None,
 ) -> dict:
-    """Synchronize a symbol universe concurrently and return each saved window."""
+    """Load current caches or incrementally synchronize stale symbols."""
     symbol_list = list(symbols)
     if not symbol_list:
         return {}
