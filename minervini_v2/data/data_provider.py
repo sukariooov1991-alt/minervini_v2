@@ -131,7 +131,7 @@ def fetch_many(
     interval: str = "1d",
     auto_adjust: bool = True,
     skip_errors: bool = True,
-    max_workers: int = 8,
+    max_workers: int = 4,
     stop_callback=None,
     progress_callback=None,
 ) -> dict:
