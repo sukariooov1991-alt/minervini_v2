@@ -41,9 +41,12 @@ class LongbridgeLiveProvider:
         normalized = str(symbol).strip().upper()
         if not normalized:
             raise ValueError("symbol must be a non-empty string")
-        if normalized.endswith(".US"):
-            return normalized
-        return f"{normalized}.US"
+        base = normalized[:-3] if normalized.endswith(".US") else normalized
+        if "-" in base:
+            ticker, share_class = base.rsplit("-", 1)
+            if ticker and len(share_class) == 1 and share_class.isalpha():
+                base = f"{ticker}.{share_class}"
+        return f"{base}.US"
 
     @classmethod
     def _normalize_symbol(cls, symbol: str) -> str:
@@ -53,7 +56,11 @@ class LongbridgeLiveProvider:
     def canonical_symbol(symbol: str) -> str:
         normalized = str(symbol).strip().upper()
         if normalized.endswith(".US"):
-            return normalized[:-3]
+            normalized = normalized[:-3]
+        if "." in normalized:
+            ticker, share_class = normalized.rsplit(".", 1)
+            if ticker and len(share_class) == 1 and share_class.isalpha():
+                normalized = f"{ticker}-{share_class}"
         return normalized
 
     @staticmethod
