@@ -92,9 +92,28 @@ def fetch_yahoo(
 
         except Exception as exc:
             last_error = exc
+            error_text = str(exc).lower()
 
-            if attempt < MAX_RETRIES:
-                time.sleep(RETRY_DELAY_SECONDS * (2 ** (attempt - 1)))
+            is_auth_error = (
+                "401" in error_text
+                or "unauthorized" in error_text
+                or "invalid crumb" in error_text
+            )
+            is_rate_limit = (
+                "too many requests" in error_text
+                or "rate limited" in error_text
+                or "429" in error_text
+            )
+
+            if attempt >= MAX_RETRIES or (is_auth_error and attempt >= 2):
+                break
+
+            delay = (
+                5 * (2 ** (attempt - 1))
+                if is_rate_limit
+                else RETRY_DELAY_SECONDS * (2 ** (attempt - 1))
+            )
+            time.sleep(delay)
 
     raise ValueError(
         f"Yahoo Finance failed for {symbol!r} after "
