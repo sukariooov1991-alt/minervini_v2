@@ -221,12 +221,19 @@ class ScannerAppState:
         with self._lock:
             prog = self.scanner.get_progress()
             prog["active"] = bool(self._scanning and prog.get("active", True))
+            try:
+                cards = self.scanner.to_ui_cards(include_waiting=True)
+            except RuntimeError:
+                cards = [
+                    json.loads(snapshot)
+                    for snapshot in self._last_card_snapshots.values()
+                ]
             return {
                 "session": self.current_session(),
                 "scanning": self._scanning,
                 "progress": prog,
                 "error": self._last_error,
-                "cards": self.scanner.to_ui_cards(include_waiting=True),
+                "cards": cards,
             }
 
     def _run_scan_worker(self) -> None:
@@ -269,12 +276,18 @@ class ScannerAppState:
                     percent_override=current.get("percent", 0),
                 )
             self._publish_progress_if_changed()
+            try:
+                final_cards = self.scanner.to_ui_cards(include_waiting=True)
+            except RuntimeError:
+                with self._lock:
+                    snapshots = list(self._last_card_snapshots.values())
+                final_cards = [json.loads(snapshot) for snapshot in snapshots]
             self.ws_hub.broadcast({
                 "type": "scan_stopped" if stopped else "scan_finished",
                 "session": self.current_session(),
                 "scanning": False,
                 "progress": self.scanner.get_progress(),
-                "cards": self.scanner.to_ui_cards(include_waiting=True),
+                "cards": final_cards,
             })
 
     def start_scan_async(self) -> Dict[str, Any]:
