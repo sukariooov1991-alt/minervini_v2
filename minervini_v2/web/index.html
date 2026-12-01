@@ -663,18 +663,31 @@
       }
 
       .entry-footer {
-        grid-template-columns: 1fr 1fr;
-        gap: 8px;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 5px;
+        padding: 7px 6px;
       }
 
       .trade-metric {
         border-right: none;
-        padding-right: 0;
-        align-items: flex-start;
-        text-align: right;
+        padding: 5px 2px;
+        align-items: center;
+        text-align: center;
         background-color: #ffffff;
         border-radius: 8px;
-        padding: 6px 8px;
+      }
+
+      .trade-label {
+        font-size: 0.56rem;
+        gap: 1px;
+      }
+
+      .trade-val {
+        font-size: 0.68rem;
+      }
+
+      .trade-val.zone {
+        font-size: 0.59rem;
       }
     }
 
@@ -923,7 +936,7 @@
         return { box, badge };
       }
 
-      function createTradeMetric(labelText, extraClass, noteText) {
+      function createTradeMetric(labelText, extraClass) {
         const col = document.createElement("div");
         col.className = "trade-metric";
 
@@ -937,15 +950,7 @@
         col.appendChild(lbl);
         col.appendChild(val);
 
-        let note = null;
-        if (noteText) {
-          note = document.createElement("span");
-          note.className = "trade-note";
-          note.textContent = noteText;
-          col.appendChild(note);
-        }
-
-        return { col, val, note };
+        return { col, val };
       }
 
       function removeCardElement(symbol, notifyServer, markDismissed = true) {
@@ -1061,7 +1066,7 @@
         const footer = document.createElement("div");
         footer.className = "entry-footer";
 
-        const mStop = createTradeMetric("🛡 وقف الخسارة", "stop", "(أو حسب القاع الهيكلي)");
+        const mStop = createTradeMetric("🛡 وقف الخسارة", "stop");
         const mZone = createTradeMetric("🎯 نطاق الشراء", "zone", "");
         const mTarget = createTradeMetric("🏆 السعر المستهدف", "target", "");
 
@@ -1086,7 +1091,6 @@
           cVcpBadge: cVcp.badge,
           cPullbackBadge: cPullback.badge,
           stopVal: mStop.val,
-          stopNote: mStop.note,
           zoneVal: mZone.val,
           targetVal: mTarget.val
         };
@@ -1154,10 +1158,8 @@
           ? `${formatPrice(item.entry_zone_low)}–${formatPrice(item.entry_zone_high)}`
           : (item.entry_zone || "—");
         const targetText = item.target != null ? formatPrice(item.target) : "—";
-        const noteText = item.stop_note || "(أو حسب القاع الهيكلي)";
 
         if (refs.stopVal.textContent !== stopText) refs.stopVal.textContent = stopText;
-        if (refs.stopNote && refs.stopNote.textContent !== noteText) refs.stopNote.textContent = noteText;
         if (refs.zoneVal.textContent !== zoneText) refs.zoneVal.textContent = zoneText;
         if (refs.targetVal.textContent !== targetText) refs.targetVal.textContent = targetText;
       }
