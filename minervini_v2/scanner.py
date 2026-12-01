@@ -217,11 +217,16 @@ class MinerviniScanner:
         current_symbol: Optional[str],
         scanned_count: int,
         total_count: int,
+        percent_override: Optional[int] = None,
     ) -> None:
         safe_total = max(int(total_count), 1)
         safe_scanned = max(0, min(int(scanned_count), int(total_count)))
-        pct = int(round((safe_scanned / safe_total) * 100)) if total_count > 0 else 0
-        if active and pct == 0 and scanned_count == 0 and phase != "idle":
+        pct = (
+            max(0, min(100, int(percent_override)))
+            if percent_override is not None
+            else (int(round((safe_scanned / safe_total) * 100)) if total_count > 0 else 0)
+        )
+        if percent_override is None and active and pct == 0 and scanned_count == 0 and phase != "idle":
             pct = 2
         self._progress_seq += 1
         self.progress = {
@@ -506,6 +511,7 @@ class MinerviniScanner:
                 current_symbol=symbol,
                 scanned_count=completed,
                 total_count=total,
+                percent_override=round(50 * completed / max(total_downloads, 1)),
             )
 
         fetched = fetch_many(
@@ -570,6 +576,7 @@ class MinerviniScanner:
                 current_symbol=symbol,
                 scanned_count=idx,
                 total_count=total,
+                percent_override=50 + round(50 * idx / max(total, 1)),
             )
             frame = self._stock_data.get(symbol)
             if frame is None:
