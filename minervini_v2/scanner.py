@@ -491,6 +491,7 @@ class MinerviniScanner:
                 current_symbol=None,
                 scanned_count=0,
                 total_count=total,
+                percent_override=self.progress.get("percent", 0),
             )
             return self.results
 
@@ -567,6 +568,7 @@ class MinerviniScanner:
                     current_symbol=symbol,
                     scanned_count=idx - 1,
                     total_count=total,
+                    percent_override=self.progress.get("percent", 0),
                 )
                 break
             self._set_progress(
