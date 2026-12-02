@@ -1,0 +1,46 @@
+import unittest
+from unittest.mock import patch
+
+from minervini_v2.server import ScannerAppState
+
+
+class FakeLongbridge:
+    def __init__(self):
+        self.on_alert = None
+
+
+class FakeScanner:
+    def __init__(self):
+        self.longbridge = FakeLongbridge()
+        self.results = {}
+        self._saved_cards = {}
+        self._evaluate_loaded_symbol = lambda symbol, frame: {"symbol": symbol}
+        self._handle_live_alert = lambda symbol, alert: None
+
+    @staticmethod
+    def _canonical_symbol(symbol):
+        return str(symbol).upper()
+
+    def get_progress(self):
+        return {"seq": 0, "active": False}
+
+    def build_card_for_symbol(self, symbol, include_waiting=True):
+        return None
+
+
+class LiveCallbackBindingTests(unittest.TestCase):
+    def test_longbridge_uses_wrapped_callback_that_publishes_live_updates(self):
+        with (
+            patch("minervini_v2.server.MinerviniScanner", FakeScanner),
+            patch.object(ScannerAppState, "_start_emitter", lambda self: None),
+        ):
+            state = ScannerAppState()
+
+        self.assertIs(
+            state.scanner.longbridge.on_alert,
+            state.scanner._handle_live_alert,
+        )
+
+
+if __name__ == "__main__":
+    unittest.main()
