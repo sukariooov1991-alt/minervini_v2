@@ -146,11 +146,13 @@ class LongbridgeLiveProvider:
     def _on_quote(self, symbol: str, event: object) -> None:
         logger = logging.getLogger("minervini_v2.longbridge")
         logger.info(
-            "LONGBRIDGE_WS_CALLBACK_RECEIVED | symbol=%s | last_done=%s | timestamp=%s | volume=%s",
+            "LONGBRIDGE_WS_CALLBACK_RECEIVED | symbol=%s | event_type=%s | last_done=%s | timestamp=%s | volume=%s | raw_event=%s",
             symbol,
+            type(event).__name__,
             self._value(event, "last_done"),
             self._value(event, "timestamp"),
             self._value(event, "volume"),
+            repr(event)[:1200],
         )
         self.dispatch_quote(symbol, event)
 
