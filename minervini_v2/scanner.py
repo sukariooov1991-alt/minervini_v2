@@ -586,6 +586,22 @@ class MinerviniScanner:
                 total_count=total,
             )
             raise
+
+        # Snapshot after the market data refresh, because refresh_market_filter()
+        # updates the existing cards with the latest index regime.
+        previous_state.update({
+            "index_df": self.index_df,
+            "market_status": dict(self.market_status),
+            "results": dict(self.results),
+            "stock_data": dict(self._stock_data),
+            "live_monitors": dict(self.live_monitors),
+            "breadth_pct": self.breadth_pct,
+            "breadth_status": dict(self.breadth_status),
+            "card_order": list(self._card_order),
+            "saved_cards": dict(self._saved_cards),
+            "dismissed_symbols": set(self._dismissed_symbols),
+        })
+
         if stop_callback is not None and stop_callback():
             self._set_progress(
                 active=False,
