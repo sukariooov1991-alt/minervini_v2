@@ -211,6 +211,8 @@ class ScannerAppState:
         self._last_card_snapshots: Dict[str, str] = {}
         self._last_progress_seq: int = 0
         self._post_scan_thread: threading.Thread | None = None
+        # Buffer exchange ticks that arrive before the post-scan card snapshot.
+        self._latest_live_quotes: Dict[str, Dict[str, Any]] = {}
 
         self._orig_eval = self.scanner._evaluate_loaded_symbol
         self._orig_handle_alert = self.scanner._handle_live_alert
@@ -283,11 +285,37 @@ class ScannerAppState:
             "timestamp": quote.get("timestamp"),
             "session": self.current_session(),
         }
+        with self._lock:
+            self._latest_live_quotes[canonical] = {
+                "price": payload["price"],
+                "volume": payload["volume"],
+                "timestamp": payload["timestamp"],
+                "session": payload["session"],
+            }
         logger.info(
             "SERVER_LIVE_QUOTE_FORWARDED | symbol=%s | price=%.6f | timestamp=%s",
             canonical, float(price), quote.get("timestamp"),
         )
         self.ws_hub.broadcast(payload)
+
+    def _replay_latest_live_quotes(self, symbols) -> None:
+        """Apply ticks buffered during scanning after the browser has its cards."""
+        with self._lock:
+            quotes = {
+                symbol: dict(self._latest_live_quotes[symbol])
+                for symbol in symbols
+                if symbol in self._latest_live_quotes
+            }
+        for symbol, quote in quotes.items():
+            self.ws_hub.broadcast({
+                "type": "live_quote",
+                "symbol": symbol,
+                **quote,
+            })
+            logger.info(
+                "SERVER_LIVE_QUOTE_REPLAYED_AFTER_SCAN | symbol=%s | price=%s | timestamp=%s",
+                symbol, quote.get("price"), quote.get("timestamp"),
+            )
 
     def _start_emitter(self) -> None:
         if self._emitter_thread is not None and self._emitter_thread.is_alive():
@@ -482,6 +510,12 @@ class ScannerAppState:
                 "progress": self.scanner.get_progress(),
                 "cards": final_cards,
             })
+            # The browser intentionally ignores live_quote messages for symbols
+            # whose cards do not exist yet. Replay the newest tick only after
+            # scan_finished has installed the final card list.
+            self._replay_latest_live_quotes(
+                card.get("symbol") for card in final_cards if card.get("symbol")
+            )
             if not stopped and not failed:
                 self._start_post_scan_services()
 
@@ -553,6 +587,7 @@ class ScannerAppState:
                 self._last_error = None
                 self._last_card_snapshots.clear()
                 self._emitted_symbols.clear()
+                self._latest_live_quotes.clear()
                 self._scanning = True
                 self._worker = threading.Thread(target=self._run_scan_worker, daemon=True)
                 self._worker.start()
