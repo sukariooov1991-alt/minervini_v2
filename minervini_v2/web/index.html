@@ -844,6 +844,13 @@
       const cardOrder = [];
       const cardsBySymbol = new Map();
       const cardDomBySymbol = new Map();
+      // Latest quote-driven fields are protected from background/status snapshots.
+      const liveQuoteCards = new Map();
+      const LIVE_QUOTE_FIELDS = [
+        "price", "last_price", "change", "change_pct", "change_text",
+        "volume", "last_volume", "stop_loss", "entry_zone_low",
+        "entry_zone_high", "entry_zone", "target"
+      ];
       const dismissedSymbols = new Set();
 
       function loadPersistedState() {
@@ -1027,6 +1034,7 @@
         const idx = cardOrder.indexOf(sym);
         if (idx !== -1) cardOrder.splice(idx, 1);
         cardsBySymbol.delete(sym);
+        liveQuoteCards.delete(sym);
         const refs = cardDomBySymbol.get(sym);
         if (refs && refs.card && refs.card.parentNode) {
           refs.card.parentNode.removeChild(refs.card);
@@ -1320,11 +1328,26 @@
         });
       }
 
-      function upsertCardIncremental(item) {
+      function upsertCardIncremental(item, isLiveQuote = false) {
         if (!item || typeof item !== "object") return;
         const symbol = String(item.symbol || "AAPL").toUpperCase();
         if (dismissedSymbols.has(symbol)) return;
-        cardsBySymbol.set(symbol, item);
+
+        const nextItem = { ...item };
+        if (isLiveQuote) {
+          const liveFields = {};
+          LIVE_QUOTE_FIELDS.forEach((key) => {
+            if (Object.prototype.hasOwnProperty.call(item, key)) {
+              liveFields[key] = item[key];
+            }
+          });
+          const previousLive = liveQuoteCards.get(symbol) || {};
+          liveQuoteCards.set(symbol, { ...previousLive, ...liveFields });
+        } else {
+          const latestLive = liveQuoteCards.get(symbol);
+          if (latestLive) Object.assign(nextItem, latestLive);
+        }
+        cardsBySymbol.set(symbol, nextItem);
 
         let refs = cardDomBySymbol.get(symbol);
         if (!refs) {
@@ -1336,7 +1359,7 @@
           refs = buildCardDom(symbol);
           cardsArea.appendChild(refs.card);
         }
-        updateCardInPlace(refs, item);
+        updateCardInPlace(refs, nextItem);
         reorderCardsBySetup();
         persistCardsState();
       }
@@ -1346,6 +1369,7 @@
         cardOrder.length = 0;
         cardsBySymbol.clear();
         cardDomBySymbol.clear();
+        liveQuoteCards.clear();
       }
 
       function applyCardsSnapshot(items, resetMissing) {
@@ -1404,7 +1428,7 @@
           renderProgress(msg.progress, isScanning);
         } else if (msg.type === "card_added" || msg.type === "card_update") {
           if (msg.card) {
-            upsertCardIncremental(msg.card);
+            upsertCardIncremental(msg.card, msg.type === "card_update" && msg.live === true);
           }
         } else if (msg.type === "scan_finished" || msg.type === "scan_stopped") {
           isStopping = false;
