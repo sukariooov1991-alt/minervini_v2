@@ -1369,12 +1369,13 @@
         persistCardsState();
       }
 
-      function clearDisplayedCards() {
+      function clearDisplayedCards(clearLiveQuotes = false) {
         cardsArea.innerHTML = "";
         cardOrder.length = 0;
         cardsBySymbol.clear();
         cardDomBySymbol.clear();
-        liveQuoteCards.clear();
+        // Keep quotes received during a scan until their eligible cards arrive.
+        if (clearLiveQuotes) liveQuoteCards.clear();
       }
 
       function applyCardsSnapshot(items, resetMissing) {
@@ -1420,7 +1421,7 @@
         } else if (msg.type === "scan_started") {
           // Hide the previous display while the new scan runs. Persisted cards
           // remain saved and fresh cards arrive after the scan is complete.
-          clearDisplayedCards();
+          clearDisplayedCards(true);
           isScanning = true;
           startScanBtn.disabled = true;
           renderProgress(
@@ -1437,14 +1438,25 @@
           const symbol = String(msg.symbol || "").toUpperCase();
           const current = cardsBySymbol.get(symbol);
           const price = Number(msg.price);
-          if (current && Number.isFinite(price) && price > 0) {
-            const next = { ...current, price, last_price: price };
+          if (symbol && Number.isFinite(price) && price > 0) {
+            // Cache every exchange tick, even if its card has not arrived yet.
+            // The next card/snapshot upsert merges these live fields.
+            const liveFields = { price, last_price: price };
             if (msg.volume != null && Number.isFinite(Number(msg.volume))) {
-              next.volume = Number(msg.volume);
-              next.last_volume = Number(msg.volume);
+              liveFields.volume = Number(msg.volume);
+              liveFields.last_volume = Number(msg.volume);
             }
-            upsertCardIncremental(next, true);
-            console.info("BROWSER_CARD_PRICE_APPLIED", symbol, price, msg.timestamp || "");
+            liveQuoteCards.set(symbol, {
+              ...(liveQuoteCards.get(symbol) || {}),
+              ...liveFields,
+              live_quote_timestamp: msg.timestamp || null
+            });
+            if (current) {
+              upsertCardIncremental({ ...current, ...liveFields }, true);
+              console.info("BROWSER_CARD_PRICE_APPLIED", symbol, price, msg.timestamp || "");
+            } else {
+              console.info("BROWSER_LIVE_QUOTE_BUFFERED", symbol, price, msg.timestamp || "");
+            }
           }
         } else if (msg.type === "card_added" || msg.type === "card_update") {
           if (msg.card) {
@@ -1583,7 +1595,7 @@
         isStopping = false;
         isScanning = true;
         startScanBtn.disabled = true;
-        clearDisplayedCards();
+        clearDisplayedCards(true);
         // A fresh full scan is a new eligibility cycle: allow previously
         // dismissed candidates to reappear if they qualify again.
         dismissedSymbols.clear();
