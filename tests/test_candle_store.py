@@ -1,6 +1,7 @@
 import os
 import tempfile
 import unittest
+from datetime import date
 from unittest.mock import patch
 
 import pandas as pd
@@ -58,6 +59,54 @@ class CandleStoreRecoveryTests(unittest.TestCase):
             auto_adjust=False,
         )
         save.assert_called_once()
+
+
+    def test_stale_cache_is_rejected_when_provider_refresh_fails(self):
+        index = pd.bdate_range(end="2026-11-20", periods=300, name="date")
+        frame = pd.DataFrame(
+            {
+                "open": 100.0,
+                "high": 101.0,
+                "low": 99.0,
+                "close": 100.5,
+                "volume": 1000,
+            },
+            index=index,
+        )
+        with (
+            patch.object(candle_store, "_ensure_cache_version"),
+            patch.object(candle_store, "_load_raw", return_value=frame),
+            patch.object(candle_store, "_completed_only", side_effect=lambda value: value),
+            patch.object(candle_store, "_latest_completed_session", return_value=date(2026, 12, 2)),
+            patch.object(candle_store, "fetch_ohlcv", side_effect=RuntimeError("Yahoo rate limited")),
+        ):
+            with self.assertRaisesRegex(ValueError, "Refusing stale cached candles"):
+                candle_store.sync_symbol("TEST", store_dir="/tmp/candle-store-stale")
+
+    def test_recent_cache_fallback_is_allowed_within_two_sessions(self):
+        index = pd.bdate_range(end="2026-11-30", periods=300, name="date")
+        frame = pd.DataFrame(
+            {
+                "open": 100.0,
+                "high": 101.0,
+                "low": 99.0,
+                "close": 100.5,
+                "volume": 1000,
+            },
+            index=index,
+        )
+        with (
+            patch.object(candle_store, "_ensure_cache_version"),
+            patch.object(candle_store, "_load_raw", return_value=frame),
+            patch.object(candle_store, "_completed_only", side_effect=lambda value: value),
+            patch.object(candle_store, "_latest_completed_session", return_value=date(2026, 12, 2)),
+            patch.object(candle_store, "fetch_ohlcv", side_effect=RuntimeError("Yahoo rate limited")),
+        ):
+            with self.assertWarnsRegex(UserWarning, "only 2 trading session"):
+                result = candle_store.sync_symbol("TEST", store_dir="/tmp/candle-store-recent")
+
+        self.assertEqual(len(result), candle_store.WINDOW_SIZE)
+        self.assertEqual(result.index[-1].date(), date(2026, 11, 30))
 
 
 if __name__ == "__main__":
