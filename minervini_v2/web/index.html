@@ -1431,6 +1431,19 @@
             startScanBtn.disabled = isScanning;
           }
           renderProgress(msg.progress, isScanning);
+        } else if (msg.type === "live_quote") {
+          const symbol = String(msg.symbol || "").toUpperCase();
+          const current = cardsBySymbol.get(symbol);
+          const price = Number(msg.price);
+          if (current && Number.isFinite(price) && price > 0) {
+            const next = { ...current, price, last_price: price };
+            if (msg.volume != null && Number.isFinite(Number(msg.volume))) {
+              next.volume = Number(msg.volume);
+              next.last_volume = Number(msg.volume);
+            }
+            upsertCardIncremental(next, true);
+            console.info("BROWSER_CARD_PRICE_APPLIED", symbol, price, msg.timestamp || "");
+          }
         } else if (msg.type === "card_added" || msg.type === "card_update") {
           if (msg.card) {
             upsertCardIncremental(msg.card, msg.live === true);
