@@ -1401,7 +1401,9 @@
 
         if (msg.session) setMarketStatus(msg.session);
 
-        if (msg.type === "snapshot") {
+        if (msg.type === "market_session") {
+          if (msg.session) setMarketStatus(msg.session);
+        } else if (msg.type === "snapshot") {
           if (msg.scanning) clearDisplayedCards();
           if (Array.isArray(msg.cards)) {
             applyCardsSnapshot(msg.cards, false);
