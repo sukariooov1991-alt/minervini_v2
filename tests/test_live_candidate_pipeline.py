@@ -143,5 +143,60 @@ class LiveCandidatePipelineTests(unittest.TestCase):
         self.assertEqual(result["setup_path"], "VCP_PATH")
 
 
+    def test_pullback_confirmation_is_ready_even_when_market_is_cautious(self):
+        frame = pd.DataFrame(
+            {
+                "open": [100.0],
+                "high": [101.0],
+                "low": [99.0],
+                "close": [100.5],
+                "volume": [1000.0],
+            }
+        )
+        pullback_result = SimpleNamespace(
+            to_dict=lambda: {"pullback_active": True}
+        )
+        market = {
+            "market_favorable": False,
+            "regime": "UPTREND_UNDER_PRESSURE",
+        }
+        with (
+            patch(
+                "minervini_v2.analysis.pipeline.check_market_regime",
+                return_value=market,
+            ),
+            patch(
+                "minervini_v2.analysis.pipeline.check_trend_template",
+                return_value={"passed": True, "score": 7},
+            ),
+            patch(
+                "minervini_v2.analysis.pipeline.analyze_vcp",
+                return_value={"pattern_state": "NO_VCP_DETECTED"},
+            ),
+            patch(
+                "minervini_v2.analysis.pipeline.vcp_path_passed",
+                return_value=False,
+            ),
+            patch(
+                "minervini_v2.analysis.pipeline.detect_pullback",
+                return_value=pullback_result,
+            ),
+            patch(
+                "minervini_v2.analysis.pipeline.pullback_path_passed",
+                return_value=True,
+            ),
+        ):
+            result = evaluate_stock(
+                symbol="TEST",
+                stock_df=frame,
+                index_df=frame,
+            )
+
+        self.assertEqual(result["stage"], "READY_FOR_LIVE_MONITORING")
+        self.assertEqual(result["setup_path"], "PULLBACK_PATH")
+        self.assertFalse(result["market_filter"]["market_favorable"])
+        self.assertIn("cautious", result["reason"])
+
+
 if __name__ == "__main__":
     unittest.main()
