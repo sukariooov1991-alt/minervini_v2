@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import date
 from typing import Mapping
 import pandas as pd
 
@@ -12,6 +13,7 @@ def calculate_market_breadth(
     min_samples: int = 100,
     min_coverage: float = 0.60,
     max_staleness_days: int = 7,
+    reference_date: date | pd.Timestamp | None = None,
 ) -> dict:
     valid = 0
     above_50 = 0
@@ -20,16 +22,24 @@ def calculate_market_breadth(
     latest_dates = [
         pd.Timestamp(frame.index.max()).date()
         for frame in constituent_data.values()
-        if isinstance(frame, pd.DataFrame) and not frame.empty
+        if (
+            isinstance(frame, pd.DataFrame)
+            and not frame.empty
+            and "close" in frame.columns
+        )
     ]
-    reference_date = max(latest_dates) if latest_dates else None
+    if reference_date is not None:
+        reference_date = pd.Timestamp(reference_date).date()
+    else:
+        reference_date = max(latest_dates) if latest_dates else None
     for frame in constituent_data.values():
         if frame is None or not isinstance(frame, pd.DataFrame) or "close" not in frame:
             continue
         close = pd.to_numeric(frame["close"], errors="coerce").dropna()
         if reference_date is not None:
             last_date = pd.Timestamp(close.index[-1]).date() if len(close) else None
-            if last_date is None or (reference_date - last_date).days > max_staleness_days:
+            age_days = (reference_date - last_date).days if last_date is not None else None
+            if age_days is None or age_days < 0 or age_days > max_staleness_days:
                 continue
         if len(close) < 200:
             continue
