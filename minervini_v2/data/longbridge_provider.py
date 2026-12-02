@@ -22,6 +22,7 @@ class LongbridgeLiveProvider:
         self._subscribed_symbols: set[str] = set()
         self._latest_fields: Dict[str, dict] = {}
         self._session_dates: Dict[str, object] = {}
+        self._latest_quote_timestamps: Dict[str, datetime] = {}
         self._first_quote_logged: set[str] = set()
         self.on_alert = on_alert
         # Raw quote delivery is independent from technical-model recalculation.
@@ -135,6 +136,7 @@ class LongbridgeLiveProvider:
             self._subscribed_symbols.discard(normalized)
             self._latest_fields.pop(normalized, None)
             self._session_dates.pop(normalized, None)
+            self._latest_quote_timestamps.pop(normalized, None)
         if self._context is None or not pending:
             return
         try:
@@ -174,6 +176,37 @@ class LongbridgeLiveProvider:
             if timestamp.tzinfo is None:
                 timestamp = timestamp.replace(tzinfo=timezone.utc)
 
+        raw_last_done = self._value(raw_quote, "last_done")
+        fresh_price = None
+        if raw_last_done is not None:
+            try:
+                candidate_price = float(raw_last_done)
+            except (TypeError, ValueError):
+                candidate_price = float("nan")
+            if math.isfinite(candidate_price) and candidate_price > 0:
+                fresh_price = candidate_price
+            else:
+                logger.warning(
+                    "LONGBRIDGE_INVALID_LAST_DONE | symbol=%s | value=%r",
+                    normalized, raw_last_done,
+                )
+
+        # Longbridge callbacks can be delivered out of order. Reject an older
+        # exchange tick before it can roll session state back or overwrite price.
+        previous_timestamp = self._latest_quote_timestamps.get(normalized)
+        if (
+            fresh_price is not None
+            and previous_timestamp is not None
+            and timestamp < previous_timestamp
+        ):
+            logger.warning(
+                "LONGBRIDGE_OUT_OF_ORDER_QUOTE_IGNORED | symbol=%s | timestamp=%s | latest_timestamp=%s | price=%s",
+                normalized, timestamp.isoformat(), previous_timestamp.isoformat(), fresh_price,
+            )
+            return None
+        if fresh_price is not None:
+            self._latest_quote_timestamps[normalized] = timestamp
+
         local_timestamp = timestamp.astimezone(ZoneInfo("America/New_York"))
         session_date = local_timestamp.date()
         session = session_for_time(local_timestamp)
@@ -184,21 +217,9 @@ class LongbridgeLiveProvider:
             self._latest_fields[normalized] = {}
             self._session_dates[normalized] = session_date
         fields = self._latest_fields.setdefault(normalized, {})
-        raw_last_done = self._value(raw_quote, "last_done")
-        has_fresh_price = False
-        if raw_last_done is not None:
-            try:
-                fresh_price = float(raw_last_done)
-            except (TypeError, ValueError):
-                fresh_price = float("nan")
-            if math.isfinite(fresh_price) and fresh_price > 0:
-                fields["last_done"] = fresh_price
-                has_fresh_price = True
-            else:
-                logger.warning(
-                    "LONGBRIDGE_INVALID_LAST_DONE | symbol=%s | value=%r",
-                    normalized, raw_last_done,
-                )
+        has_fresh_price = fresh_price is not None
+        if has_fresh_price:
+            fields["last_done"] = fresh_price
 
         # Ignore malformed fields rather than poisoning the cached quote or
         # serializing NaN/Infinity into a browser WebSocket message.
@@ -315,6 +336,8 @@ class LongbridgeLiveProvider:
                 self._subscribed_symbols.clear()
                 self._latest_fields.clear()
                 self._session_dates.clear()
+            self._latest_quote_timestamps.clear()
+                self._latest_quote_timestamps.clear()
                 self._first_quote_logged.clear()
                 self._monitors.clear()
                 self._symbol_aliases.clear()
