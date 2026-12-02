@@ -38,8 +38,11 @@ class LongbridgeLiveProvider:
         # SDK requires this opt-in flag for both pull and push quote streams.
         os.environ.setdefault("LONGBRIDGE_ENABLE_OVERNIGHT", "true")
         self._sub_type = SubType.Quote
+        logger = logging.getLogger("minervini_v2.longbridge")
+        logger.info("LONGBridge_CONTEXT_CONNECTING | sdk=QuoteContext | overnight=%s", os.environ.get("LONGBRIDGE_ENABLE_OVERNIGHT"))
         self._context = QuoteContext(Config.from_apikey_env())
         self._context.set_on_quote(self._on_quote)
+        logger.info("LONGBridge_CONTEXT_READY | callback_registered=true")
 
     @staticmethod
     def normalize_symbol(symbol: str) -> str:
@@ -103,14 +106,16 @@ class LongbridgeLiveProvider:
         ]
         if not pending:
             return
+        logger = logging.getLogger("minervini_v2.longbridge")
+        logger.info("LONGBRIDGE_SUBSCRIBE_REQUEST | count=%d | symbols=%s", len(pending), ",".join(pending))
         self._ensure_context()
-        self._context.subscribe(pending, [self._sub_type])
+        try:
+            self._context.subscribe(pending, [self._sub_type])
+        except Exception:
+            logger.exception("LONGBRIDGE_SUBSCRIBE_FAILED | count=%d | symbols=%s", len(pending), ",".join(pending))
+            raise
         self._subscribed_symbols.update(pending)
-        logging.getLogger("minervini_v2.longbridge").info(
-            "تم قبول اشتراك أسعار Longbridge | عدد الرموز: %d | الرموز: %s",
-            len(pending),
-            ",".join(pending),
-        )
+        logger.info("LONGBRIDGE_SUBSCRIBE_ACCEPTED | count=%d | symbols=%s", len(pending), ",".join(pending))
 
     def unsubscribe(self, symbol: str) -> None:
         self.unsubscribe_many([symbol])
@@ -139,12 +144,28 @@ class LongbridgeLiveProvider:
             )
 
     def _on_quote(self, symbol: str, event: object) -> None:
+        logger = logging.getLogger("minervini_v2.longbridge")
+        logger.info(
+            "LONGBRIDGE_WS_CALLBACK_RECEIVED | symbol=%s | last_done=%s | timestamp=%s | volume=%s",
+            symbol,
+            self._value(event, "last_done"),
+            self._value(event, "timestamp"),
+            self._value(event, "volume"),
+        )
         self.dispatch_quote(symbol, event)
 
     def dispatch_quote(self, symbol: str, raw_quote: object):
+        logger = logging.getLogger("minervini_v2.longbridge")
         normalized = self.normalize_symbol(symbol)
         monitor = self._monitors.get(normalized)
         if monitor is None:
+            logger.warning(
+                "LONGBRIDGE_QUOTE_DROPPED_NO_MONITOR | symbol=%s | subscribed=%s | raw_price=%s | timestamp=%s",
+                normalized,
+                normalized in self._subscribed_symbols,
+                self._value(raw_quote, "last_done"),
+                self._value(raw_quote, "timestamp"),
+            )
             return None
         if normalized not in self._first_quote_logged:
             self._first_quote_logged.add(normalized)
@@ -180,8 +201,24 @@ class LongbridgeLiveProvider:
 
         price = fields.get("last_done")
         if price is None:
+            logger.warning(
+                "LONGBRIDGE_QUOTE_WITHOUT_LAST_DONE | symbol=%s | raw_quote_type=%s | timestamp=%s",
+                normalized,
+                type(raw_quote).__name__,
+                timestamp.isoformat(),
+            )
             return None
         price = float(price)
+        logger.info(
+            "LONGBRIDGE_QUOTE_PARSED | symbol=%s | price=%.6f | high=%s | low=%s | volume=%s | quote_timestamp=%s | session=%s",
+            normalized,
+            price,
+            fields.get("high"),
+            fields.get("low"),
+            fields.get("volume"),
+            timestamp.isoformat(),
+            session,
+        )
 
         high = max(float(fields.get("high", price)), price)
         low = min(float(fields.get("low", price)), price)
@@ -204,9 +241,20 @@ class LongbridgeLiveProvider:
                 normalized,
             )
             return None
+        logger.info(
+            "LONGBRIDGE_MONITOR_UPDATED | symbol=%s | price=%.6f | monitor_type=%s | quote_timestamp=%s",
+            normalized,
+            price,
+            type(monitor).__name__,
+            timestamp.isoformat(),
+        )
         if self.on_alert is not None:
             canonical = self._symbol_aliases.get(normalized, self.canonical_symbol(normalized))
+            logger.info("LONGBRIDGE_ALERT_CALLBACK_CALL | symbol=%s | canonical=%s | alert_type=%s", normalized, canonical, type(alert).__name__)
             self.on_alert(canonical, alert)
+            logger.info("LONGBRIDGE_ALERT_CALLBACK_RETURNED | symbol=%s", canonical)
+        else:
+            logger.warning("LONGBRIDGE_ALERT_CALLBACK_MISSING | symbol=%s", normalized)
         return alert
 
     def close(self) -> None:
