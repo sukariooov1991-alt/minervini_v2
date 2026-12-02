@@ -138,25 +138,17 @@ def _detect_stop_loss(
     atr_period: int = 14,
     stop_buffer_atr: float = 0.25,
     tick_size: float = 0.01,
+    exclude_latest_bar: bool = True,
 ) -> tuple[float, float, str]:
-    low = df["low"]
-    atr = _atr(df, period=atr_period)
-
-    # The latest row may be an unfinished live session. Anchor the
-    # structural stop and its ATR buffer to completed bars only, so a new
-    # intraday low cannot move the stop farther away while price is falling.
-    if len(df) < lookback + 2:
+    stop_data = df.iloc[:-1] if exclude_latest_bar else df
+    if len(stop_data) < max(lookback, atr_period):
         raise ValueError("Insufficient completed bars to determine stop loss.")
 
-    atr_value = (
-        float(atr.iloc[-2])
-        if pd.notna(atr.iloc[-2])
-        else 0.0
-    )
-
-    recent_low = float(low.iloc[-lookback - 1:-1].min())
+    low = stop_data["low"]
+    atr = _atr(stop_data, period=atr_period)
+    atr_value = float(atr.iloc[-1]) if pd.notna(atr.iloc[-1]) else 0.0
+    recent_low = float(low.iloc[-lookback:].min())
     buffer = atr_value * stop_buffer_atr
-
     structural_stop = _round_price(recent_low - buffer, tick_size)
 
     return structural_stop, atr_value, "structural_low"
@@ -222,6 +214,7 @@ def calculate_entry_alert(
     min_resistance_distance_pct: float = 0.50,
     minimum_reward_risk: float = 1.50,
     tick_size: float = 0.01,
+    exclude_latest_bar_from_stop: bool = True,
 ) -> EntryAlert:
     data = _prepare_df(df)
 
@@ -274,6 +267,7 @@ def calculate_entry_alert(
         atr_period=atr_period,
         stop_buffer_atr=stop_buffer_atr,
         tick_size=tick_size,
+        exclude_latest_bar=exclude_latest_bar_from_stop,
     )
 
     max_stop_price = _round_price(
@@ -559,6 +553,7 @@ class LiveEntryAlertMonitor:
             open_price=open_price,
         )
 
+        effective_kwargs.setdefault("exclude_latest_bar_from_stop", True)
         alert = calculate_entry_alert(
             df=live_df,
             symbol=self.symbol,
