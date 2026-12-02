@@ -1271,7 +1271,7 @@
           }
         } else if (msg.type === "scan_finished" || msg.type === "scan_stopped") {
           isStopping = false;
-          if (msg.type === "scan_finished" && Array.isArray(msg.cards)) {
+          if (Array.isArray(msg.cards)) {
             applyCardsSnapshot(msg.cards, true);
           }
           isScanning = false;
@@ -1402,6 +1402,7 @@
         isStopping = false;
         isScanning = true;
         startScanBtn.disabled = true;
+        clearDisplayedCards();
         // A fresh full scan is a new eligibility cycle: allow previously
         // dismissed candidates to reappear if they qualify again.
         dismissedSymbols.clear();
