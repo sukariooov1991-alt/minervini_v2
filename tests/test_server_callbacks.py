@@ -73,6 +73,30 @@ class LiveCallbackBindingTests(unittest.TestCase):
         self.assertEqual(messages[-1]["price"], 123.45)
         state.scanner.longbridge.close()
 
+    def test_market_session_changes_are_broadcast_even_when_scan_is_idle(self):
+        with (
+            patch("minervini_v2.server.MinerviniScanner", FakeScanner),
+            patch.object(ScannerAppState, "_start_emitter", lambda self: None),
+        ):
+            state = ScannerAppState()
+
+        messages = []
+        with (
+            patch.object(state, "current_session", side_effect=["REGULAR", "REGULAR", "AFTER_HOURS"]),
+            patch.object(state.ws_hub, "broadcast", side_effect=messages.append),
+        ):
+            state._publish_session_if_changed()
+            state._publish_session_if_changed()
+            state._publish_session_if_changed()
+
+        self.assertEqual(
+            messages,
+            [
+                {"type": "market_session", "session": "REGULAR"},
+                {"type": "market_session", "session": "AFTER_HOURS"},
+            ],
+        )
+
     def test_longbridge_uses_wrapped_callback_that_publishes_live_updates(self):
         with (
             patch("minervini_v2.server.MinerviniScanner", FakeScanner),
