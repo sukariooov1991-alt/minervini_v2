@@ -37,21 +37,25 @@ def evaluate_stock(
 
     started_at = time.perf_counter()
     logger.info("بدء تحليل السهم | الرمز: %s | عدد الشموع: %d", symbol, len(stock_df))
+    print(f"[SCAN-DIAG] STOCK_START symbol={symbol} bars={len(stock_df)}", flush=True)
 
     stage_started = time.perf_counter()
     logger.info("بدء مرحلة حالة السوق | الرمز: %s", symbol)
+    print(f"[SCAN-DIAG] MARKET_START symbol={symbol}", flush=True)
     market = check_market_regime(
         index_df,
         breadth_pct=breadth_pct,
     )
     result["market_filter"] = market
     logger.info("انتهت مرحلة حالة السوق | الرمز: %s | المدة: %.3f ثانية", symbol, time.perf_counter() - stage_started)
+    print(f"[SCAN-DIAG] MARKET_DONE symbol={symbol} seconds={time.perf_counter() - stage_started:.3f}", flush=True)
 
     # A candidate that passed the initial daily Trend Template check remains
     # eligible while its intraday setup is monitored. Rechecking the template
     # against every live tick can remove it on a temporary price fluctuation.
     stage_started = time.perf_counter()
     logger.info("بدء مرحلة Trend Template | الرمز: %s", symbol)
+    print(f"[SCAN-DIAG] TREND_START symbol={symbol}", flush=True)
     trend = (
         dict(trend_template_override)
         if trend_template_override is not None
@@ -59,6 +63,7 @@ def evaluate_stock(
     )
     result["trend_template"] = trend
     logger.info("انتهت مرحلة Trend Template | الرمز: %s | النتيجة: %s | المدة: %.3f ثانية", symbol, trend.get("passed", False), time.perf_counter() - stage_started)
+    print(f"[SCAN-DIAG] TREND_DONE symbol={symbol} passed={trend.get('passed', False)} seconds={time.perf_counter() - stage_started:.3f}", flush=True)
 
     if not trend.get("passed", False):
         result["stage"] = "TREND_TEMPLATE_FAILED"
@@ -73,14 +78,18 @@ def evaluate_stock(
 
     stage_started = time.perf_counter()
     logger.info("بدء تحليل VCP | الرمز: %s", symbol)
+    print(f"[SCAN-DIAG] VCP_START symbol={symbol}", flush=True)
     vcp = analyze_vcp(stock_df)
     logger.info("انتهى تحليل VCP | الرمز: %s | المدة: %.3f ثانية", symbol, time.perf_counter() - stage_started)
+    print(f"[SCAN-DIAG] VCP_DONE symbol={symbol} seconds={time.perf_counter() - stage_started:.3f}", flush=True)
     result["vcp"] = vcp
 
     stage_started = time.perf_counter()
     logger.info("بدء تحليل Pullback | الرمز: %s", symbol)
+    print(f"[SCAN-DIAG] PULLBACK_START symbol={symbol}", flush=True)
     pullback = detect_pullback(stock_df)
     logger.info("انتهى تحليل Pullback | الرمز: %s | المدة: %.3f ثانية", symbol, time.perf_counter() - stage_started)
+    print(f"[SCAN-DIAG] PULLBACK_DONE symbol={symbol} seconds={time.perf_counter() - stage_started:.3f}", flush=True)
     result["pullback"] = pullback.to_dict()
 
     vcp_ok = vcp_path_passed(vcp)
