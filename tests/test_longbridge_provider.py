@@ -36,6 +36,46 @@ class LongbridgeSparseQuoteTests(unittest.TestCase):
         self.assertEqual(symbols, ["AAPL.US", "MSFT.US"])
         self.assertEqual(sub_types, ["quote"])
 
+    def test_raw_quote_callback_runs_even_without_a_live_model_monitor(self):
+        provider = LongbridgeLiveProvider()
+        received = []
+        provider.on_quote = lambda symbol, quote: received.append((symbol, quote))
+
+        provider.dispatch_quote(
+            "AAPL.US",
+            SimpleNamespace(
+                timestamp=datetime(2026, 11, 30, 15, 0, tzinfo=timezone.utc),
+                last_done=123.45,
+                volume=9876,
+            ),
+        )
+
+        self.assertEqual(len(received), 1)
+        self.assertEqual(received[0][0], "AAPL")
+        self.assertEqual(received[0][1]["price"], 123.45)
+        self.assertEqual(received[0][1]["volume"], 9876.0)
+
+    def test_raw_quote_callback_runs_even_when_model_recalculation_fails(self):
+        class BrokenMonitor:
+            def update_live(self, **kwargs):
+                raise ValueError("model calculation failed")
+
+        provider = LongbridgeLiveProvider()
+        provider.register_monitor("AAPL", BrokenMonitor())
+        received = []
+        provider.on_quote = lambda symbol, quote: received.append((symbol, quote))
+
+        result = provider.dispatch_quote(
+            "AAPL.US",
+            SimpleNamespace(
+                timestamp=datetime(2026, 11, 30, 15, 0, tzinfo=timezone.utc),
+                last_done=124.50,
+            ),
+        )
+
+        self.assertIsNone(result)
+        self.assertEqual(received[0][1]["price"], 124.50)
+
     def test_unchanged_quote_fields_are_retained_between_pushes(self):
         provider = LongbridgeLiveProvider()
         monitor = RecordingMonitor()
