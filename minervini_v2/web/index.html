@@ -1428,7 +1428,7 @@
           renderProgress(msg.progress, isScanning);
         } else if (msg.type === "card_added" || msg.type === "card_update") {
           if (msg.card) {
-            upsertCardIncremental(msg.card, msg.type === "card_update" && msg.live === true);
+            upsertCardIncremental(msg.card, msg.live === true);
           }
         } else if (msg.type === "scan_finished" || msg.type === "scan_stopped") {
           isStopping = false;
