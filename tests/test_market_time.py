@@ -16,13 +16,19 @@ ET = ZoneInfo("America/New_York")
 
 
 class ObservedNewYearHolidayTests(unittest.TestCase):
-    def test_saturday_new_year_is_observed_on_prior_friday(self):
+    def test_saturday_new_year_is_not_observed_on_prior_friday(self):
+        # NYSE's official 2022 and 2028 calendars specify no observed
+        # New Year's Day holiday when January 1 falls on Saturday.
         observed = date(2021, 12, 31)
-        self.assertEqual(
-            holidays_for_year(2022).get(observed),
-            "New Year's Day",
-        )
-        self.assertTrue(is_holiday(observed))
+        self.assertIsNone(holidays_for_year(2022).get(observed))
+        self.assertFalse(is_holiday(observed))
+        self.assertTrue(is_trading_day(observed))
+
+    def test_2028_saturday_new_year_is_not_observed(self):
+        observed = date(2027, 12, 31)
+        self.assertIsNone(holidays_for_year(2028).get(observed))
+        self.assertFalse(is_holiday(observed))
+        self.assertTrue(is_trading_day(observed))
 
     def test_sunday_new_year_is_observed_on_monday(self):
         observed = date(2023, 1, 2)
@@ -39,11 +45,14 @@ class EarlyCloseCalendarTests(unittest.TestCase):
         self.assertTrue(is_early_close(day))
         self.assertEqual(early_closes_for_year(2026)[day].isoformat(), "13:00:00")
 
-    def test_independence_day_early_close_moves_when_july_fourth_is_sunday(self):
-        self.assertTrue(is_early_close(date(2027, 7, 2)))
+    def test_independence_day_early_close_when_july_fourth_is_tuesday(self):
+        self.assertTrue(is_early_close(date(2028, 7, 3)))
 
-    def test_independence_day_early_close_moves_when_july_fourth_is_monday(self):
-        self.assertTrue(is_early_close(date(2022, 7, 1)))
+    def test_no_independence_day_early_close_when_july_fourth_is_monday(self):
+        self.assertFalse(is_early_close(date(2022, 7, 1)))
+
+    def test_no_independence_day_early_close_when_july_fourth_is_sunday(self):
+        self.assertFalse(is_early_close(date(2027, 7, 2)))
 
     def test_no_early_close_when_july_third_is_observed_holiday(self):
         self.assertTrue(is_holiday(date(2026, 7, 3)))
