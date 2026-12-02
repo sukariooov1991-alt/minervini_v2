@@ -1204,6 +1204,13 @@
         persistCardsState();
       }
 
+      function clearDisplayedCards() {
+        cardsArea.innerHTML = "";
+        cardOrder.length = 0;
+        cardsBySymbol.clear();
+        cardDomBySymbol.clear();
+      }
+
       function applyCardsSnapshot(items, resetMissing) {
         const list = Array.isArray(items) ? items : [];
         if (resetMissing) {
@@ -1242,9 +1249,9 @@
             removeCardElement(msg.symbol, false, false);
           }
         } else if (msg.type === "scan_started") {
-          if (Array.isArray(msg.cards) && msg.cards.length > 0) {
-            applyCardsSnapshot(msg.cards, false);
-          }
+          // Hide the previous display while the new scan runs. Persisted cards
+          // remain saved and fresh cards arrive after the scan is complete.
+          clearDisplayedCards();
           isScanning = true;
           startScanBtn.disabled = true;
           renderProgress(
@@ -1392,7 +1399,6 @@
         isStopping = false;
         isScanning = true;
         startScanBtn.disabled = true;
-        loadPersistedState();
         // A fresh full scan is a new eligibility cycle: allow previously
         // dismissed candidates to reappear if they qualify again.
         dismissedSymbols.clear();
