@@ -67,6 +67,40 @@ class LongbridgeSparseQuoteTests(unittest.TestCase):
         self.assertEqual(len(received), 1)
         self.assertEqual(received[0][1]["price"], 100.0)
 
+    def test_invalid_last_done_is_not_forwarded_to_browser(self):
+        provider = LongbridgeLiveProvider()
+        received = []
+        provider.on_quote = lambda symbol, quote: received.append((symbol, quote))
+
+        provider.dispatch_quote(
+            "AAPL.US",
+            SimpleNamespace(
+                timestamp=datetime(2026, 11, 30, 15, 0, tzinfo=timezone.utc),
+                last_done=float("nan"),
+                volume=float("inf"),
+            ),
+        )
+
+        self.assertEqual(received, [])
+
+    def test_invalid_volume_does_not_break_valid_price_message(self):
+        provider = LongbridgeLiveProvider()
+        received = []
+        provider.on_quote = lambda symbol, quote: received.append((symbol, quote))
+
+        provider.dispatch_quote(
+            "AAPL.US",
+            SimpleNamespace(
+                timestamp=datetime(2026, 11, 30, 15, 0, tzinfo=timezone.utc),
+                last_done=123.45,
+                volume=float("nan"),
+            ),
+        )
+
+        self.assertEqual(len(received), 1)
+        self.assertEqual(received[0][1]["price"], 123.45)
+        self.assertEqual(received[0][1]["volume"], 0.0)
+
     def test_raw_quote_callback_runs_even_when_model_recalculation_fails(self):
         class BrokenMonitor:
             def update_live(self, **kwargs):
