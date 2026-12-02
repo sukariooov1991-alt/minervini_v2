@@ -138,6 +138,10 @@ class ScannerAppState:
 
         self.scanner._evaluate_loaded_symbol = _wrapped_eval
         self.scanner._handle_live_alert = _wrapped_alert
+        # Longbridge captured the original bound callback when the scanner
+        # was constructed. Rebind it explicitly so each quote push publishes
+        # an event-driven card update instead of relying only on the emitter.
+        self.scanner.longbridge.on_alert = _wrapped_alert
         self._start_emitter()
 
     def _start_emitter(self) -> None:
