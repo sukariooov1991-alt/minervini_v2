@@ -8,6 +8,9 @@ class FakeLongbridge:
     def __init__(self):
         self.on_alert = None
 
+    def close(self):
+        pass
+
 
 class FakeScanner:
     def __init__(self):
