@@ -414,7 +414,7 @@ class ScannerAppState:
                 self.scanner._set_progress(
                     active=True,
                     phase="stopping",
-                    message="جارٍ إيقاف الفحص بعد إنهاء الطلبات الجارية...",
+                    message="جارٍ إيقاف الفحص وإلغاء طلبات التنزيل غير المكتملة...",
                     current_symbol=current.get("current_symbol"),
                     scanned_count=current.get("scanned_count", 0),
                     total_count=current.get("total_count", 0),
