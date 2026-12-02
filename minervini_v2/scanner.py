@@ -628,8 +628,15 @@ class MinerviniScanner:
             )
             return self.results
 
+        index_reference_date = (
+            self.index_df.index.max()
+            if self.index_df is not None and not self.index_df.empty
+            else None
+        )
         self.breadth_status = calculate_market_breadth(
-            self._stock_data, universe_size=total
+            self._stock_data,
+            universe_size=total,
+            reference_date=index_reference_date,
         )
         self.breadth_pct = (
             self.breadth_status.get("above_sma50_pct")
