@@ -7,7 +7,7 @@ import logging
 import time
 import pandas as pd
 
-logger = logging.getLogger("minervini_v2.analysis.pipeline")
+logger = logging.getLogger("minervini_v2.scanner")
 
 from .trend_template import check_trend_template
 from .vcp import analyze_vcp, vcp_path_passed
