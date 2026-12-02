@@ -637,6 +637,14 @@ def create_handler(state: ScannerAppState) -> Callable[..., SimpleHTTPRequestHan
             self.end_headers()
             self.wfile.write(raw)
 
+        def end_headers(self) -> None:
+            # The dashboard HTML contains the card renderer; never let a mobile
+            # browser keep an older copy after a deployment.
+            if self.path.split("?", 1)[0] in ("/", "/index.html"):
+                self.send_header("Cache-Control", "no-store, no-cache, must-revalidate, max-age=0")
+                self.send_header("Pragma", "no-cache")
+            super().end_headers()
+
         def do_GET(self) -> None:
             path = self.path.split("?", 1)[0]
             if path == "/ws":
