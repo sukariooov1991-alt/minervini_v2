@@ -36,6 +36,62 @@ class LongbridgeSparseQuoteTests(unittest.TestCase):
         self.assertEqual(symbols, ["AAPL.US", "MSFT.US"])
         self.assertEqual(sub_types, ["quote"])
 
+    def test_zero_placeholders_do_not_overwrite_valid_quote_fields(self):
+        provider = LongbridgeLiveProvider()
+        monitor = RecordingMonitor()
+        provider.register_monitor("AAPL", monitor)
+        timestamp = datetime(2026, 11, 30, 15, 0, tzinfo=timezone.utc)
+
+        provider.dispatch_quote(
+            "AAPL.US",
+            SimpleNamespace(
+                timestamp=timestamp,
+                last_done=100.0,
+                open=98.0,
+                high=101.0,
+                low=97.5,
+                volume=120000,
+            ),
+        )
+        provider.dispatch_quote(
+            "AAPL.US",
+            SimpleNamespace(
+                timestamp=timestamp,
+                last_done=100.5,
+                open=0,
+                high=0,
+                low=0,
+                volume=0,
+            ),
+        )
+
+        self.assertEqual(len(monitor.updates), 2)
+        second = monitor.updates[-1]
+        self.assertEqual(second["price"], 100.5)
+        self.assertEqual(second["open_price"], 98.0)
+        self.assertEqual(second["high"], 101.0)
+        self.assertEqual(second["low"], 97.5)
+        self.assertEqual(second["volume"], 0.0)
+
+    def test_zero_last_done_is_ignored_instead_of_sent_to_monitor(self):
+        provider = LongbridgeLiveProvider()
+        monitor = RecordingMonitor()
+        provider.register_monitor("AAPL", monitor)
+        timestamp = datetime(2026, 11, 30, 15, 0, tzinfo=timezone.utc)
+
+        self.assertIsNone(provider.dispatch_quote(
+            "AAPL.US",
+            SimpleNamespace(timestamp=timestamp, last_done=0, high=0, low=0),
+        ))
+        self.assertEqual(monitor.updates, [])
+
+        result = provider.dispatch_quote(
+            "AAPL.US",
+            SimpleNamespace(timestamp=timestamp, last_done=100.0),
+        )
+        self.assertIsNotNone(result)
+        self.assertEqual(len(monitor.updates), 1)
+
     def test_unchanged_quote_fields_are_retained_between_pushes(self):
         provider = LongbridgeLiveProvider()
         monitor = RecordingMonitor()
