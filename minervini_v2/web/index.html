@@ -1487,6 +1487,9 @@
       loadPersistedState();
       connectWebSocket();
       refreshStatus();
+      // Refresh the exchange session label periodically so it advances
+      // automatically across overnight, pre-market, regular and after-hours.
+      setInterval(refreshStatus, 30000);
     })();
   </script>
 </body>
