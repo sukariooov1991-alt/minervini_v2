@@ -31,6 +31,11 @@ from typing import Any, Callable, Dict, Set
 
 from minervini_v2.data.market_time import now_et, session_for_time
 from minervini_v2.scanner import MinerviniScanner
+from minervini_v2.ai.gemini_auditor import audit_symbol, is_configured as gemini_is_configured
+from minervini_v2.ai.telegram_notifier import (
+    is_configured as telegram_is_configured,
+    send_candidate_notification,
+)
 
 
 WEB_DIR = os.path.join(os.path.dirname(__file__), "web")
@@ -188,6 +193,7 @@ class ScannerAppState:
         self._emitted_symbols: Set[str] = set()
         self._last_card_snapshots: Dict[str, str] = {}
         self._last_progress_seq: int = 0
+        self._post_scan_thread: threading.Thread | None = None
 
         self._orig_eval = self.scanner._evaluate_loaded_symbol
         self._orig_handle_alert = self.scanner._handle_live_alert
@@ -367,6 +373,67 @@ class ScannerAppState:
                 "progress": self.scanner.get_progress(),
                 "cards": final_cards,
             })
+            if not stopped and not failed:
+                self._start_post_scan_services()
+
+    def _start_post_scan_services(self) -> None:
+        """Run optional AI audits and Telegram alerts outside the scan worker."""
+        if not (gemini_is_configured() or telegram_is_configured()):
+            return
+        worker = self._post_scan_thread
+        if worker is not None and worker.is_alive():
+            logger.warning("تأجيل خدمات ما بعد الفحص: مراجعة الدورة السابقة لا تزال تعمل")
+            return
+        self._post_scan_thread = threading.Thread(
+            target=self._run_post_scan_services,
+            name="post-scan-ai-telegram",
+            daemon=True,
+        )
+        self._post_scan_thread.start()
+
+    def _run_post_scan_services(self) -> None:
+        """Audit eligible candidates and notify Telegram without blocking scans."""
+        try:
+            symbols = list(self.scanner.get_watchlist_symbols())
+            logger.info(
+                "بدء خدمات ما بعد الفحص | Gemini=%s | Telegram=%s | الأسهم المؤهلة=%d",
+                gemini_is_configured(),
+                telegram_is_configured(),
+                len(symbols),
+            )
+            for symbol in symbols:
+                with self._lock:
+                    source_result = self.scanner.results.get(symbol)
+                    source_frame = self.scanner._stock_data.get(symbol)
+                    if source_result is None:
+                        continue
+                    result_snapshot = dict(source_result)
+                    frame_snapshot = source_frame.copy() if source_frame is not None else None
+
+                if gemini_is_configured() and frame_snapshot is not None:
+                    audit = audit_symbol(symbol, frame_snapshot, result_snapshot)
+                else:
+                    audit = {
+                        "status": "NOT_CONFIGURED" if not gemini_is_configured() else "NO_CANDLE_DATA",
+                        "summary": (
+                            "Gemini API key is not configured."
+                            if not gemini_is_configured()
+                            else "Historical candle data was unavailable for this audit."
+                        ),
+                    }
+
+                with self._lock:
+                    current_result = self.scanner.results.get(symbol)
+                    if current_result is not None:
+                        current_result["gemini_audit"] = audit
+
+                if telegram_is_configured():
+                    send_candidate_notification(symbol, result_snapshot, audit)
+
+                self._publish_symbol_update(symbol)
+            logger.info("انتهت خدمات ما بعد الفحص | عدد الأسهم التي تمت مراجعتها=%d", len(symbols))
+        except Exception as exc:
+            logger.exception("تعذر إكمال خدمات ما بعد الفحص: %s", exc)
 
     def start_scan_async(self) -> Dict[str, Any]:
         with self._lock:
