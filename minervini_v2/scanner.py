@@ -318,6 +318,8 @@ class MinerviniScanner:
     def _evaluate_loaded_symbol(self, symbol: str, stock_df: pd.DataFrame) -> Dict[str, Any]:
         canonical = self._canonical_symbol(symbol)
         self._stock_data[canonical] = stock_df
+        started_at = __import__('time').perf_counter()
+        print(f"[SCAN-DIAG] EVALUATE_ENTER symbol={canonical} bars={len(stock_df)}", flush=True)
         try:
             result = evaluate_stock(
                 symbol=canonical,
@@ -346,6 +348,7 @@ class MinerviniScanner:
         result["market_filter"] = dict(self.market_status)
         self.results[canonical] = result
         self._record_card_order_if_eligible(canonical, result)
+        print(f"[SCAN-DIAG] EVALUATE_EXIT symbol={canonical} stage={result.get('stage')} seconds={__import__('time').perf_counter() - started_at:.3f}", flush=True)
         return result
 
     def scan_symbol(self, symbol: str) -> Dict[str, Any]:
