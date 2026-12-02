@@ -55,6 +55,8 @@ class LiveCallbackBindingTests(unittest.TestCase):
             state.scanner.longbridge.on_alert,
             state.scanner._handle_live_alert,
         )
+        self.assertIs(state.scanner.longbridge.on_quote.__self__, state)
+        self.assertEqual(state.scanner.longbridge.on_quote.__func__, ScannerAppState._handle_live_quote)
 
 
 if __name__ == "__main__":
