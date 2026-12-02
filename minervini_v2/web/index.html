@@ -1369,11 +1369,18 @@
             applyCardsSnapshot(data.cards, Boolean(completed));
           }
           renderProgress(data.progress, Boolean(data.scanning));
-          if (data.scanning && !isScanning) {
-            isScanning = true;
-            startScanBtn.disabled = true;
+          if (data.scanning) {
+            if (!isScanning) {
+              isScanning = true;
+              startScanBtn.disabled = true;
+            }
             clearPollTimer();
             pollTimerId = setTimeout(pollScanStatus, 1000);
+          } else {
+            isScanning = false;
+            isStopping = false;
+            startScanBtn.disabled = false;
+            clearPollTimer();
           }
         } catch (_) {
           // يعمل محلياً دون خادم عند فتح الملف مباشرة
