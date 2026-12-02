@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import math
 import os
 from datetime import datetime, timezone
 from typing import Callable, Dict, Optional
@@ -74,6 +75,21 @@ class LongbridgeLiveProvider:
         if value in (None, ""):
             return None
         return value
+
+    @staticmethod
+    def _valid_quote_number(value, *, allow_zero: bool = False) -> Optional[float]:
+        """Return a finite quote number, rejecting invalid provider sentinels."""
+        if value in (None, ""):
+            return None
+        try:
+            number = float(value)
+        except (TypeError, ValueError, OverflowError):
+            return None
+        if not math.isfinite(number):
+            return None
+        if number < 0 or (number == 0 and not allow_zero):
+            return None
+        return number
 
     def register_monitor(self, symbol: str, monitor: object) -> None:
         normalized = self.normalize_symbol(symbol)
@@ -173,22 +189,41 @@ class LongbridgeLiveProvider:
             self._latest_fields[normalized] = {}
             self._session_dates[normalized] = session_date
         fields = self._latest_fields.setdefault(normalized, {})
-        for name in ("last_done", "open", "high", "low", "volume"):
-            value = self._value(raw_quote, name)
+
+        # Longbridge can publish partial quote snapshots and zero-valued
+        # placeholders for fields that have not traded/updated in this
+        # session. Never let those placeholders overwrite a valid price.
+        raw_last_done = self._value(raw_quote, "last_done")
+        if raw_last_done is not None:
+            valid_last_done = self._valid_quote_number(raw_last_done)
+            if valid_last_done is None:
+                return None
+            fields["last_done"] = valid_last_done
+
+        for name in ("open", "high", "low"):
+            value = self._valid_quote_number(self._value(raw_quote, name))
             if value is not None:
                 fields[name] = value
 
-        price = fields.get("last_done")
+        raw_volume = self._value(raw_quote, "volume")
+        if raw_volume is not None:
+            valid_volume = self._valid_quote_number(raw_volume, allow_zero=True)
+            if valid_volume is not None:
+                fields["volume"] = valid_volume
+
+        price = self._valid_quote_number(fields.get("last_done"))
         if price is None:
             return None
-        price = float(price)
 
-        high = max(float(fields.get("high", price)), price)
-        low = min(float(fields.get("low", price)), price)
+        high = max(self._valid_quote_number(fields.get("high")) or price, price)
+        low = min(self._valid_quote_number(fields.get("low")) or price, price)
         fields["high"] = high
         fields["low"] = low
 
-        volume = float(fields.get("volume", 0) or 0)
+        volume = self._valid_quote_number(fields.get("volume"), allow_zero=True)
+        if volume is None:
+            volume = 0.0
+        open_price = self._valid_quote_number(fields.get("open")) or price
         try:
             alert = monitor.update_live(
                 timestamp=timestamp,
@@ -196,7 +231,7 @@ class LongbridgeLiveProvider:
                 high=high,
                 low=low,
                 volume=volume,
-                open_price=float(fields.get("open", price)),
+                open_price=open_price,
             )
         except Exception:
             logging.getLogger("minervini_v2.longbridge").exception(
