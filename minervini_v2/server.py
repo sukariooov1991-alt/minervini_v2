@@ -220,11 +220,21 @@ class ScannerAppState:
                 if hasattr(alert_or_result, "to_dict")
                 else alert_or_result
             )
+            alert_fields = (
+                alert_data.get("latest_alert", alert_data)
+                if isinstance(alert_data, dict)
+                else {}
+            )
             logger.info(
-                "SERVER_LONGBridge_ALERT_ENTER | symbol=%s | alert_type=%s | alert=%s",
+                "SERVER_LONGBridge_ALERT_ENTER | symbol=%s | alert_type=%s | last_price=%s | last_volume=%s | stop_loss=%s | entry_low=%s | entry_high=%s | target=%s",
                 canonical,
                 type(alert_or_result).__name__,
-                alert_data,
+                alert_fields.get("last_price"),
+                alert_fields.get("last_volume"),
+                alert_fields.get("stop_loss"),
+                alert_fields.get("entry_zone_low"),
+                alert_fields.get("entry_zone_high"),
+                alert_fields.get("target"),
             )
             self._orig_handle_alert(symbol, alert_or_result)
             current = self.scanner.results.get(canonical) or {}
