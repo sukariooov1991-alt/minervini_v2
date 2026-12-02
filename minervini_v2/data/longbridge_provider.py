@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import math
 import os
 from datetime import datetime, timezone
 from typing import Callable, Dict, Optional
@@ -184,14 +185,44 @@ class LongbridgeLiveProvider:
             self._session_dates[normalized] = session_date
         fields = self._latest_fields.setdefault(normalized, {})
         raw_last_done = self._value(raw_quote, "last_done")
-        for name in ("last_done", "open", "high", "low", "volume"):
+        has_fresh_price = False
+        if raw_last_done is not None:
+            try:
+                fresh_price = float(raw_last_done)
+            except (TypeError, ValueError):
+                fresh_price = float("nan")
+            if math.isfinite(fresh_price) and fresh_price > 0:
+                fields["last_done"] = fresh_price
+                has_fresh_price = True
+            else:
+                logger.warning(
+                    "LONGBRIDGE_INVALID_LAST_DONE | symbol=%s | value=%r",
+                    normalized, raw_last_done,
+                )
+
+        # Ignore malformed fields rather than poisoning the cached quote or
+        # serializing NaN/Infinity into a browser WebSocket message.
+        for name in ("open", "high", "low", "volume"):
             value = self._value(raw_quote, name)
-            if value is not None:
-                fields[name] = value
+            if value is None:
+                continue
+            try:
+                numeric_value = float(value)
+            except (TypeError, ValueError):
+                continue
+            valid = math.isfinite(numeric_value) and (
+                numeric_value >= 0 if name == "volume" else numeric_value > 0
+            )
+            if valid:
+                fields[name] = numeric_value
+            else:
+                logger.warning(
+                    "LONGBRIDGE_INVALID_QUOTE_FIELD | symbol=%s | field=%s | value=%r",
+                    normalized, name, value,
+                )
 
         # Sparse quote events may carry only volume/high/low. Never forward a
         # cached last_done as if it were a fresh exchange price tick.
-        has_fresh_price = raw_last_done is not None
         price = fields.get("last_done")
         if price is None:
             logger.warning(
