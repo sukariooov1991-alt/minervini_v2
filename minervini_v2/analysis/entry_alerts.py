@@ -142,14 +142,19 @@ def _detect_stop_loss(
     low = df["low"]
     atr = _atr(df, period=atr_period)
 
-    last_idx = df.index[-1]
+    # The latest row may be an unfinished live session. Anchor the
+    # structural stop and its ATR buffer to completed bars only, so a new
+    # intraday low cannot move the stop farther away while price is falling.
+    if len(df) < lookback + 2:
+        raise ValueError("Insufficient completed bars to determine stop loss.")
+
     atr_value = (
-        float(atr.loc[last_idx])
-        if pd.notna(atr.loc[last_idx])
+        float(atr.iloc[-2])
+        if pd.notna(atr.iloc[-2])
         else 0.0
     )
 
-    recent_low = float(low.iloc[-lookback:].min())
+    recent_low = float(low.iloc[-lookback - 1:-1].min())
     buffer = atr_value * stop_buffer_atr
 
     structural_stop = _round_price(recent_low - buffer, tick_size)
