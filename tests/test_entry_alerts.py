@@ -23,6 +23,36 @@ class NearestResistanceTests(unittest.TestCase):
         self.assertEqual(resistance, 15.0)
 
 
+    def test_completed_daily_bar_is_included_in_initial_stop_and_atr(self):
+        from minervini_v2.analysis.entry_alerts import calculate_entry_alert
+
+        dates = pd.date_range("2026-08-01", periods=80, freq="B")
+        frame = pd.DataFrame(
+            {
+                "open": [100.0] * 80,
+                "high": [101.0] * 80,
+                "low": [98.0] * 80,
+                "close": [100.0] * 80,
+                "volume": [100000.0] * 80,
+            },
+            index=dates,
+        )
+        frame.iloc[-1, frame.columns.get_loc("low")] = 97.0
+
+        historical_alert = calculate_entry_alert(
+            frame,
+            pivot_price=100.0,
+            exclude_latest_bar_from_stop=False,
+        )
+        live_style_alert = calculate_entry_alert(
+            frame,
+            pivot_price=100.0,
+            exclude_latest_bar_from_stop=True,
+        )
+
+        self.assertLess(historical_alert.stop_loss, live_style_alert.stop_loss)
+        self.assertGreater(historical_alert.atr, live_style_alert.atr)
+
     def test_live_intraday_low_does_not_loosen_structural_stop(self):
         from minervini_v2.analysis.entry_alerts import calculate_entry_alert
 
