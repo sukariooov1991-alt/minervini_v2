@@ -23,6 +23,8 @@ class LongbridgeLiveProvider:
         self._session_dates: Dict[str, object] = {}
         self._first_quote_logged: set[str] = set()
         self.on_alert = on_alert
+        # Raw quote delivery is independent from technical-model recalculation.
+        self.on_quote: Optional[Callable[[str, dict], None]] = None
 
     def _ensure_context(self):
         if self._context is not None:
@@ -160,21 +162,6 @@ class LongbridgeLiveProvider:
         logger = logging.getLogger("minervini_v2.longbridge")
         normalized = self.normalize_symbol(symbol)
         monitor = self._monitors.get(normalized)
-        if monitor is None:
-            logger.warning(
-                "LONGBRIDGE_QUOTE_DROPPED_NO_MONITOR | symbol=%s | subscribed=%s | raw_price=%s | timestamp=%s",
-                normalized,
-                normalized in self._subscribed_symbols,
-                self._value(raw_quote, "last_done"),
-                self._value(raw_quote, "timestamp"),
-            )
-            return None
-        if normalized not in self._first_quote_logged:
-            self._first_quote_logged.add(normalized)
-            logging.getLogger("minervini_v2.longbridge").info(
-                "تم استلام أول تحديث سعر من Longbridge | الرمز: %s",
-                normalized,
-            )
 
         raw_timestamp = self._value(raw_quote, "timestamp")
         if raw_timestamp is None:
@@ -211,23 +198,48 @@ class LongbridgeLiveProvider:
             )
             return None
         price = float(price)
-        logger.info(
-            "LONGBRIDGE_QUOTE_PARSED | symbol=%s | price=%.6f | high=%s | low=%s | volume=%s | quote_timestamp=%s | session=%s",
-            normalized,
-            price,
-            fields.get("high"),
-            fields.get("low"),
-            fields.get("volume"),
-            timestamp.isoformat(),
-            session,
-        )
+        if normalized not in self._first_quote_logged:
+            self._first_quote_logged.add(normalized)
+            logger.info("تم استلام أول تحديث سعر من Longbridge | الرمز: %s", normalized)
 
         high = max(float(fields.get("high", price)), price)
         low = min(float(fields.get("low", price)), price)
         fields["high"] = high
         fields["low"] = low
-
         volume = float(fields.get("volume", 0) or 0)
+
+        # Publish the raw exchange price before running technical calculations.
+        # A missing monitor or calculation error must not freeze the UI price.
+        if self.on_quote is not None:
+            quote = {
+                "price": price,
+                "volume": volume,
+                "timestamp": timestamp.isoformat(),
+                "session": session,
+            }
+            try:
+                self.on_quote(
+                    self._symbol_aliases.get(normalized, self.canonical_symbol(normalized)),
+                    quote,
+                )
+            except Exception:
+                logger.exception(
+                    "LONGBRIDGE_RAW_QUOTE_CALLBACK_FAILED | symbol=%s | price=%.6f",
+                    normalized,
+                    price,
+                )
+
+        logger.info(
+            "LONGBRIDGE_QUOTE_PARSED | symbol=%s | price=%.6f | high=%s | low=%s | volume=%s | quote_timestamp=%s | session=%s",
+            normalized, price, high, low, volume, timestamp.isoformat(), session,
+        )
+        if monitor is None:
+            logger.warning(
+                "LONGBRIDGE_QUOTE_NO_MODEL_MONITOR | symbol=%s | subscribed=%s | price=%.6f",
+                normalized, normalized in self._subscribed_symbols, price,
+            )
+            return None
+
         try:
             alert = monitor.update_live(
                 timestamp=timestamp,
