@@ -199,7 +199,10 @@ def fetch_many(
                         len(output),
                     )
     finally:
-        # Do not keep the scan worker (and the Stop button) waiting for Yahoo\n        # requests that are already in flight. Queued futures are cancelled;\n        # running HTTP calls finish in their own worker threads and their results\n        # are ignored because fetch_many has already returned.\n        pool.shutdown(wait=not stopped, cancel_futures=stopped)
+        # Do not keep the scan worker waiting for in-flight Yahoo requests.
+        # Queued futures are cancelled; running requests finish in their own
+        # worker threads, and their results are ignored after this function returns.
+        pool.shutdown(wait=not stopped, cancel_futures=stopped)
 
     return {sym: output[sym] for sym in symbol_list if sym in output}
 
