@@ -59,7 +59,7 @@ def calculate_market_breadth(
     available = valid >= min_samples and coverage >= min_coverage
     return {
         "available": available,
-        "source": "Yahoo Finance daily OHLCV for S&P 500 constituents",
+        "source": "Yahoo Finance daily OHLCV for the configured large-cap universe",
         "universe_size": int(universe_size),
         "sample_size": valid,
         "coverage_pct": round(coverage * 100.0, 2),
