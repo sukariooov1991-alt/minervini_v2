@@ -837,7 +837,12 @@ class MinerviniScanner:
             price = float(trend["price"])
 
         alert_preview = item.get("entry_preview")
-        if df is not None and not df.empty and not latest_alert and not alert_preview:
+        if (
+            df is not None
+            and not df.empty
+            and not latest_alert
+            and not item.get("entry_preview_calculated", False)
+        ):
             try:
                 entry_kwargs = _build_entry_kwargs(item)
                 alert_obj = calculate_entry_alert(
@@ -850,6 +855,8 @@ class MinerviniScanner:
                 item["entry_preview"] = alert_preview
             except Exception:
                 alert_preview = None
+            finally:
+                item["entry_preview_calculated"] = True
 
         alert_data = latest_alert or alert_preview or {}
         market_fav = bool(market.get("market_favorable"))
