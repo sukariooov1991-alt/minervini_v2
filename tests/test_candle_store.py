@@ -61,6 +61,42 @@ class CandleStoreRecoveryTests(unittest.TestCase):
         save.assert_called_once()
 
 
+    def test_invalid_cached_ohlcv_row_triggers_full_refresh(self):
+        with tempfile.TemporaryDirectory() as store_dir:
+            index = pd.bdate_range(end="2026-11-30", periods=300, name="date")
+            cached = pd.DataFrame(
+                {
+                    "open": 100.0,
+                    "high": 101.0,
+                    "low": 99.0,
+                    "close": 100.5,
+                    "volume": 1000,
+                },
+                index=index,
+            )
+            cached.iloc[-1, cached.columns.get_loc("high")] = 98.0
+            cached.to_csv(candle_store._symbol_path("TEST", store_dir))
+
+            fresh = cached.copy()
+            fresh.iloc[-1, fresh.columns.get_loc("high")] = 101.0
+            with (
+                patch.object(candle_store, "_ensure_cache_version"),
+                patch.object(candle_store, "_completed_only", side_effect=lambda value: value),
+                patch.object(candle_store, "_latest_completed_session", return_value=index[-1].date()),
+                patch.object(candle_store, "fetch_ohlcv", return_value=fresh) as fetch,
+                patch.object(candle_store, "_save_raw") as save,
+            ):
+                result = candle_store.sync_symbol("TEST", store_dir=store_dir)
+
+            self.assertEqual(len(result), candle_store.WINDOW_SIZE)
+            fetch.assert_called_once_with(
+                "TEST",
+                period="3y",
+                interval="1d",
+                auto_adjust=False,
+            )
+            save.assert_called_once()
+
     def test_stale_cache_is_rejected_when_provider_refresh_fails(self):
         index = pd.bdate_range(end="2026-11-20", periods=300, name="date")
         frame = pd.DataFrame(
