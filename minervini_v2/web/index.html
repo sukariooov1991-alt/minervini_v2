@@ -1483,7 +1483,7 @@
       startScanBtn.addEventListener("click", triggerScan);
       stopScanBtn.addEventListener("click", stopScan);
 
-      setMarketStatus("PRE_MARKET");
+      // The server supplies the authoritative session from market_time.py.
       loadPersistedState();
       connectWebSocket();
       refreshStatus();
