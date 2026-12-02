@@ -68,13 +68,18 @@ class WebSocketHub:
             header.extend(struct.pack("!Q", length))
         return bytes(header) + data
 
-    def register(self, conn: socket.socket) -> None:
+    def register(self, conn: socket.socket, initial_frame: bytes | None = None) -> None:
         outbox: queue.Queue = queue.Queue(maxsize=self._outbox_size)
+        # Queue the initial snapshot before exposing this client to broadcasts.
+        # This guarantees snapshot-first FIFO ordering for every new browser.
+        if initial_frame is not None:
+            outbox.put_nowait(initial_frame)
         with self._lock:
             self._clients.add(conn)
             self._send_locks.setdefault(conn, threading.Lock())
             self._outboxes[conn] = outbox
-        logger.info("BROWSER_WS_CLIENT_CONNECTED | clients=%d", len(self._clients))
+            client_count = len(self._clients)
+        logger.info("BROWSER_WS_CLIENT_CONNECTED | clients=%d", client_count)
         threading.Thread(
             target=self._writer_loop,
             args=(conn, outbox),
@@ -142,20 +147,23 @@ class WebSocketHub:
         encoded = self._encode_text_frame(json.dumps(message, ensure_ascii=False, default=str))
         with self._lock:
             recipients = list(self._outboxes.items())
-        if message.get("live") is True:
-            card = message.get("card") or {}
+        is_live_message = message.get("live") is True or message.get("type") == "live_quote"
+        card = message.get("card") or {}
+        symbol = card.get("symbol") or message.get("symbol")
+        price = card.get("price") if card else message.get("price")
+        if is_live_message:
             logger.info(
                 "BROWSER_WS_LIVE_BROADCAST | type=%s | symbol=%s | price=%s | clients=%d",
-                message.get("type"),
-                card.get("symbol"),
-                card.get("price"),
-                len(recipients),
+                message.get("type"), symbol, price, len(recipients),
             )
         for conn, outbox in recipients:
             try:
                 outbox.put_nowait(encoded)
-                if message.get("live") is True:
-                    logger.info("BROWSER_WS_LIVE_QUEUED | type=%s | symbol=%s | queue_size=%d", message.get("type"), (message.get("card") or {}).get("symbol"), outbox.qsize())
+                if is_live_message:
+                    logger.info(
+                        "BROWSER_WS_LIVE_QUEUED | type=%s | symbol=%s | price=%s | queue_size=%d",
+                        message.get("type"), symbol, price, outbox.qsize(),
+                    )
             except queue.Full:
                 # A client that cannot keep up is disconnected; scan and other
                 # clients continue without waiting for its TCP send buffer.
@@ -689,7 +697,6 @@ def _handle_ws_upgrade(handler: SimpleHTTPRequestHandler, state: ScannerAppState
 
     conn = handler.connection
     conn.sendall(response_headers)
-    state.ws_hub.register(conn)
 
     snap_data = state.status_payload()
     init_msg = {
@@ -700,7 +707,10 @@ def _handle_ws_upgrade(handler: SimpleHTTPRequestHandler, state: ScannerAppState
         "cards": snap_data.get("cards", []),
     }
     try:
-        state.ws_hub.send_frame(conn, WebSocketHub._encode_text_frame(json.dumps(init_msg, ensure_ascii=False, default=str)))
+        initial_frame = WebSocketHub._encode_text_frame(
+            json.dumps(init_msg, ensure_ascii=False, default=str)
+        )
+        state.ws_hub.register(conn, initial_frame=initial_frame)
         while not state._emitter_stop.is_set():
             hdr = _recv_exact(conn, 2)
             if hdr is None:
