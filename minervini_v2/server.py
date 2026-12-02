@@ -7,6 +7,7 @@ import hashlib
 import json
 import logging
 import os
+import queue
 import socket
 import struct
 import sys
@@ -43,6 +44,8 @@ class WebSocketHub:
         self._lock = threading.Lock()
         self._clients: Set[socket.socket] = set()
         self._send_locks: Dict[socket.socket, threading.Lock] = {}
+        self._outboxes: Dict[socket.socket, queue.Queue] = {}
+        self._outbox_size = 128
 
 
     @staticmethod
@@ -61,14 +64,59 @@ class WebSocketHub:
         return bytes(header) + data
 
     def register(self, conn: socket.socket) -> None:
+        outbox: queue.Queue = queue.Queue(maxsize=self._outbox_size)
         with self._lock:
             self._clients.add(conn)
             self._send_locks.setdefault(conn, threading.Lock())
+            self._outboxes[conn] = outbox
+        threading.Thread(
+            target=self._writer_loop,
+            args=(conn, outbox),
+            name="websocket-writer",
+            daemon=True,
+        ).start()
+
+    def _writer_loop(self, conn: socket.socket, outbox: queue.Queue) -> None:
+        while True:
+            frame = outbox.get()
+            if frame is None:
+                return
+            try:
+                self.send_frame(conn, frame)
+            except (OSError, RuntimeError):
+                self._drop_client(conn)
+                return
 
     def unregister(self, conn: socket.socket) -> None:
         with self._lock:
             self._clients.discard(conn)
             self._send_locks.pop(conn, None)
+            outbox = self._outboxes.pop(conn, None)
+        if outbox is not None:
+            # Ensure a full queue cannot strand its writer thread on get().
+            try:
+                outbox.put_nowait(None)
+            except queue.Full:
+                while True:
+                    try:
+                        outbox.get_nowait()
+                    except queue.Empty:
+                        break
+                try:
+                    outbox.put_nowait(None)
+                except queue.Full:
+                    pass
+
+    def _drop_client(self, conn: socket.socket) -> None:
+        self.unregister(conn)
+        try:
+            conn.shutdown(socket.SHUT_RDWR)
+        except OSError:
+            pass
+        try:
+            conn.close()
+        except OSError:
+            pass
 
     def send_frame(self, conn: socket.socket, frame: bytes) -> None:
         with self._lock:
@@ -79,29 +127,48 @@ class WebSocketHub:
             conn.sendall(frame)
 
     def broadcast(self, message: Dict[str, Any]) -> None:
+        """Queue broadcasts so a slow browser can never stall the scan worker."""
         encoded = self._encode_text_frame(json.dumps(message, ensure_ascii=False, default=str))
-        dead: list[socket.socket] = []
         with self._lock:
-            clients = list(self._clients)
-        for conn in clients:
+            recipients = list(self._outboxes.items())
+        for conn, outbox in recipients:
             try:
-                self.send_frame(conn, encoded)
-            except (OSError, RuntimeError):
-                dead.append(conn)
-        for conn in dead:
-            self.unregister(conn)
+                outbox.put_nowait(encoded)
+            except queue.Full:
+                # A client that cannot keep up is disconnected; scan and other
+                # clients continue without waiting for its TCP send buffer.
+                self._drop_client(conn)
 
     def close_all(self) -> None:
         with self._lock:
             clients = list(self._clients)
+            outboxes = list(self._outboxes.values())
             self._clients.clear()
             self._send_locks.clear()
+            self._outboxes.clear()
+        for outbox in outboxes:
+            try:
+                outbox.put_nowait(None)
+            except queue.Full:
+                while True:
+                    try:
+                        outbox.get_nowait()
+                    except queue.Empty:
+                        break
+                try:
+                    outbox.put_nowait(None)
+                except queue.Full:
+                    pass
         for conn in clients:
+            try:
+                conn.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass
             try:
                 conn.close()
             except Exception as exc:
                 logger.error(
-                    "تعذر إغلاق اتصال WebSocket | الموقع: WebSocketHub.close_all | السبب: %s\n%s",
+                    "تعذر إغلاق اتصال WebSocket | الموقع: WebSocketHub.close_all | السبب: %s\\n%s",
                     exc,
                     traceback.format_exc(),
                 )
