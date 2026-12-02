@@ -499,6 +499,42 @@ class MinerviniScanner:
 
     def scan_all(self, max_workers: int = 4, stop_callback=None) -> Dict[str, Dict[str, Any]]:
         total = len(SP500_SYMBOLS)
+        previous_state = {
+            "index_df": self.index_df,
+            "market_status": dict(self.market_status),
+            "results": dict(self.results),
+            "stock_data": dict(self._stock_data),
+            "live_monitors": dict(self.live_monitors),
+            "breadth_pct": self.breadth_pct,
+            "breadth_status": dict(self.breadth_status),
+            "card_order": list(self._card_order),
+            "saved_cards": dict(self._saved_cards),
+            "dismissed_symbols": set(self._dismissed_symbols),
+        }
+
+        def _restore_previous_state_after_stop() -> None:
+            self.index_df = previous_state["index_df"]
+            self.market_status = previous_state["market_status"]
+            self.results = previous_state["results"]
+            self._stock_data = previous_state["stock_data"]
+            self.live_monitors = previous_state["live_monitors"]
+            self.breadth_pct = previous_state["breadth_pct"]
+            self.breadth_status = previous_state["breadth_status"]
+            self._card_order = previous_state["card_order"]
+            self._saved_cards = previous_state["saved_cards"]
+            self._dismissed_symbols = previous_state["dismissed_symbols"]
+
+            for symbol, monitor in self.live_monitors.items():
+                self.longbridge.register_monitor(symbol, monitor)
+            if self.live_monitors:
+                try:
+                    self.longbridge.subscribe_many(list(self.live_monitors))
+                except Exception as exc:
+                    logger.warning(
+                        "تعذر استئناف مراقبة القائمة السابقة بعد إيقاف الفحص | الموقع: MinerviniScanner.scan_all | السبب: %s",
+                        exc,
+                    )
+
         logger.info("بدء فحص شامل | الموقع: MinerviniScanner.scan_all | المؤشر: %s | إجمالي الأسهم: %d", self.index_symbol, total)
         self._set_progress(
             active=True,
@@ -562,6 +598,7 @@ class MinerviniScanner:
         self.breadth_status = {"available": False, "reason": "breadth has not been calculated"}
 
         if stop_callback and stop_callback():
+            _restore_previous_state_after_stop()
             self._set_progress(
                 active=False,
                 phase="stopped",
@@ -603,6 +640,7 @@ class MinerviniScanner:
             progress_callback=_download_progress,
         )
         if stop_callback and stop_callback():
+            _restore_previous_state_after_stop()
             self._set_progress(
                 active=False,
                 phase="stopped",
@@ -617,6 +655,7 @@ class MinerviniScanner:
         self._stock_data.update(fetched)
 
         if stop_callback and stop_callback():
+            _restore_previous_state_after_stop()
             self._set_progress(
                 active=False,
                 phase="stopped",
@@ -686,8 +725,15 @@ class MinerviniScanner:
                 continue
             self._evaluate_loaded_symbol(symbol, frame)
 
-        if not (stop_callback and stop_callback()):
-            self.start_watchlist_monitoring(stop_callback=stop_callback)
+        if stop_callback and stop_callback():
+            _restore_previous_state_after_stop()
+            return self.results
+
+        self.start_watchlist_monitoring(stop_callback=stop_callback)
+        if stop_callback and stop_callback():
+            _restore_previous_state_after_stop()
+            return self.results
+
         if not (stop_callback and stop_callback()):
             self._reconcile_saved_cards()
             qualified_cnt = len(self.get_watchlist_symbols())
