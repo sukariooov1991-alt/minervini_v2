@@ -122,6 +122,29 @@ class LongbridgeSparseQuoteTests(unittest.TestCase):
         self.assertIsNone(result)
         self.assertEqual(received[0][1]["price"], 124.50)
 
+    def test_out_of_order_price_tick_is_ignored(self):
+        provider = LongbridgeLiveProvider()
+        monitor = RecordingMonitor()
+        provider.register_monitor("AAPL", monitor)
+        received = []
+        provider.on_quote = lambda symbol, quote: received.append((symbol, quote))
+
+        newer = datetime(2026, 11, 30, 15, 1, tzinfo=timezone.utc)
+        older = datetime(2026, 11, 30, 15, 0, 59, tzinfo=timezone.utc)
+        provider.dispatch_quote(
+            "AAPL.US",
+            SimpleNamespace(timestamp=newer, last_done=101.25, volume=1000),
+        )
+        result = provider.dispatch_quote(
+            "AAPL.US",
+            SimpleNamespace(timestamp=older, last_done=99.50, volume=900),
+        )
+
+        self.assertIsNone(result)
+        self.assertEqual([item[1]["price"] for item in received], [101.25])
+        self.assertEqual(len(monitor.updates), 1)
+        self.assertEqual(monitor.updates[0]["price"], 101.25)
+
     def test_unchanged_quote_fields_are_retained_between_pushes(self):
         provider = LongbridgeLiveProvider()
         monitor = RecordingMonitor()
