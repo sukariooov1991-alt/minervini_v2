@@ -136,6 +136,15 @@ class WebSocketHub:
         encoded = self._encode_text_frame(json.dumps(message, ensure_ascii=False, default=str))
         with self._lock:
             recipients = list(self._outboxes.items())
+        if message.get("live") is True:
+            card = message.get("card") or {}
+            logger.info(
+                "BROWSER_WS_LIVE_BROADCAST | type=%s | symbol=%s | price=%s | clients=%d",
+                message.get("type"),
+                card.get("symbol"),
+                card.get("price"),
+                len(recipients),
+            )
         for conn, outbox in recipients:
             try:
                 outbox.put_nowait(encoded)
@@ -205,8 +214,31 @@ class ScannerAppState:
             return res
 
         def _wrapped_alert(symbol: str, alert_or_result: object):
-            self._orig_handle_alert(symbol, alert_or_result)
             canonical = self.scanner._canonical_symbol(symbol)
+            alert_data = (
+                alert_or_result.to_dict()
+                if hasattr(alert_or_result, "to_dict")
+                else alert_or_result
+            )
+            logger.info(
+                "SERVER_LONGBridge_ALERT_ENTER | symbol=%s | alert_type=%s | alert=%s",
+                canonical,
+                type(alert_or_result).__name__,
+                alert_data,
+            )
+            self._orig_handle_alert(symbol, alert_or_result)
+            current = self.scanner.results.get(canonical) or {}
+            latest = current.get("latest_alert") or {}
+            logger.info(
+                "SERVER_LONGBridge_ALERT_STORED | symbol=%s | last_price=%s | last_volume=%s | stop_loss=%s | entry_low=%s | entry_high=%s | target=%s",
+                canonical,
+                latest.get("last_price"),
+                latest.get("last_volume"),
+                latest.get("stop_loss"),
+                latest.get("entry_zone_low"),
+                latest.get("entry_zone_high"),
+                latest.get("target"),
+            )
             self._publish_symbol_update(canonical, is_live_quote=True)
 
         self.scanner._evaluate_loaded_symbol = _wrapped_eval
@@ -279,6 +311,8 @@ class ScannerAppState:
         # Defer card construction and publication until the initial scan is complete.
         # Building cards can calculate entry previews and is unnecessary during scanning.
         if self._scanning:
+            if is_live_quote:
+                logger.warning("SERVER_LIVE_CARD_UPDATE_SKIPPED_SCAN_ACTIVE | symbol=%s", symbol)
             return
         canonical = self.scanner._canonical_symbol(symbol)
         with self._lock:
@@ -300,6 +334,8 @@ class ScannerAppState:
                 snap = json.dumps(card, ensure_ascii=False, sort_keys=True, default=str)
                 prev_snap = self._last_card_snapshots.get(canonical)
                 if already_emitted and prev_snap == snap:
+                    if is_live_quote:
+                        logger.info("SERVER_LIVE_CARD_UNCHANGED | symbol=%s | price=%s", canonical, card.get("price"))
                     return
                 self._emitted_symbols.add(canonical)
                 self._last_card_snapshots[canonical] = snap
@@ -310,6 +346,13 @@ class ScannerAppState:
                     "session": self.current_session(),
                     "card": card,
                 }
+        if is_live_quote:
+            logger.info(
+                "SERVER_LIVE_CARD_PUBLISHED | type=%s | symbol=%s | price=%s | live=true",
+                payload.get("type"),
+                canonical,
+                (payload.get("card") or {}).get("price"),
+            )
         self.ws_hub.broadcast(payload)
 
     def is_stop_requested(self) -> bool:
