@@ -72,9 +72,9 @@ def holidays_for_year(year: int) -> dict[date, str]:
     if new_year.weekday() == 6:
         new_year += timedelta(days=1)
     elif new_year.weekday() == 5:
-        # When January 1 falls on Saturday, the exchange observes
-        # New Year's Day on the preceding Friday (December 31).
-        new_year -= timedelta(days=1)
+        # NYSE does not observe New Year's Day when January 1 falls on
+        # Saturday (unless the exchange announces a special exception).
+        new_year = None
 
     independence = _observed(date(year, 7, 4))
     holidays = {
@@ -98,18 +98,14 @@ def holidays_for_year(year: int) -> dict[date, str]:
 def early_closes_for_year(year: int) -> dict[date, time]:
     thanksgiving = _nth_weekday(year, 11, 3, 4)
     july_fourth = date(year, 7, 4)
-    # NYSE's Independence Day early close is the last eligible session
-    # before the holiday: July 3 normally, July 2 when July 4 is Sunday,
-    # and July 1 when July 4 is Monday. If July 4 is Saturday, July 3
-    # is the observed full-day holiday, not an early-close session.
-    if july_fourth.weekday() == 6:
-        independence_early_close = date(year, 7, 2)
-    elif july_fourth.weekday() == 0:
-        independence_early_close = date(year, 7, 1)
-    elif july_fourth.weekday() == 5:
-        independence_early_close = None
-    else:
-        independence_early_close = date(year, 7, 3)
+    # NYSE schedules a July 3 early close only when July 3 is a
+    # trading day (July 4 falls Tuesday through Friday). When July 4
+    # falls Monday, Saturday, or Sunday, no July 3 early close applies.
+    independence_early_close = (
+        date(year, 7, 3)
+        if july_fourth.weekday() in {1, 2, 3, 4}
+        else None
+    )
 
     days = {
         date(year, 12, 24),
