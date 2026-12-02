@@ -769,6 +769,7 @@
       let scanAbortController = null;
       let pollTimerId = null;
       let wsReconnectTimerId = null;
+      let wsHeartbeatTimerId = null;
       let wsSocket = null;
       let isScanning = false;
       let isStopping = false;
@@ -1294,11 +1295,26 @@
           const socket = new WebSocket(wsUrl);
           wsSocket = socket;
 
+          socket.addEventListener("open", () => {
+            if (wsHeartbeatTimerId !== null) clearInterval(wsHeartbeatTimerId);
+            // Render Free services require inbound traffic to avoid idle spin-down.
+            // Keep the browser-to-server WebSocket active even when no quote changes occur.
+            wsHeartbeatTimerId = setInterval(() => {
+              if (socket.readyState === WebSocket.OPEN) {
+                try { socket.send("heartbeat"); } catch (_) {}
+              }
+            }, 25000);
+          });
+
           socket.addEventListener("message", (event) => {
             handleWsMessage(event.data);
           });
 
           socket.addEventListener("close", () => {
+            if (wsHeartbeatTimerId !== null) {
+              clearInterval(wsHeartbeatTimerId);
+              wsHeartbeatTimerId = null;
+            }
             if (wsSocket === socket) wsSocket = null;
             wsReconnectTimerId = setTimeout(connectWebSocket, 2000);
           });
