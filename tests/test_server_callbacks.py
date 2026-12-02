@@ -29,6 +29,21 @@ class FakeScanner:
 
 
 class LiveCallbackBindingTests(unittest.TestCase):
+    def test_cards_are_not_built_or_published_during_initial_scan(self):
+        with (
+            patch("minervini_v2.server.MinerviniScanner", FakeScanner),
+            patch.object(ScannerAppState, "_start_emitter", lambda self: None),
+        ):
+            state = ScannerAppState()
+        state._scanning = True
+        state.scanner.build_card_for_symbol = lambda *args, **kwargs: self.fail(
+            "card construction must be deferred until scan completion"
+        )
+        state._publish_symbol_update("AAPL")
+        with patch.object(state, "current_session", return_value="REGULAR"):
+            payload = state.status_payload()
+        self.assertEqual(payload["cards"], [])
+
     def test_longbridge_uses_wrapped_callback_that_publishes_live_updates(self):
         with (
             patch("minervini_v2.server.MinerviniScanner", FakeScanner),
