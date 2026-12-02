@@ -8,12 +8,44 @@ from __future__ import annotations
 import json
 import logging
 import os
+import re
+import threading
+import time
 import urllib.error
 import urllib.request
 from datetime import datetime, timezone
 from typing import Any
 
 logger = logging.getLogger("minervini_v2.ai.gemini")
+
+# Stay just below the documented five-requests-per-minute free-tier limit.
+_REQUEST_INTERVAL_SECONDS = 12.5
+_request_lock = threading.Lock()
+_next_request_at = 0.0
+
+
+def _wait_for_request_slot() -> None:
+    """Serialize requests and leave a small safety margin under 5 RPM."""
+    global _next_request_at
+    with _request_lock:
+        now = time.monotonic()
+        delay = max(0.0, _next_request_at - now)
+        if delay:
+            time.sleep(delay)
+        _next_request_at = time.monotonic() + _REQUEST_INTERVAL_SECONDS
+
+
+def _retry_delay_seconds(detail: str, headers=None) -> float:
+    """Honor Retry-After when present, otherwise parse Google's retry hint."""
+    if headers is not None:
+        value = headers.get("Retry-After")
+        if value:
+            try:
+                return max(1.0, float(value))
+            except (TypeError, ValueError):
+                pass
+    match = re.search(r"retry in ([0-9]+(?:\\.[0-9]+)?)s", detail, re.IGNORECASE)
+    return max(1.0, float(match.group(1))) if match else 60.0
 
 
 def is_configured() -> bool:
@@ -198,8 +230,25 @@ def audit_symbol(symbol: str, stock_df, scanner_result: dict) -> dict:
         method="POST",
     )
     try:
-        with urllib.request.urlopen(request, timeout=45) as response:
-            response_data = json.loads(response.read().decode("utf-8"))
+        response_data = None
+        for attempt in range(4):
+            _wait_for_request_slot()
+            try:
+                with urllib.request.urlopen(request, timeout=45) as response:
+                    response_data = json.loads(response.read().decode("utf-8"))
+                break
+            except urllib.error.HTTPError as http_exc:
+                detail = http_exc.read().decode("utf-8", errors="replace")[:1000]
+                if http_exc.code != 429 or attempt >= 3:
+                    raise
+                retry_after = _retry_delay_seconds(detail, http_exc.headers)
+                logger.warning(
+                    "Gemini rate limit for %s; retrying in %.1f seconds (attempt %d/3)",
+                    symbol, retry_after, attempt + 1,
+                )
+                time.sleep(retry_after)
+        if response_data is None:
+            raise RuntimeError("Gemini request did not return a response")
         audit = json.loads(_extract_output_text(response_data))
         audit["model"] = model
         audit["checked_at"] = datetime.now(timezone.utc).isoformat()
