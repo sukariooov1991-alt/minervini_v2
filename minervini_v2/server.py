@@ -263,11 +263,31 @@ class ScannerAppState:
 
         self.scanner._evaluate_loaded_symbol = _wrapped_eval
         self.scanner._handle_live_alert = _wrapped_alert
-        # Longbridge captured the original bound callback when the scanner
-        # was constructed. Rebind it explicitly so each quote push publishes
-        # an event-driven card update instead of relying only on the emitter.
+        # Model alerts update entry/stop/target fields. Raw exchange quotes
+        # have their own direct path and never wait for model recalculation.
         self.scanner.longbridge.on_alert = _wrapped_alert
+        self.scanner.longbridge.on_quote = self._handle_live_quote
         self._start_emitter()
+
+    def _handle_live_quote(self, symbol: str, quote: Dict[str, Any]) -> None:
+        """Forward each Longbridge last-done tick to the browser without rebuilding a card."""
+        canonical = self.scanner._canonical_symbol(symbol)
+        price = quote.get("price")
+        if price is None:
+            return
+        payload = {
+            "type": "live_quote",
+            "symbol": canonical,
+            "price": float(price),
+            "volume": quote.get("volume"),
+            "timestamp": quote.get("timestamp"),
+            "session": self.current_session(),
+        }
+        logger.info(
+            "SERVER_LIVE_QUOTE_FORWARDED | symbol=%s | price=%.6f | timestamp=%s",
+            canonical, float(price), quote.get("timestamp"),
+        )
+        self.ws_hub.broadcast(payload)
 
     def _start_emitter(self) -> None:
         if self._emitter_thread is not None and self._emitter_thread.is_alive():
