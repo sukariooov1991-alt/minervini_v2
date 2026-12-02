@@ -75,14 +75,15 @@ def evaluate_stock(
         result["reason"] = "Trend Template passed; waiting for VCP or Pullback confirmation."
         return result
 
-    if not market["market_favorable"]:
-        result["stage"] = "WAITING"
-        result["reason"] = (
-            "Setup confirmed; waiting for favorable general market conditions."
-        )
-        return result
-
+    # Market regime is contextual risk information, not an additional
+    # setup-confirmation gate. Once either VCP or Pullback passes, the
+    # candidate is ready for live entry monitoring; market caution remains
+    # visible separately on the card.
     result["stage"] = "READY_FOR_LIVE_MONITORING"
+    if not market.get("market_favorable", False):
+        result["reason"] = (
+            "Setup confirmed; general market conditions are cautious."
+        )
 
     return result
 
