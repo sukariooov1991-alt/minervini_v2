@@ -210,6 +210,7 @@ class ScannerAppState:
         self._emitted_symbols: Set[str] = set()
         self._last_card_snapshots: Dict[str, str] = {}
         self._last_progress_seq: int = 0
+        self._last_session: str | None = None
         self._post_scan_thread: threading.Thread | None = None
         # Buffer exchange ticks that arrive before the post-scan card snapshot.
         self._latest_live_quotes: Dict[str, Dict[str, Any]] = {}
@@ -333,6 +334,7 @@ class ScannerAppState:
         while not self._emitter_stop.is_set():
             try:
                 self._publish_progress_if_changed()
+                self._publish_session_if_changed()
             except Exception as exc:
                 logger.error(
                     "خطأ في حلقة متابعة التقدم | الموقع: ScannerAppState._emit_loop | السبب: %s\\n%s",
@@ -358,6 +360,15 @@ class ScannerAppState:
                 payload = None
         if payload is not None:
             self.ws_hub.broadcast(payload)
+
+    def _publish_session_if_changed(self) -> None:
+        """Broadcast market-session transitions even when scan progress is idle."""
+        session = self.current_session()
+        with self._lock:
+            if session == self._last_session:
+                return
+            self._last_session = session
+        self.ws_hub.broadcast({"type": "market_session", "session": session})
 
     def _decorate_card_with_ai(self, card: Dict[str, Any], symbol: str) -> Dict[str, Any]:
         """Attach the independent Gemini audit state for display in each card."""
