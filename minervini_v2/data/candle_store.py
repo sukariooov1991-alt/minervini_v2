@@ -325,7 +325,9 @@ def sync_many(
                         len(output),
                     )
     finally:
-        pool.shutdown(wait=True, cancel_futures=stopped)
+        # Return promptly when Stop is requested. Pending tasks are cancelled;
+        # already-running provider calls finish in their worker threads.
+        pool.shutdown(wait=not stopped, cancel_futures=stopped)
 
     return {
         symbol: output[symbol]
