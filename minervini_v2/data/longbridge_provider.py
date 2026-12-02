@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import os
 from datetime import datetime, timezone
 from typing import Callable, Dict, Optional
 from zoneinfo import ZoneInfo
@@ -33,6 +34,9 @@ class LongbridgeLiveProvider:
                 "longbridge is not installed. Install it with: pip install longbridge"
             ) from exc
 
+        # Longbridge US overnight quotes are included with US LV1, but the
+        # SDK requires this opt-in flag for both pull and push quote streams.
+        os.environ.setdefault("LONGBRIDGE_ENABLE_OVERNIGHT", "true")
         self._sub_type = SubType.Quote
         self._context = QuoteContext(Config.from_apikey_env())
         self._context.set_on_quote(self._on_quote)
