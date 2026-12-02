@@ -101,7 +101,7 @@ class WebSocketHub:
                 conn.close()
             except Exception as exc:
                 logger.error(
-                    "خطأ في حلقة البث اللحظي | الموقع: ScannerAppState._emit_loop | السبب: %s\n%s",
+                    "تعذر إغلاق اتصال WebSocket | الموقع: WebSocketHub.close_all | السبب: %s\n%s",
                     exc,
                     traceback.format_exc(),
                 )
@@ -155,7 +155,7 @@ class ScannerAppState:
         while not self._emitter_stop.is_set():
             try:
                 self._publish_progress_if_changed()
-                active_syms = set(self.scanner.results.keys()) | set(self.scanner._saved_cards.keys())
+                active_syms = set(self.scanner.results.copy()) | set(self.scanner._saved_cards.copy())
                 for sym in list(active_syms):
                     self._publish_symbol_update(sym)
             except Exception as exc:
@@ -243,7 +243,7 @@ class ScannerAppState:
     def _run_scan_worker(self) -> None:
         try:
             self.scanner.scan_all(stop_callback=self.is_stop_requested)
-            active_syms = set(self.scanner.results.keys()) | set(self.scanner._saved_cards.keys())
+            active_syms = set(self.scanner.results.copy()) | set(self.scanner._saved_cards.copy())
             for sym in list(active_syms):
                 self._publish_symbol_update(sym)
         except Exception as exc:
