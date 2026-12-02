@@ -875,7 +875,6 @@ class MinerviniScanner:
                 else (item.get("reason") or "بانتظار اكتمال شروط النموذج")
             ),
             "stop_loss": alert_data.get("stop_loss"),
-            "stop_note": "(أو حسب القاع الهيكلي)",
             "entry_zone_low": alert_data.get("entry_zone_low"),
             "entry_zone_high": alert_data.get("entry_zone_high"),
             "target": alert_data.get("target"),
