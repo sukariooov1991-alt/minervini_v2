@@ -44,7 +44,7 @@ def _retry_delay_seconds(detail: str, headers=None) -> float:
                 return max(1.0, float(value))
             except (TypeError, ValueError):
                 pass
-    match = re.search(r"retry in ([0-9]+(?:\\.[0-9]+)?)s", detail, re.IGNORECASE)
+    match = re.search(r"retry in ([0-9]+(?:\.[0-9]+)?)s", detail, re.IGNORECASE)
     return max(1.0, float(match.group(1))) if match else 60.0
 
 
