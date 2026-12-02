@@ -303,6 +303,74 @@
       gap: 10px;
     }
 
+    .gemini-audit {
+      border: 1px solid var(--border-subtle);
+      border-radius: 12px;
+      background: var(--bg-card-soft);
+      padding: 10px 11px;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+
+    .gemini-audit-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .gemini-audit-title {
+      font-size: 0.82rem;
+      font-weight: 800;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .gemini-audit-status {
+      font-size: 0.7rem;
+      font-weight: 800;
+      border-radius: 999px;
+      padding: 4px 8px;
+      background: #eef2ff;
+      color: #475569;
+    }
+
+    .gemini-audit-status.match { background: #dcfce7; color: #166534; }
+    .gemini-audit-status.discrepancy { background: #fef3c7; color: #92400e; }
+    .gemini-audit-status.error { background: #fee2e2; color: #991b1b; }
+
+    .gemini-audit-summary {
+      font-size: 0.78rem;
+      line-height: 1.65;
+      color: var(--text-main);
+      overflow-wrap: anywhere;
+    }
+
+    .gemini-audit-details {
+      border-top: 1px solid var(--border-soft);
+      padding-top: 7px;
+      font-size: 0.75rem;
+    }
+
+    .gemini-audit-details summary {
+      cursor: pointer;
+      font-weight: 750;
+      color: var(--text-muted);
+      padding: 3px 0;
+    }
+
+    .gemini-audit-details ul {
+      margin: 7px 0 0;
+      padding: 0 18px 0 0;
+      line-height: 1.7;
+      color: var(--text-main);
+    }
+
+    .gemini-audit-details li { margin: 3px 0; overflow-wrap: anywhere; }
+
     .card-header-grid {
       display: grid;
       grid-template-columns: minmax(66px, auto) 1fr auto auto;
@@ -1068,8 +1136,35 @@
         footer.appendChild(mZone.col);
         footer.appendChild(mTarget.col);
 
+        const geminiBox = document.createElement("section");
+        geminiBox.className = "gemini-audit";
+        geminiBox.setAttribute("aria-label", "مراجعة Gemini المستقلة");
+
+        const geminiHead = document.createElement("div");
+        geminiHead.className = "gemini-audit-head";
+        const geminiTitle = document.createElement("div");
+        geminiTitle.className = "gemini-audit-title";
+        geminiTitle.textContent = "✦ القراءة الذكية — مراجعة Gemini";
+        const geminiStatus = document.createElement("span");
+        geminiStatus.className = "gemini-audit-status";
+        const geminiSummary = document.createElement("div");
+        geminiSummary.className = "gemini-audit-summary";
+        const geminiDetails = document.createElement("details");
+        geminiDetails.className = "gemini-audit-details";
+        const geminiDetailsLabel = document.createElement("summary");
+        geminiDetailsLabel.textContent = "تفاصيل الاختلافات والمراجعة";
+        const geminiList = document.createElement("ul");
+        geminiDetails.appendChild(geminiDetailsLabel);
+        geminiDetails.appendChild(geminiList);
+        geminiHead.appendChild(geminiTitle);
+        geminiHead.appendChild(geminiStatus);
+        geminiBox.appendChild(geminiHead);
+        geminiBox.appendChild(geminiSummary);
+        geminiBox.appendChild(geminiDetails);
+
         card.appendChild(headerGrid);
         card.appendChild(criteriaRow);
+        card.appendChild(geminiBox);
         card.appendChild(footer);
 
         const refs = {
@@ -1084,6 +1179,10 @@
           cTrendBadge: cTrend.badge,
           cVcpBadge: cVcp.badge,
           cPullbackBadge: cPullback.badge,
+          geminiStatus,
+          geminiSummary,
+          geminiDetails,
+          geminiList,
           stopVal: mStop.val,
           zoneVal: mZone.val,
           targetVal: mTarget.val
@@ -1146,6 +1245,39 @@
         const pBadgeTxt = item.pullback_label || (pullbackOk ? "متوافق ✓" : "انتظار");
         if (refs.cPullbackBadge.className !== pBadgeCls) refs.cPullbackBadge.className = pBadgeCls;
         if (refs.cPullbackBadge.textContent !== pBadgeTxt) refs.cPullbackBadge.textContent = pBadgeTxt;
+
+        const audit = item.gemini_audit || { status: "PENDING", summary: "بانتظار نتيجة مراجعة Gemini." };
+        const auditStatus = String(audit.status || "PENDING").toUpperCase();
+        const auditLabels = {
+          PENDING: "قيد المراجعة",
+          MATCH: "متوافق",
+          DISCREPANCY: "يوجد اختلاف",
+          UNABLE_TO_VERIFY: "تعذر التحقق",
+          NOT_CONFIGURED: "غير مفعّل",
+          NO_CANDLE_DATA: "البيانات غير متاحة",
+          ERROR: "تعذر التحليل"
+        };
+        const auditClass = auditStatus === "MATCH" ? "match"
+          : auditStatus === "DISCREPANCY" ? "discrepancy"
+          : auditStatus === "ERROR" ? "error" : "";
+        refs.geminiStatus.className = `gemini-audit-status ${auditClass}`;
+        refs.geminiStatus.textContent = auditLabels[auditStatus] || auditStatus;
+        refs.geminiSummary.textContent = audit.summary || "لم يقدّم Gemini ملخصاً للمراجعة.";
+        refs.geminiList.replaceChildren();
+        const discrepancies = Array.isArray(audit.discrepancies) ? audit.discrepancies : [];
+        const trendAudit = audit.trend_template || {};
+        const auditInfo = [];
+        if (trendAudit.score != null) auditInfo.push(`نتيجة Trend Template لدى Gemini: ${trendAudit.score}/7`);
+        if (trendAudit.passed != null) auditInfo.push(`اجتياز Trend Template: ${trendAudit.passed ? "نعم" : "لا"}`);
+        auditInfo.push(...discrepancies.slice(0, 8).map(value => String(value)));
+        if (!auditInfo.length) auditInfo.push("لا توجد تفاصيل إضافية.");
+        auditInfo.forEach(value => {
+          const li = document.createElement("li");
+          li.textContent = value;
+          refs.geminiList.appendChild(li);
+        });
+        refs.geminiDetails.hidden = auditInfo.length === 1 && discrepancies.length === 0
+          && !trendAudit.score && !trendAudit.passed;
 
         const stopText = item.stop_loss != null ? formatPrice(item.stop_loss) : "—";
         const zoneText = (item.entry_zone_low != null && item.entry_zone_high != null)
