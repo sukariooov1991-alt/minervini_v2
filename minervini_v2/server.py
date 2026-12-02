@@ -260,6 +260,22 @@ class ScannerAppState:
         if payload is not None:
             self.ws_hub.broadcast(payload)
 
+    def _decorate_card_with_ai(self, card: Dict[str, Any], symbol: str) -> Dict[str, Any]:
+        """Attach the independent Gemini audit state for display in each card."""
+        result = self.scanner.results.get(symbol) or {}
+        audit = result.get("gemini_audit")
+        if audit is None:
+            audit = {
+                "status": "PENDING" if gemini_is_configured() else "NOT_CONFIGURED",
+                "summary": (
+                    "بانتظار مراجعة Gemini بعد اكتمال الفحص."
+                    if gemini_is_configured()
+                    else "أضف GEMINI_API_KEY لتفعيل المراجعة."
+                ),
+            }
+        card["gemini_audit"] = audit
+        return card
+
     def _publish_symbol_update(self, symbol: str, is_live_quote: bool = False) -> None:
         # Defer card construction and publication until the initial scan is complete.
         # Building cards can calculate entry previews and is unnecessary during scanning.
@@ -268,6 +284,8 @@ class ScannerAppState:
         canonical = self.scanner._canonical_symbol(symbol)
         with self._lock:
             card = self.scanner.build_card_for_symbol(canonical, include_waiting=True)
+            if card is not None:
+                self._decorate_card_with_ai(card, canonical)
             already_emitted = canonical in self._emitted_symbols
             if card is None:
                 if not already_emitted:
@@ -306,7 +324,10 @@ class ScannerAppState:
             prog = self.scanner.get_progress()
             prog["active"] = bool(self._scanning and prog.get("active", True))
             try:
-                cards = [] if self._scanning else self.scanner.to_ui_cards(include_waiting=True)
+                cards = [] if self._scanning else [
+                    self._decorate_card_with_ai(card, self.scanner._canonical_symbol(card.get("symbol", "")))
+                    for card in self.scanner.to_ui_cards(include_waiting=True)
+                ]
             except RuntimeError:
                 cards = [] if self._scanning else [
                     json.loads(snapshot)
@@ -361,7 +382,10 @@ class ScannerAppState:
                 )
             self._publish_progress_if_changed()
             try:
-                final_cards = self.scanner.to_ui_cards(include_waiting=True)
+                final_cards = [
+                    self._decorate_card_with_ai(card, self.scanner._canonical_symbol(card.get("symbol", "")))
+                    for card in self.scanner.to_ui_cards(include_waiting=True)
+                ]
             except RuntimeError:
                 with self._lock:
                     snapshots = list(self._last_card_snapshots.values())
