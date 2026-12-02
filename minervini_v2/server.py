@@ -222,9 +222,12 @@ class ScannerAppState:
         while not self._emitter_stop.is_set():
             try:
                 self._publish_progress_if_changed()
-                active_syms = set(self.scanner.results.copy()) | set(self.scanner._saved_cards.copy())
-                for sym in list(active_syms):
-                    self._publish_symbol_update(sym)
+                # During the initial scan, emit progress only. Defer repeated card
+                # construction until all symbols have been analyzed.
+                if not self._scanning:
+                    active_syms = set(self.scanner.results.copy()) | set(self.scanner._saved_cards.copy())
+                    for sym in list(active_syms):
+                        self._publish_symbol_update(sym)
             except Exception as exc:
                 logger.error(
                     "خطأ في حلقة البث اللحظي | الموقع: ScannerAppState._emit_loop | السبب: %s\n%s",
@@ -252,6 +255,10 @@ class ScannerAppState:
             self.ws_hub.broadcast(payload)
 
     def _publish_symbol_update(self, symbol: str, is_live_quote: bool = False) -> None:
+        # Defer card construction and publication until the initial scan is complete.
+        # Building cards can calculate entry previews and is unnecessary during scanning.
+        if self._scanning:
+            return
         canonical = self.scanner._canonical_symbol(symbol)
         with self._lock:
             card = self.scanner.build_card_for_symbol(canonical, include_waiting=True)
@@ -293,9 +300,9 @@ class ScannerAppState:
             prog = self.scanner.get_progress()
             prog["active"] = bool(self._scanning and prog.get("active", True))
             try:
-                cards = self.scanner.to_ui_cards(include_waiting=True)
+                cards = [] if self._scanning else self.scanner.to_ui_cards(include_waiting=True)
             except RuntimeError:
-                cards = [
+                cards = [] if self._scanning else [
                     json.loads(snapshot)
                     for snapshot in self._last_card_snapshots.values()
                 ]
@@ -369,6 +376,7 @@ class ScannerAppState:
                 self._stop_event.clear()
                 self._last_error = None
                 self._last_card_snapshots.clear()
+                self._emitted_symbols.clear()
                 self._scanning = True
                 self._worker = threading.Thread(target=self._run_scan_worker, daemon=True)
                 self._worker.start()
