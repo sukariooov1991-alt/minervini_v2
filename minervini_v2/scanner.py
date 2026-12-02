@@ -840,7 +840,12 @@ class MinerviniScanner:
         if df is not None and not df.empty and not latest_alert:
             try:
                 entry_kwargs = _build_entry_kwargs(item)
-                alert_obj = calculate_entry_alert(df=df, symbol=canonical, **entry_kwargs)
+                alert_obj = calculate_entry_alert(
+                    df=df,
+                    symbol=canonical,
+                    exclude_latest_bar_from_stop=False,
+                    **entry_kwargs,
+                )
                 alert_preview = alert_obj.to_dict()
             except Exception:
                 alert_preview = None
