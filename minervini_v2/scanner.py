@@ -271,7 +271,9 @@ class MinerviniScanner:
         canonical = self._canonical_symbol(symbol)
         result = self.results.get(canonical)
         if result is None:
+            logger.warning("LIVE_ALERT_DROPPED_NO_SCAN_RESULT | symbol=%s | alert_type=%s", canonical, type(alert_or_result).__name__)
             return
+        logger.info("LIVE_ALERT_RECEIVED_BY_SCANNER | symbol=%s | alert_type=%s", canonical, type(alert_or_result).__name__)
         if hasattr(alert_or_result, "to_dict"):
             result["latest_alert"] = alert_or_result.to_dict()
         elif isinstance(alert_or_result, dict) and "latest_alert" in alert_or_result:
@@ -279,6 +281,7 @@ class MinerviniScanner:
         monitor = self.live_monitors.get(canonical)
         if monitor is not None and hasattr(monitor, "current_df"):
             self._stock_data[canonical] = monitor.current_df
+        logger.info("LIVE_ALERT_STORED_BY_SCANNER | symbol=%s | last_price=%s | last_volume=%s | stop_loss=%s | entry_low=%s | entry_high=%s | target=%s | monitor_type=%s", canonical, (result.get("latest_alert") or {}).get("last_price"), (result.get("latest_alert") or {}).get("last_volume"), (result.get("latest_alert") or {}).get("stop_loss"), (result.get("latest_alert") or {}).get("entry_zone_low"), (result.get("latest_alert") or {}).get("entry_zone_high"), (result.get("latest_alert") or {}).get("target"), type(monitor).__name__ if monitor is not None else None)
 
     def load_market_data(self) -> pd.DataFrame:
         self.index_df = sync_symbol(self.index_symbol)
@@ -361,6 +364,7 @@ class MinerviniScanner:
             vcp.get("pattern_state"), vcp.get("passed"), pullback.get("pullback_active"), result.get("reason"),
             trend.get("price"), len(stock_df), __import__("time").perf_counter() - started_at,
         )
+        logger.info("SCAN_SYMBOL_ANALYSIS_DETAILS | symbol=%s | trend_template=%s | vcp=%s | pullback=%s | market_filter=%s", canonical, repr(trend)[:1800], repr(vcp)[:1800], repr(pullback)[:1800], repr(result.get("market_filter"))[:800])
         return result
 
     def scan_symbol(self, symbol: str) -> Dict[str, Any]:
