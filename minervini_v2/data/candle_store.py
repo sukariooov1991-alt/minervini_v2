@@ -7,9 +7,11 @@ available, only a short recent period is fetched, merged, de-duplicated, and
 atomically saved as the latest WINDOW_SIZE candles.
 """
 
+import logging
 import os
 import tempfile
 import threading
+import time
 import warnings
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from typing import Iterable
@@ -26,6 +28,8 @@ from .market_time import (
     today_et,
 )
 
+
+logger = logging.getLogger("minervini_v2.data.candle_store")
 
 WINDOW_SIZE = 300
 CACHE_VERSION = "2-split-adjusted-raw-prices"
@@ -190,6 +194,8 @@ def sync_symbol(
     New session(s): fetch only a short recent period and roll the 300-row
     window forward. A long outage triggers a full refresh to repair gaps.
     """
+    started_at = time.perf_counter()
+    logger.info("CANDLE_SYNC_START | symbol=%s", symbol)
     _ensure_cache_version(store_dir)
     try:
         existing = _completed_only(_load_raw(symbol, store_dir))
@@ -213,6 +219,7 @@ def sync_symbol(
         len(existing) == WINDOW_SIZE
         and existing.index[-1].date() >= expected_latest
     ):
+        logger.info("CANDLE_CACHE_HIT | symbol=%s | rows=%d | latest=%s | expected_latest=%s | elapsed_seconds=%.3f", symbol, len(existing), existing.index[-1], expected_latest, time.perf_counter() - started_at)
         return existing.tail(WINDOW_SIZE)
 
     fetch_period = "3y"
@@ -222,6 +229,7 @@ def sync_symbol(
         if 0 < missing_sessions <= MAX_INCREMENTAL_GAP_SESSIONS:
             fetch_period = INCREMENTAL_FETCH_PERIOD
 
+    logger.info("CANDLE_YAHOO_FETCH_START | symbol=%s | period=%s | interval=1d | cache_rows=%d", symbol, fetch_period, len(existing))
     try:
         fresh = fetch_ohlcv(
             symbol,
@@ -232,7 +240,9 @@ def sync_symbol(
         fresh = _completed_only(fresh)
         if fresh.empty:
             raise ValueError(f"No completed daily candles returned for {symbol!r}")
+        logger.info("CANDLE_YAHOO_FETCH_SUCCESS | symbol=%s | rows=%d | latest=%s | period=%s", symbol, len(fresh), fresh.index.max(), fetch_period)
     except Exception as exc:
+        logger.exception("CANDLE_YAHOO_FETCH_FAILED | symbol=%s | period=%s | error=%s", symbol, fetch_period, exc)
         if existing.empty:
             raise
 
@@ -245,6 +255,7 @@ def sync_symbol(
                 f"({stale_sessions} trading sessions behind); refresh failed: {exc}"
             ) from exc
 
+        logger.warning("CANDLE_STALE_CACHE_FALLBACK | symbol=%s | cached_rows=%d | latest=%s | stale_sessions=%d | error=%s", symbol, len(existing), existing.index[-1], stale_sessions, exc)
         warnings.warn(
             f"Using {len(existing)} cached candles for {symbol!r}; "
             f"refresh failed with cache only {stale_sessions} trading "
@@ -267,6 +278,7 @@ def sync_symbol(
     # Keep the persisted rolling window fixed at 300 whenever the symbol has
     # at least 300 completed sessions (newly listed symbols may have fewer).
     _save_raw(symbol, merged, store_dir)
+    logger.info("CANDLE_SYNC_COMPLETE | symbol=%s | rows=%d | latest=%s | source=Yahoo_Finance | elapsed_seconds=%.3f", symbol, len(merged), merged.index.max(), time.perf_counter() - started_at)
     return merged
 
 
