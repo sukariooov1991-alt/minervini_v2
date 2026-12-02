@@ -513,6 +513,18 @@ class MinerviniScanner:
         }
 
         def _restore_previous_state_after_stop() -> None:
+            had_previous_watchlist = bool(
+                previous_state["results"]
+                or previous_state["live_monitors"]
+                or previous_state["saved_cards"]
+            )
+            if not had_previous_watchlist:
+                # On the first-ever scan, retain any candidates already
+                # analyzed before Stop and keep their live monitoring active.
+                if self.get_watchlist_symbols():
+                    self.start_watchlist_monitoring()
+                return
+
             self.index_df = previous_state["index_df"]
             self.market_status = previous_state["market_status"]
             self.results = previous_state["results"]
