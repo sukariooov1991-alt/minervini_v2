@@ -55,6 +55,18 @@ class LongbridgeSparseQuoteTests(unittest.TestCase):
         self.assertEqual(received[0][1]["price"], 123.45)
         self.assertEqual(received[0][1]["volume"], 9876.0)
 
+    def test_sparse_event_does_not_rebroadcast_cached_price_as_fresh(self):
+        provider = LongbridgeLiveProvider()
+        received = []
+        provider.on_quote = lambda symbol, quote: received.append((symbol, quote))
+        timestamp = datetime(2026, 11, 30, 15, 0, tzinfo=timezone.utc)
+
+        provider.dispatch_quote("AAPL.US", SimpleNamespace(timestamp=timestamp, last_done=100.0))
+        provider.dispatch_quote("AAPL.US", SimpleNamespace(timestamp=timestamp, volume=1200))
+
+        self.assertEqual(len(received), 1)
+        self.assertEqual(received[0][1]["price"], 100.0)
+
     def test_raw_quote_callback_runs_even_when_model_recalculation_fails(self):
         class BrokenMonitor:
             def update_live(self, **kwargs):
