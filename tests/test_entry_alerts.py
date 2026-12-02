@@ -23,5 +23,30 @@ class NearestResistanceTests(unittest.TestCase):
         self.assertEqual(resistance, 15.0)
 
 
+    def test_live_intraday_low_does_not_loosen_structural_stop(self):
+        from minervini_v2.analysis.entry_alerts import calculate_entry_alert
+
+        dates = pd.date_range("2026-08-01", periods=80, freq="B")
+        frame = pd.DataFrame(
+            {
+                "open": [100.0] * 80,
+                "high": [101.0] * 80,
+                "low": [98.0] * 80,
+                "close": [100.0] * 80,
+                "volume": [100000.0] * 80,
+            },
+            index=dates,
+        )
+        frame.iloc[-1, frame.columns.get_loc("low")] = 97.0
+        first = calculate_entry_alert(frame, pivot_price=100.0)
+
+        # Simulate a new live tick that makes a much lower intraday low.
+        frame.iloc[-1, frame.columns.get_loc("low")] = 90.0
+        second = calculate_entry_alert(frame, pivot_price=100.0)
+
+        self.assertEqual(first.stop_loss, second.stop_loss)
+        self.assertEqual(first.atr, second.atr)
+
+
 if __name__ == "__main__":
     unittest.main()
