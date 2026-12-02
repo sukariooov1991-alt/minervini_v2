@@ -33,6 +33,7 @@ _CACHE_VERSION_LOCK = threading.Lock()
 _CACHE_VERSION_CHECKED: set[str] = set()
 INCREMENTAL_FETCH_PERIOD = "1mo"
 MAX_INCREMENTAL_GAP_SESSIONS = 20
+MAX_STALE_FALLBACK_SESSIONS = 2
 DEFAULT_STORE_DIR = os.environ.get(
     "CANDLE_STORE_DIR",
     os.path.join(os.path.dirname(__file__), "store"),
@@ -216,9 +217,20 @@ def sync_symbol(
     except Exception as exc:
         if existing.empty:
             raise
+
+        cached_latest = existing.index[-1].date()
+        stale_sessions = _sessions_between(cached_latest, expected_latest)
+        if cached_latest > expected_latest or stale_sessions > MAX_STALE_FALLBACK_SESSIONS:
+            raise ValueError(
+                f"Refusing stale cached candles for {symbol!r}: latest cached "
+                f"session is {cached_latest}, expected {expected_latest} "
+                f"({stale_sessions} trading sessions behind); refresh failed: {exc}"
+            ) from exc
+
         warnings.warn(
             f"Using {len(existing)} cached candles for {symbol!r}; "
-            f"refresh failed: {exc}",
+            f"refresh failed with cache only {stale_sessions} trading "
+            f"session(s) behind: {exc}",
             stacklevel=2,
         )
         return existing.tail(WINDOW_SIZE)
