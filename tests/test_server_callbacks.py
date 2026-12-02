@@ -44,6 +44,35 @@ class LiveCallbackBindingTests(unittest.TestCase):
             payload = state.status_payload()
         self.assertEqual(payload["cards"], [])
 
+    def test_live_quotes_are_buffered_and_replayed_after_scan_cards_exist(self):
+        with (
+            patch("minervini_v2.server.MinerviniScanner", FakeScanner),
+            patch.object(ScannerAppState, "_start_emitter", lambda self: None),
+        ):
+            state = ScannerAppState()
+
+        messages = []
+        with (
+            patch.object(state, "current_session", return_value="REGULAR"),
+            patch.object(state.ws_hub, "broadcast", side_effect=messages.append),
+        ):
+            state._handle_live_quote(
+                "AAPL",
+                {
+                    "price": 123.45,
+                    "volume": 9876,
+                    "timestamp": "2026-12-02T15:00:00+00:00",
+                    "session": "REGULAR",
+                },
+            )
+            self.assertEqual(state._latest_live_quotes["AAPL"]["price"], 123.45)
+            state._replay_latest_live_quotes(["AAPL"])
+
+        self.assertEqual([message["type"] for message in messages], ["live_quote", "live_quote"])
+        self.assertEqual(messages[-1]["symbol"], "AAPL")
+        self.assertEqual(messages[-1]["price"], 123.45)
+        state.scanner.longbridge.close()
+
     def test_longbridge_uses_wrapped_callback_that_publishes_live_updates(self):
         with (
             patch("minervini_v2.server.MinerviniScanner", FakeScanner),
