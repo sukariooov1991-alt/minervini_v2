@@ -74,6 +74,7 @@ class WebSocketHub:
             self._clients.add(conn)
             self._send_locks.setdefault(conn, threading.Lock())
             self._outboxes[conn] = outbox
+        logger.info("BROWSER_WS_CLIENT_CONNECTED | clients=%d", len(self._clients))
         threading.Thread(
             target=self._writer_loop,
             args=(conn, outbox),
@@ -88,15 +89,20 @@ class WebSocketHub:
                 return
             try:
                 self.send_frame(conn, frame)
+                logger.info("BROWSER_WS_FRAME_SENT | bytes=%d", len(frame))
             except (OSError, RuntimeError):
+                logger.exception("BROWSER_WS_FRAME_SEND_FAILED")
                 self._drop_client(conn)
                 return
 
     def unregister(self, conn: socket.socket) -> None:
         with self._lock:
+            was_connected = conn in self._clients
             self._clients.discard(conn)
             self._send_locks.pop(conn, None)
             outbox = self._outboxes.pop(conn, None)
+        if was_connected:
+            logger.info("BROWSER_WS_CLIENT_DISCONNECTED | clients=%d", len(self._clients))
         if outbox is not None:
             # Ensure a full queue cannot strand its writer thread on get().
             try:
@@ -148,6 +154,8 @@ class WebSocketHub:
         for conn, outbox in recipients:
             try:
                 outbox.put_nowait(encoded)
+                if message.get("live") is True:
+                    logger.info("BROWSER_WS_LIVE_QUEUED | type=%s | symbol=%s | queue_size=%d", message.get("type"), (message.get("card") or {}).get("symbol"), outbox.qsize())
             except queue.Full:
                 # A client that cannot keep up is disconnected; scan and other
                 # clients continue without waiting for its TCP send buffer.
@@ -208,7 +216,9 @@ class ScannerAppState:
         self._orig_handle_alert = self.scanner._handle_live_alert
 
         def _wrapped_eval(symbol: str, stock_df):
+            logger.info("SERVER_SCAN_EVALUATION_ENTER | symbol=%s | bars=%d", symbol, len(stock_df) if stock_df is not None else 0)
             res = self._orig_eval(symbol, stock_df)
+            logger.info("SERVER_SCAN_EVALUATION_EXIT | symbol=%s | stage=%s | setup_path=%s", res.get("symbol", symbol), res.get("stage"), res.get("setup_path"))
             self._publish_symbol_update(res.get("symbol", symbol))
             self._publish_progress_if_changed()
             return res
@@ -394,8 +404,10 @@ class ScannerAppState:
             }
 
     def _run_scan_worker(self) -> None:
+        logger.info("SERVER_SCAN_WORKER_STARTED")
         try:
             self.scanner.scan_all(stop_callback=self.is_stop_requested)
+            logger.info("SERVER_SCAN_WORKER_SCAN_RETURNED | results=%d | cards=%d | monitors=%d", len(self.scanner.results), len(self.scanner.to_ui_cards(include_waiting=True)), len(self.scanner.live_monitors))
             active_syms = set(self.scanner.results.copy()) | set(self.scanner._saved_cards.copy())
             for sym in list(active_syms):
                 self._publish_symbol_update(sym)
@@ -411,6 +423,7 @@ class ScannerAppState:
             with self._lock:
                 self._scanning = False
                 current = dict(self.scanner.get_progress())
+                logger.info("SERVER_SCAN_WORKER_FINISHING | phase=%s | results=%d | eligible=%d | monitors=%d | error=%s", current.get("phase"), len(self.scanner.results), len(self.scanner.get_watchlist_symbols()), len(self.scanner.live_monitors), self._last_error)
                 failed = self._last_error is not None
                 stopped = self._stop_event.is_set() and not failed
                 phase = (
