@@ -135,6 +135,7 @@ class _WaitingCandidateMonitor:
         combined = combined[~combined.index.duplicated(keep="last")].sort_index()
         self.current_df = combined
 
+        logger.info("LIVE_MONITOR_REEVALUATION_START | symbol=%s | price=%.6f | high=%.6f | low=%.6f | volume=%.0f | quote_time=%s | bars=%d", self.symbol, float(price), float(high), float(low), float(volume), timestamp, len(combined))
         result = evaluate_stock(
             symbol=self.symbol,
             stock_df=combined,
@@ -145,6 +146,7 @@ class _WaitingCandidateMonitor:
         result["market_filter"] = dict(self.scanner.market_status)
         self.scanner.results[self.symbol] = result
         self.scanner._stock_data[self.symbol] = combined
+        logger.info("LIVE_MONITOR_REEVALUATION_RESULT | symbol=%s | price=%.6f | stage=%s | setup_path=%s | vcp_state=%s | pullback_active=%s | reason=%s", self.symbol, float(price), result.get("stage"), result.get("setup_path"), (result.get("vcp") or {}).get("pattern_state"), (result.get("pullback") or {}).get("pullback_active"), result.get("reason"))
 
         if result.get("stage") == "READY_FOR_LIVE_MONITORING":
             entry_kwargs = _build_entry_kwargs(result)
@@ -165,6 +167,7 @@ class _WaitingCandidateMonitor:
                 open_price=open_value,
             )
             result["latest_alert"] = alert.to_dict() if hasattr(alert, "to_dict") else alert
+            logger.info("LIVE_ENTRY_MODEL_RECALCULATED | symbol=%s | last_price=%s | stop_loss=%s | entry_low=%s | entry_high=%s | target=%s", self.symbol, (result.get("latest_alert") or {}).get("last_price"), (result.get("latest_alert") or {}).get("stop_loss"), (result.get("latest_alert") or {}).get("entry_zone_low"), (result.get("latest_alert") or {}).get("entry_zone_high"), (result.get("latest_alert") or {}).get("target"))
             return result
 
         if result.get("stage") == "WAITING":
@@ -178,6 +181,7 @@ class _WaitingCandidateMonitor:
             )
             result["latest_alert"] = alert.to_dict()
             result["live_monitor_created"] = True
+            logger.info("LIVE_WAITING_ENTRY_MODEL_RECALCULATED | symbol=%s | last_price=%s | stop_loss=%s | entry_low=%s | entry_high=%s | target=%s", self.symbol, result["latest_alert"].get("last_price"), result["latest_alert"].get("stop_loss"), result["latest_alert"].get("entry_zone_low"), result["latest_alert"].get("entry_zone_high"), result["latest_alert"].get("target"))
             return result
 
         if result.get("stage") not in {"WAITING", "READY_FOR_LIVE_MONITORING"}:
@@ -318,8 +322,8 @@ class MinerviniScanner:
     def _evaluate_loaded_symbol(self, symbol: str, stock_df: pd.DataFrame) -> Dict[str, Any]:
         canonical = self._canonical_symbol(symbol)
         self._stock_data[canonical] = stock_df
-        started_at = __import__('time').perf_counter()
-        print(f"[SCAN-DIAG] EVALUATE_ENTER symbol={canonical} bars={len(stock_df)}", flush=True)
+        started_at = __import__("time").perf_counter()
+        logger.info("SCAN_SYMBOL_ANALYSIS_START | symbol=%s | bars=%d | first_bar=%s | last_bar=%s", canonical, len(stock_df), stock_df.index.min() if not stock_df.empty else None, stock_df.index.max() if not stock_df.empty else None)
         try:
             result = evaluate_stock(
                 symbol=canonical,
@@ -348,7 +352,15 @@ class MinerviniScanner:
         result["market_filter"] = dict(self.market_status)
         self.results[canonical] = result
         self._record_card_order_if_eligible(canonical, result)
-        print(f"[SCAN-DIAG] EVALUATE_EXIT symbol={canonical} stage={result.get('stage')} seconds={__import__('time').perf_counter() - started_at:.3f}", flush=True)
+        trend = result.get("trend_template") or {}
+        vcp = result.get("vcp") or {}
+        pullback = result.get("pullback") or {}
+        logger.info(
+            "SCAN_SYMBOL_ANALYSIS_RESULT | symbol=%s | stage=%s | setup_path=%s | trend_passed=%s | trend_score=%s | vcp_state=%s | vcp_passed=%s | pullback_active=%s | reason=%s | price=%s | bars=%d | elapsed_seconds=%.3f",
+            canonical, result.get("stage"), result.get("setup_path"), trend.get("passed"), trend.get("score", trend.get("score_text")),
+            vcp.get("pattern_state"), vcp.get("passed"), pullback.get("pullback_active"), result.get("reason"),
+            trend.get("price"), len(stock_df), __import__("time").perf_counter() - started_at,
+        )
         return result
 
     def scan_symbol(self, symbol: str) -> Dict[str, Any]:
@@ -456,12 +468,16 @@ class MinerviniScanner:
     def start_watchlist_monitoring(self, stop_callback=None) -> Dict[str, str]:
         errors: Dict[str, str] = {}
         prepared: list[str] = []
-        for symbol in self.get_watchlist_symbols():
+        watchlist_symbols = self.get_watchlist_symbols()
+        logger.info("LONGBRIDGE_MONITOR_SETUP_START | eligible_symbols=%d | symbols=%s", len(watchlist_symbols), ",".join(watchlist_symbols))
+        for symbol in watchlist_symbols:
             if stop_callback is not None and stop_callback():
                 break
             try:
+                logger.info("LONGBRIDGE_MONITOR_REGISTER_START | symbol=%s", symbol)
                 self.start_live_monitoring(symbol, subscribe=False)
                 prepared.append(symbol)
+                logger.info("LONGBRIDGE_MONITOR_REGISTERED | symbol=%s | monitor_type=%s", symbol, type(self.live_monitors.get(symbol)).__name__)
             except Exception as exc:
                 logger.warning(
                     "فشل تجهيز المراقبة اللحظية لرمز القائمة | الموقع: MinerviniScanner.start_watchlist_monitoring | الرمز: %s | السبب: %s",
@@ -478,7 +494,9 @@ class MinerviniScanner:
                 self.results[symbol]["live_monitor_created"] = False
         elif prepared:
             try:
+                logger.info("LONGBRIDGE_MONITOR_SUBSCRIBE_BATCH_START | count=%d | symbols=%s", len(prepared), ",".join(prepared))
                 self.longbridge.subscribe_many(prepared)
+                logger.info("LONGBRIDGE_MONITOR_SUBSCRIBE_BATCH_RETURNED | count=%d", len(prepared))
                 if stop_callback is not None and stop_callback():
                     for symbol in prepared:
                         self.longbridge.unregister_monitor(symbol)
@@ -498,6 +516,7 @@ class MinerviniScanner:
                     self.results[symbol]["live_monitor_created"] = False
                     self.results[symbol]["live_monitor_error"] = str(exc)
                     errors[symbol] = str(exc)
+        logger.info("LONGBRIDGE_MONITOR_SETUP_FINISHED | prepared=%d | errors=%d | error_symbols=%s", len(prepared), len(errors), ",".join(errors))
         return errors
 
     def scan_all(self, max_workers: int = 4, stop_callback=None) -> Dict[str, Dict[str, Any]]:
@@ -550,7 +569,7 @@ class MinerviniScanner:
                         exc,
                     )
 
-        logger.info("بدء فحص شامل | الموقع: MinerviniScanner.scan_all | المؤشر: %s | إجمالي الأسهم: %d", self.index_symbol, total)
+        logger.info("SCAN_RUN_STARTED | index=%s | total_symbols=%d | max_workers=%d | historical_source=Yahoo_Finance | live_source=Longbridge", self.index_symbol, total, max_workers)
         self._set_progress(
             active=True,
             phase="market",
@@ -572,7 +591,9 @@ class MinerviniScanner:
             return self.results
 
         try:
+            logger.info("SCAN_MARKET_DATA_START | index=%s", self.index_symbol)
             self.load_market_data()
+            logger.info("SCAN_MARKET_DATA_READY | index=%s | bars=%d | last_bar=%s | market_regime=%s | market_favorable=%s", self.index_symbol, len(self.index_df) if self.index_df is not None else 0, self.index_df.index.max() if self.index_df is not None and not self.index_df.empty else None, self.market_status.get("regime"), self.market_status.get("market_favorable"))
         except Exception as exc:
             logger.error(
                 "فشل تحميل بيانات المؤشر العام | الموقع: MinerviniScanner.scan_all -> load_market_data | المؤشر: %s | السبب: %s\n%s",
@@ -651,6 +672,7 @@ class MinerviniScanner:
         )
 
         def _download_progress(completed, total_downloads, symbol, successful):
+            logger.info("SCAN_DOWNLOAD_SYMBOL_PROGRESS | symbol=%s | completed=%d | total=%d | successful=%d | failed=%d", symbol, completed, total_downloads, successful, completed - successful)
             self._set_progress(
                 active=True,
                 phase="fetching",
@@ -684,6 +706,7 @@ class MinerviniScanner:
             return self.results
 
         self._stock_data.update(fetched)
+        logger.info("SCAN_DOWNLOAD_BATCH_FINISHED | requested=%d | downloaded=%d | missing=%d", total, len(fetched), total - len(fetched))
 
         if stop_callback and stop_callback():
             _restore_previous_state_after_stop()
@@ -703,6 +726,7 @@ class MinerviniScanner:
             if self.index_df is not None and not self.index_df.empty
             else None
         )
+        logger.info("SCAN_MARKET_BREADTH_START | downloaded_symbols=%d | universe_size=%d", len(self._stock_data), total)
         self.breadth_status = calculate_market_breadth(
             self._stock_data,
             universe_size=total,
@@ -714,7 +738,9 @@ class MinerviniScanner:
             else None
         )
         self.refresh_market_filter()
+        logger.info("SCAN_MARKET_BREADTH_RESULT | available=%s | above_sma50_pct=%s | regime=%s | market_favorable=%s | reasons=%s", self.breadth_status.get("available"), self.breadth_pct, self.market_status.get("regime"), self.market_status.get("market_favorable"), self.market_status.get("reasons"))
 
+        logger.info("SCAN_ANALYSIS_PHASE_STARTED | symbols=%d", total)
         for idx, symbol in enumerate(SP500_SYMBOLS, start=1):
             if stop_callback and stop_callback():
                 self._set_progress(
@@ -736,16 +762,17 @@ class MinerviniScanner:
                 total_count=total,
                 percent_override=50 + round(50 * idx / max(total, 1)),
             )
+            logger.info("SCAN_SYMBOL_BEGIN | index=%d | total=%d | symbol=%s", idx, total, symbol)
             frame = self._stock_data.get(symbol)
             if frame is None:
                 logger.warning(
                     "بيانات السهم اليومية غير متوفرة | الموقع: MinerviniScanner.scan_all | الرمز: %s | السبب: daily data unavailable",
                     symbol,
                 )
+                logger.error("SCAN_SYMBOL_SKIPPED_NO_DAILY_DATA | index=%d | total=%d | symbol=%s", idx, total, symbol)
                 self.results[symbol] = {
                     "symbol": symbol,
-                    "stage": "DATA_ERROR",
-                    "setup_path": None,
+                    "stage": "DATA_ERROR",                    "setup_path": None,
                     "trend_template": None,
                     "vcp": None,
                     "pullback": None,
@@ -756,6 +783,7 @@ class MinerviniScanner:
                 continue
             self._evaluate_loaded_symbol(symbol, frame)
 
+        logger.info("SCAN_ANALYSIS_PHASE_FINISHED | analyzed=%d | results=%d | eligible=%d", len(self.results), len(self.results), len(self.get_watchlist_symbols()))
         if stop_callback and stop_callback():
             _restore_previous_state_after_stop()
             return self.results
@@ -773,10 +801,10 @@ class MinerviniScanner:
                 total,
                 qualified_cnt,
             )
+            logger.info("SCAN_RUN_COMPLETED | total_symbols=%d | eligible_symbols=%d | active_live_monitors=%d | errors=%d", total, qualified_cnt, len(self.live_monitors), len([r for r in self.results.values() if r.get("stage") in {"DATA_ERROR", "ANALYSIS_ERROR", "MARKET_DATA_ERROR"}]))
             self._set_progress(
                 active=False,
-                phase="completed",
-                message="اكتمل الفحص",
+                phase="completed",                message="اكتمل الفحص",
                 current_symbol=None,
                 scanned_count=total,
                 total_count=total,
