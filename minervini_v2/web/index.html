@@ -1345,7 +1345,12 @@
           liveQuoteCards.set(symbol, { ...previousLive, ...liveFields });
         } else {
           const latestLive = liveQuoteCards.get(symbol);
-          if (latestLive) Object.assign(nextItem, latestLive);
+          if (latestLive) {
+            Object.assign(nextItem, latestLive);
+          } else {
+            // Never present a persisted/API snapshot as a live market price.
+            LIVE_QUOTE_FIELDS.forEach((key) => { delete nextItem[key]; });
+          }
         }
         cardsBySymbol.set(symbol, nextItem);
 
