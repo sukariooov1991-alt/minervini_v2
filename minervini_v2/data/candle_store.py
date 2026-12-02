@@ -16,7 +16,7 @@ from typing import Iterable
 
 import pandas as pd
 
-from .data_provider import fetch_ohlcv, REQUIRED_COLUMNS, _normalize_dt_index
+from .data_provider import fetch_ohlcv, REQUIRED_COLUMNS, _normalize_dt_index, _validate_ohlcv
 from .market_time import (
     is_trading_day,
     next_trading_day,
@@ -92,6 +92,24 @@ def _load_raw(symbol: str, store_dir: str) -> pd.DataFrame:
     missing = [column for column in REQUIRED_COLUMNS if column not in df.columns]
     if missing:
         raise ValueError(f"Stored data for {symbol!r} is missing columns: {missing}")
+
+    # A syntactically readable CSV is not necessarily trustworthy. Validate
+    # every cached OHLCV row before allowing a current 300-bar cache to bypass
+    # Yahoo refresh; malformed rows are removed so sync_symbol can refill the
+    # rolling window from the provider.
+    for column in REQUIRED_COLUMNS:
+        df[column] = pd.to_numeric(df[column], errors="coerce")
+    df = df.dropna(subset=list(REQUIRED_COLUMNS))
+
+    if not df.empty:
+        finite_mask = pd.Series(True, index=df.index)
+        for column in REQUIRED_COLUMNS:
+            finite_mask &= df[column].map(
+                lambda value: pd.notna(value) and abs(float(value)) != float("inf")
+            )
+        df = df[finite_mask]
+        df = _validate_ohlcv(df)
+
     return df[list(REQUIRED_COLUMNS)]
 
 
