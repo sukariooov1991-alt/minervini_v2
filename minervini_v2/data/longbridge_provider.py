@@ -183,11 +183,15 @@ class LongbridgeLiveProvider:
             self._latest_fields[normalized] = {}
             self._session_dates[normalized] = session_date
         fields = self._latest_fields.setdefault(normalized, {})
+        raw_last_done = self._value(raw_quote, "last_done")
         for name in ("last_done", "open", "high", "low", "volume"):
             value = self._value(raw_quote, name)
             if value is not None:
                 fields[name] = value
 
+        # Sparse quote events may carry only volume/high/low. Never forward a
+        # cached last_done as if it were a fresh exchange price tick.
+        has_fresh_price = raw_last_done is not None
         price = fields.get("last_done")
         if price is None:
             logger.warning(
@@ -210,7 +214,7 @@ class LongbridgeLiveProvider:
 
         # Publish the raw exchange price before running technical calculations.
         # A missing monitor or calculation error must not freeze the UI price.
-        if self.on_quote is not None:
+        if has_fresh_price and self.on_quote is not None:
             quote = {
                 "price": price,
                 "volume": volume,
