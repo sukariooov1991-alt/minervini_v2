@@ -1,0 +1,230 @@
+"""Independent Gemini review of Minervini scanner results.
+
+This module is deliberately optional: it uses only the Python standard library,
+never changes scanner decisions, and reports API failures as audit results.
+"""
+from __future__ import annotations
+
+import json
+import logging
+import os
+import urllib.error
+import urllib.request
+from datetime import datetime, timezone
+from typing import Any
+
+logger = logging.getLogger("minervini_v2.ai.gemini")
+
+
+def is_configured() -> bool:
+    return bool(os.getenv("GEMINI_API_KEY", "").strip())
+
+
+def _json_safe(value: Any) -> Any:
+    if hasattr(value, "item"):
+        try:
+            return value.item()
+        except (ValueError, TypeError):
+            pass
+    if hasattr(value, "isoformat"):
+        try:
+            return value.isoformat()
+        except (ValueError, TypeError):
+            pass
+    if isinstance(value, dict):
+        return {str(k): _json_safe(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_json_safe(v) for v in value]
+    if value is None or isinstance(value, (str, int, float, bool)):
+        return value
+    return str(value)
+
+
+def _bars_payload(stock_df) -> list[list[Any]]:
+    if stock_df is None or stock_df.empty:
+        return []
+    columns = ("open", "high", "low", "close", "volume")
+    missing = [name for name in columns if name not in stock_df.columns]
+    if missing:
+        raise ValueError(f"OHLCV data is missing columns: {missing}")
+    rows = []
+    for index, row in stock_df.tail(300).iterrows():
+        values = [float(row[name]) for name in columns]
+        if not all(__import__("math").isfinite(value) for value in values):
+            continue
+        rows.append([str(index.date() if hasattr(index, "date") else index)] + values)
+    return rows
+
+
+def _build_prompt(symbol: str, stock_df, scanner_result: dict) -> str:
+    trend = scanner_result.get("trend_template") or {}
+    vcp = scanner_result.get("vcp") or {}
+    pullback = scanner_result.get("pullback") or {}
+    payload = {
+        "symbol": symbol,
+        "candles_oldest_to_newest": _bars_payload(stock_df),
+        "scanner_result_to_audit": {
+            "stage": scanner_result.get("stage"),
+            "setup_path": scanner_result.get("setup_path"),
+            "trend_template": trend,
+            "vcp": vcp,
+            "pullback": pullback,
+        },
+    }
+    instructions = """
+You are an independent quality auditor for a stock scanner. Do not give trading
+advice and do not assume the scanner is correct. Recalculate what you can from
+the supplied daily OHLCV candles (oldest to newest), then compare your results
+with scanner_result_to_audit. Do not invent missing values. If you cannot
+reliably reproduce a complex pattern from the available specification, mark
+that section UNABLE_TO_VERIFY rather than guessing.
+
+TREND TEMPLATE MUST use exactly these 7 rules (there is no eighth rule):
+1. latest close > SMA150 and > SMA200
+2. SMA150 > SMA200
+3. SMA200 latest > SMA200 value 21 trading bars earlier (the last 22 SMA200 values' first vs last)
+4. SMA50 > SMA150 and > SMA200
+5. latest close > SMA50
+6. latest close >= 1.30 * lowest low in the latest 252 bars
+7. latest close >= 0.75 * highest high in the latest 252 bars
+All moving averages are simple rolling means of daily closes. Report each
+criterion as true/false and report the numeric SMA/price/52-week levels. If
+there are fewer than 252 valid candles, say INSUFFICIENT_DATA.
+
+VCP review: inspect the last 120 bars and compare with the supplied scanner
+VCP result. The scanner algorithm uses swing pivots with 3 bars on each side,
+alternating highs/lows, contraction depth = (swing high - following swing low)
+ / swing high * 100, first contraction max 35%, final contraction max 15%,
+progressively smaller depths, and generally contracting average volume.
+Breakout is confirmed only when close is above pivot AND latest volume is
+above the 50-bar average reference. Do not label a breakout confirmed unless
+both conditions hold.
+
+PULLBACK review: compare the supplied pullback result with the OHLCV series.
+The scanner uses moving averages 10/20/50, proximity from -2% to +3%, pullback
+depth <=12%, duration 2-15 bars, pullback average volume <=80% of the prior
+50-bar average, and support zones derived from 3-left/3-right swing lows and
+14-bar ATR (zone half-width 0.75 ATR). ATR contraction is optional and disabled
+by default. Resume needs a bullish close, a higher high, at least 0.5% gain
+from prior close, and volume expansion >=1.20x baseline or the configured
+support-resume condition. If a detail cannot be reconstructed exactly, mark
+UNABLE_TO_VERIFY.
+
+Return a concise JSON object only. status must be MATCH, DISCREPANCY, or
+UNABLE_TO_VERIFY. Include trend_template with score, passed, and a criteria
+object; vcp with review_status and observed_state; pullback with review_status
+and pullback_active/resume_signal; discrepancies as an array of concise strings;
+summary as one short paragraph. A difference is a discrepancy, not proof that
+the scanner is wrong. This is an audit hint requiring human/code verification.
+"""
+    return instructions + "\n\nINPUT_JSON:\n" + json.dumps(
+        _json_safe(payload), ensure_ascii=False, separators=(",", ":")
+    )
+
+
+def _extract_output_text(response: dict) -> str:
+    direct = response.get("output_text")
+    if isinstance(direct, str) and direct.strip():
+        return direct.strip()
+    chunks = []
+    for step in response.get("steps", []) or []:
+        if step.get("type") != "model_output":
+            continue
+        for part in step.get("content", []) or []:
+            if part.get("type") == "text" and part.get("text"):
+                chunks.append(part["text"])
+    if chunks:
+        return "\n".join(chunks).strip()
+    raise ValueError("Gemini response did not contain output text")
+
+
+def audit_symbol(symbol: str, stock_df, scanner_result: dict) -> dict:
+    """Ask Gemini for an independent review; never raise into the scan worker."""
+    if not is_configured():
+        return {"status": "NOT_CONFIGURED", "summary": "GEMINI_API_KEY is not configured."}
+
+    api_key = os.getenv("GEMINI_API_KEY", "").strip()
+    model = os.getenv("GEMINI_MODEL", "gemini-3.8-flash").strip()
+    schema = {
+        "type": "object",
+        "properties": {
+            "status": {"type": "string", "enum": ["MATCH", "DISCREPANCY", "UNABLE_TO_VERIFY"]},
+            "trend_template": {
+                "type": "object",
+                "properties": {
+                    "score": {"type": "integer"},
+                    "passed": {"type": "boolean"},
+                    "criteria": {"type": "object"},
+                    "metrics": {"type": "object"},
+                },
+                "required": ["score", "passed", "criteria"],
+            },
+            "vcp": {
+                "type": "object",
+                "properties": {
+                    "review_status": {"type": "string"},
+                    "observed_state": {"type": "string"},
+                },
+            },
+            "pullback": {
+                "type": "object",
+                "properties": {
+                    "review_status": {"type": "string"},
+                    "pullback_active": {"type": "boolean"},
+                    "resume_signal": {"type": "boolean"},
+                },
+            },
+            "discrepancies": {"type": "array", "items": {"type": "string"}},
+            "summary": {"type": "string"},
+        },
+        "required": ["status", "trend_template", "vcp", "pullback", "discrepancies", "summary"],
+    }
+    body = {
+        "model": model,
+        "input": _build_prompt(symbol, stock_df, scanner_result),
+        "response_format": {
+            "type": "text",
+            "mime_type": "application/json",
+            "schema": schema,
+        },
+    }
+    request = urllib.request.Request(
+        "https://generativelanguage.googleapis.com/v1beta/interactions",
+        data=json.dumps(body, ensure_ascii=False).encode("utf-8"),
+        headers={
+            "Content-Type": "application/json",
+            "x-goog-api-key": api_key,
+        },
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=45) as response:
+            response_data = json.loads(response.read().decode("utf-8"))
+        audit = json.loads(_extract_output_text(response_data))
+        audit["model"] = model
+        audit["checked_at"] = datetime.now(timezone.utc).isoformat()
+        audit["status"] = audit.get("status", "UNABLE_TO_VERIFY")
+
+        # Deterministic guardrails: flag a direct 7/7 mismatch even if the
+        # language model incorrectly labels the overall result as a match.
+        expected_trend = scanner_result.get("trend_template") or {}
+        gemini_trend = audit.get("trend_template") or {}
+        expected_score = expected_trend.get("score")
+        actual_score = gemini_trend.get("score")
+        if expected_score is not None and actual_score is not None and int(expected_score) != int(actual_score):
+            audit["status"] = "DISCREPANCY"
+            audit.setdefault("discrepancies", []).append(
+                f"Trend Template score differs: scanner={expected_score}/7, Gemini={actual_score}/7."
+            )
+        expected_pass = bool(expected_trend.get("passed"))
+        if isinstance(gemini_trend.get("passed"), bool) and gemini_trend["passed"] != expected_pass:
+            audit["status"] = "DISCREPANCY"
+            audit.setdefault("discrepancies", []).append("Trend Template pass/fail result differs.")
+        return audit
+    except urllib.error.HTTPError as exc:
+        detail = exc.read().decode("utf-8", errors="replace")[:500]
+        logger.warning("Gemini audit HTTP error for %s: %s (%s)", symbol, exc.code, detail)
+        return {"status": "ERROR", "summary": f"Gemini API returned HTTP {exc.code}."}
+    except Exception as exc:
+        logger.warning("Gemini audit failed for %s: %s", symbol, exc)
+        return {"status": "ERROR", "summary": f"Gemini audit failed: {type(exc).__name__}."}
