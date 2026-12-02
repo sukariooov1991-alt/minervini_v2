@@ -52,7 +52,7 @@ SP500_SYMBOLS = [
     "NVO", "AZN", "NVS", "SAP", "SHOP", "MELI", "SE", "NU", "CPNG", "GRAB",
     "INFY", "HDB", "IBN", "WIT", "SONY", "TM", "HMC", "RY", "TD", "BMO",
     "BNS", "ENB", "CNQ", "SU", "SHEL", "BP", "UL", "GSK", "BUD", "RELX",
-    "SAN", "BBVA", "UBS", "DB", "CS", "ORAN", "BCE", "TU", "NOK", "ERIC",
+    "SAN", "BBVA", "UBS", "DB", "ORAN", "BCE", "TU", "NOK", "ERIC",
     "FI", "TTD", "ZS", "NET", "SNOW", "MDB", "TEAM", "HUBS", "RBLX", "ROKU",
     "EA", "ANSS", "GFS", "ONON",
 ]
