@@ -3,7 +3,11 @@ Stock evaluation and live-monitoring pipeline.
 """
 
 from typing import Any, Dict, Optional
+import logging
+import time
 import pandas as pd
+
+logger = logging.getLogger("minervini_v2.analysis.pipeline")
 
 from .trend_template import check_trend_template
 from .vcp import analyze_vcp, vcp_path_passed
@@ -31,21 +35,30 @@ def evaluate_stock(
         "reason": None,
     }
 
+    started_at = time.perf_counter()
+    logger.info("بدء تحليل السهم | الرمز: %s | عدد الشموع: %d", symbol, len(stock_df))
+
+    stage_started = time.perf_counter()
+    logger.info("بدء مرحلة حالة السوق | الرمز: %s", symbol)
     market = check_market_regime(
         index_df,
         breadth_pct=breadth_pct,
     )
     result["market_filter"] = market
+    logger.info("انتهت مرحلة حالة السوق | الرمز: %s | المدة: %.3f ثانية", symbol, time.perf_counter() - stage_started)
 
     # A candidate that passed the initial daily Trend Template check remains
     # eligible while its intraday setup is monitored. Rechecking the template
     # against every live tick can remove it on a temporary price fluctuation.
+    stage_started = time.perf_counter()
+    logger.info("بدء مرحلة Trend Template | الرمز: %s", symbol)
     trend = (
         dict(trend_template_override)
         if trend_template_override is not None
         else check_trend_template(stock_df)
     )
     result["trend_template"] = trend
+    logger.info("انتهت مرحلة Trend Template | الرمز: %s | النتيجة: %s | المدة: %.3f ثانية", symbol, trend.get("passed", False), time.perf_counter() - stage_started)
 
     if not trend.get("passed", False):
         result["stage"] = "TREND_TEMPLATE_FAILED"
@@ -53,14 +66,21 @@ def evaluate_stock(
             f"Trend Template score is {trend.get('score')}/7; "
             "7/7 is required."
         )
+        logger.info("انتهى تحليل السهم | الرمز: %s | المرحلة: TREND_TEMPLATE_FAILED | المدة الكلية: %.3f ثانية", symbol, time.perf_counter() - started_at)
         return result
 
     result["stage"] = "WAITING"
 
+    stage_started = time.perf_counter()
+    logger.info("بدء تحليل VCP | الرمز: %s", symbol)
     vcp = analyze_vcp(stock_df)
+    logger.info("انتهى تحليل VCP | الرمز: %s | المدة: %.3f ثانية", symbol, time.perf_counter() - stage_started)
     result["vcp"] = vcp
 
+    stage_started = time.perf_counter()
+    logger.info("بدء تحليل Pullback | الرمز: %s", symbol)
     pullback = detect_pullback(stock_df)
+    logger.info("انتهى تحليل Pullback | الرمز: %s | المدة: %.3f ثانية", symbol, time.perf_counter() - stage_started)
     result["pullback"] = pullback.to_dict()
 
     vcp_ok = vcp_path_passed(vcp)
@@ -73,6 +93,7 @@ def evaluate_stock(
     else:
         result["stage"] = "WAITING"
         result["reason"] = "Trend Template passed; waiting for VCP or Pullback confirmation."
+        logger.info("انتهى تحليل السهم | الرمز: %s | المرحلة: WAITING | المدة الكلية: %.3f ثانية", symbol, time.perf_counter() - started_at)
         return result
 
     # Market regime is contextual risk information, not an additional
@@ -85,6 +106,7 @@ def evaluate_stock(
             "Setup confirmed; general market conditions are cautious."
         )
 
+    logger.info("انتهى تحليل السهم | الرمز: %s | المرحلة: %s | المدة الكلية: %.3f ثانية", symbol, result["stage"], time.perf_counter() - started_at)
     return result
 
 
