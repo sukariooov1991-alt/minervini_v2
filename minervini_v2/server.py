@@ -225,18 +225,17 @@ class ScannerAppState:
         self._emitter_thread.start()
 
     def _emit_loop(self) -> None:
+        """Publish scan progress only; market cards are event-driven.
+
+        Live card prices must only be published by the Longbridge quote callback.
+        This background loop must never rebuild cards or emit cached price snapshots.
+        """
         while not self._emitter_stop.is_set():
             try:
                 self._publish_progress_if_changed()
-                # During the initial scan, emit progress only. Defer repeated card
-                # construction until all symbols have been analyzed.
-                if not self._scanning:
-                    active_syms = set(self.scanner.results.copy()) | set(self.scanner._saved_cards.copy())
-                    for sym in list(active_syms):
-                        self._publish_symbol_update(sym)
             except Exception as exc:
                 logger.error(
-                    "خطأ في حلقة البث اللحظي | الموقع: ScannerAppState._emit_loop | السبب: %s\n%s",
+                    "خطأ في حلقة متابعة التقدم | الموقع: ScannerAppState._emit_loop | السبب: %s\\n%s",
                     exc,
                     traceback.format_exc(),
                 )
