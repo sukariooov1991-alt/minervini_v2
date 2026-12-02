@@ -112,7 +112,7 @@
       border-radius: 10px;
       padding: 9px 14px;
       font-size: 0.92rem;
-      font-weight: 500;
+      font-weight: 553;
       color: var(--text-main);
       line-height: 1.35;
     }
@@ -623,13 +623,6 @@
       color: var(--accent-green-text);
     }
 
-    .trade-note {
-      font-size: 0.58rem;
-      color: var(--text-dim);
-      line-height: 1.1;
-      white-space: nowrap;
-    }
-
     .empty-state {
       color: var(--text-muted);
       font-size: 0.85rem;
@@ -733,7 +726,7 @@
             <span id="progressMessage" class="progress-msg">جاري الفحص</span>
             <span id="progressSymbol" class="progress-symbol" style="display:none;"></span>
           </div>
-          <span id="progressCounter" class="progress-counter">0/500 (0%)</span>
+          <span id="progressCounter" class="progress-counter">0/553 (0%)</span>
         </div>
         <div class="progress-track">
           <div id="progressFill" class="progress-fill"></div>
@@ -825,7 +818,7 @@
         const running = Boolean(fallbackRunning || p.active);
         const phase = p.phase || (running ? "analyzing" : "idle");
         const scanned = Number.isFinite(Number(p.scanned_count)) ? Number(p.scanned_count) : 0;
-        const total = Number.isFinite(Number(p.total_count)) && Number(p.total_count) > 0 ? Number(p.total_count) : 500;
+        const total = Number.isFinite(Number(p.total_count)) && Number(p.total_count) > 0 ? Number(p.total_count) : 553;
         const pct = Number.isFinite(Number(p.percent))
           ? Math.max(0, Math.min(100, Number(p.percent)))
           : Math.round((scanned / total) * 100);
@@ -1255,7 +1248,7 @@
           isScanning = true;
           startScanBtn.disabled = true;
           renderProgress(
-            msg.progress || { active: true, phase: "market", message: "جاري الفحص", scanned_count: 0, total_count: 500, percent: 2 },
+            msg.progress || { active: true, phase: "market", message: "جاري الفحص", scanned_count: 0, total_count: 553, percent: 2 },
             true
           );
         } else if (msg.type === "progress") {
@@ -1400,7 +1393,7 @@
           localStorage.setItem(STORAGE_DISMISSED_KEY, "[]");
         } catch (_) {}
         renderProgress(
-          { active: true, phase: "market", message: "جاري الفحص", current_symbol: null, scanned_count: 0, total_count: 500, percent: 2 },
+          { active: true, phase: "market", message: "جاري الفحص", current_symbol: null, scanned_count: 0, total_count: 553, percent: 2 },
           true
         );
         connectWebSocket();
