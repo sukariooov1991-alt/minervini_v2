@@ -97,11 +97,26 @@ def holidays_for_year(year: int) -> dict[date, str]:
 
 def early_closes_for_year(year: int) -> dict[date, time]:
     thanksgiving = _nth_weekday(year, 11, 3, 4)
+    july_fourth = date(year, 7, 4)
+    # NYSE's Independence Day early close is the last eligible session
+    # before the holiday: July 3 normally, July 2 when July 4 is Sunday,
+    # and July 1 when July 4 is Monday. If July 4 is Saturday, July 3
+    # is the observed full-day holiday, not an early-close session.
+    if july_fourth.weekday() == 6:
+        independence_early_close = date(year, 7, 2)
+    elif july_fourth.weekday() == 0:
+        independence_early_close = date(year, 7, 1)
+    elif july_fourth.weekday() == 5:
+        independence_early_close = None
+    else:
+        independence_early_close = date(year, 7, 3)
+
     days = {
-        date(year, 7, 3),
         date(year, 12, 24),
         thanksgiving + timedelta(days=1),
     }
+    if independence_early_close is not None:
+        days.add(independence_early_close)
     return {
         day: time(13, 0)
         for day in days
