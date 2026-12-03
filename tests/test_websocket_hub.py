@@ -44,6 +44,24 @@ class WebSocketHubTests(unittest.TestCase):
             conn.release_send.set()
             hub.close_all()
 
+    def test_initial_snapshot_and_live_quotes_are_queued_before_broadcasts(self):
+        hub = WebSocketHub()
+        conn = SlowSocket()
+        snapshot = WebSocketHub._encode_text_frame('{"type":"snapshot"}')
+        quote = WebSocketHub._encode_text_frame('{"type":"live_quote","price":12.5}')
+        hub.register(conn, initial_frames=[snapshot, quote])
+        try:
+            with hub._lock:
+                outbox = hub._outboxes[conn]
+            self.assertEqual(outbox.get_nowait(), snapshot)
+            self.assertEqual(outbox.get_nowait(), quote)
+
+            update = WebSocketHub._encode_text_frame('{"type":"card_update"}')
+            hub.broadcast({"type": "card_update"})
+            self.assertEqual(outbox.get_nowait(), update)
+        finally:
+            hub.close_all()
+
 
 if __name__ == "__main__":
     unittest.main()
