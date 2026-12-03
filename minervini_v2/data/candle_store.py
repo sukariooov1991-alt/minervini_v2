@@ -176,6 +176,7 @@ def load_candles(
     symbol: str,
     store_dir: str = DEFAULT_STORE_DIR,
 ) -> pd.DataFrame:
+    _ensure_cache_version(store_dir)
     df = _completed_only(_load_raw(symbol, store_dir))
     if df.empty:
         return df
@@ -217,7 +218,7 @@ def sync_symbol(
     # A complete, current cache is authoritative: no Yahoo request.
     if (
         len(existing) == WINDOW_SIZE
-        and existing.index[-1].date() >= expected_latest
+        and existing.index[-1].date() == expected_latest
     ):
         logger.info("CANDLE_CACHE_HIT | symbol=%s | rows=%d | latest=%s | expected_latest=%s | elapsed_seconds=%.3f", symbol, len(existing), existing.index[-1], expected_latest, time.perf_counter() - started_at)
         return existing.tail(WINDOW_SIZE)
