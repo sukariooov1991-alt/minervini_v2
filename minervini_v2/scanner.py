@@ -499,8 +499,18 @@ class MinerviniScanner:
         elif prepared:
             try:
                 logger.info("LONGBRIDGE_MONITOR_SUBSCRIBE_BATCH_START | count=%d | symbols=%s", len(prepared), ",".join(prepared))
-                self.longbridge.subscribe_many(prepared)
-                logger.info("LONGBRIDGE_MONITOR_SUBSCRIBE_BATCH_RETURNED | count=%d", len(prepared))
+                subscribed_symbols = set(self.longbridge.subscribe_many(prepared) or [])
+                logger.info("LONGBRIDGE_MONITOR_SUBSCRIBE_BATCH_RETURNED | requested=%d | subscribed=%d", len(prepared), len(subscribed_symbols))
+                for symbol in prepared:
+                    if symbol in subscribed_symbols:
+                        continue
+                    self.longbridge.unregister_monitor(symbol)
+                    self.live_monitors.pop(symbol, None)
+                    self.results[symbol]["live_monitor_created"] = False
+                    self.results[symbol]["live_monitor_error"] = (
+                        "Longbridge account subscription limit reached (500)."
+                    )
+                    errors[symbol] = self.results[symbol]["live_monitor_error"]
                 if stop_callback is not None and stop_callback():
                     for symbol in prepared:
                         self.longbridge.unregister_monitor(symbol)
@@ -514,6 +524,7 @@ class MinerviniScanner:
                     ",".join(prepared),
                     exc,
                 )
+                self.longbridge.unsubscribe_many(prepared)
                 for symbol in prepared:
                     self.longbridge.unregister_monitor(symbol)
                     self.live_monitors.pop(symbol, None)
