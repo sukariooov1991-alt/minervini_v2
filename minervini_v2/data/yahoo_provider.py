@@ -15,7 +15,9 @@ def _yahoo_symbol(symbol: str) -> str:
         value = value[:-3]
     if "." in value and not value.startswith("^"):
         base, suffix = value.rsplit(".", 1)
-        if suffix.isalpha() and len(suffix) <= 2:
+        # Yahoo uses a hyphen for US share-class tickers (BRK.B ->
+        # BRK-B). Preserve multi-letter exchange suffixes such as .TO or .L.
+        if suffix.isalpha() and len(suffix) == 1:
             return f"{base}-{suffix}"
     return value
 
@@ -68,8 +70,10 @@ def fetch_yahoo(
         )
 
     last_error = None
+    attempts_made = 0
 
     for attempt in range(1, MAX_RETRIES + 1):
+        attempts_made = attempt
         try:
             yahoo_symbol = _yahoo_symbol(symbol)
             with _YAHOO_DOWNLOAD_SEMAPHORE:
@@ -105,7 +109,15 @@ def fetch_yahoo(
                 or "429" in error_text
             )
 
-            if attempt >= MAX_RETRIES or (is_auth_error and attempt >= 2):
+            permanent_no_data = (
+                "no data found" in error_text
+                or "possibly delisted" in error_text
+            )
+            if (
+                attempt >= MAX_RETRIES
+                or (is_auth_error and attempt >= 2)
+                or permanent_no_data
+            ):
                 break
 
             delay = (
@@ -117,5 +129,5 @@ def fetch_yahoo(
 
     raise ValueError(
         f"Yahoo Finance failed for {symbol!r} after "
-        f"{MAX_RETRIES} attempts: {last_error}"
+        f"{attempts_made} attempts: {last_error}"
     )
