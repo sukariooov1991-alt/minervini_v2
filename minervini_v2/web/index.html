@@ -1544,33 +1544,54 @@
           const response = await fetch("/api/status");
           if (!response.ok) return;
           const data = await response.json();
-          if (data.session) {
-            setMarketStatus(data.session);
-          }
-          if (Array.isArray(data.cards)) {
-            const completed = !data.scanning
-              && data.progress
-              && data.progress.phase === "completed";
-            applyCardsSnapshot(data.cards, Boolean(completed));
-          }
-          renderProgress(data.progress, Boolean(data.scanning));
-          if (data.scanning) {
-            if (!isScanning) {
-              isScanning = true;
-              if (startScanBtn) startScanBtn.disabled = true;
-            }
-            clearPollTimer();
-            pollTimerId = setTimeout(pollScanStatus, 1000);
-          } else {
-            isScanning = false;
-            isStopping = false;
-            if (startScanBtn) startScanBtn.disabled = false;
-            clearPollTimer();
-          }
+          if (data.session) setMarketStatus(data.session);
         } catch (_) {
           // يعمل محلياً دون خادم عند فتح الملف مباشرة
         }
       }
+
+      async function searchSymbol() {
+        const symbol = String(searchInput.value || "").trim().toUpperCase();
+        if (!symbol) return;
+        activeSearchSymbol = symbol;
+        cardsArea.replaceChildren();
+        const note = document.createElement("div");
+        note.className = "empty-state";
+        note.textContent = "جاري جلب البيانات وتحليل " + symbol + "...";
+        cardsArea.appendChild(note);
+        searchBtn.disabled = true;
+        try {
+          const response = await fetch("/api/analyze", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ symbol })
+          });
+          const data = await response.json();
+          if (!response.ok) throw new Error(data.error || "تعذر تحليل الرمز.");
+          cardsArea.replaceChildren();
+          if (data.card) {
+            upsertCardIncremental(data.card);
+          } else {
+            const message = document.createElement("div");
+            message.className = "empty-state";
+            message.textContent = data.message || "لم ينتج عن التحليل بطاقة لهذا الرمز.";
+            cardsArea.appendChild(message);
+          }
+        } catch (err) {
+          cardsArea.replaceChildren();
+          const message = document.createElement("div");
+          message.className = "empty-state";
+          message.textContent = err.message || "تعذر الاتصال بخدمة التحليل.";
+          cardsArea.appendChild(message);
+        } finally {
+          searchBtn.disabled = false;
+        }
+      }
+
+      searchForm.addEventListener("submit", (event) => {
+        event.preventDefault();
+        searchSymbol();
+      });
 
       async function triggerScan() {
         if (isScanning) return;
