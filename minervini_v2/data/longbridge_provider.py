@@ -194,18 +194,16 @@ class LongbridgeLiveProvider:
         # Longbridge callbacks can be delivered out of order. Reject an older
         # exchange tick before it can roll session state back or overwrite price.
         previous_timestamp = self._latest_quote_timestamps.get(normalized)
-        if (
-            fresh_price is not None
-            and previous_timestamp is not None
-            and timestamp < previous_timestamp
-        ):
+        if previous_timestamp is not None and timestamp < previous_timestamp:
             logger.warning(
                 "LONGBRIDGE_OUT_OF_ORDER_QUOTE_IGNORED | symbol=%s | timestamp=%s | latest_timestamp=%s | price=%s",
                 normalized, timestamp.isoformat(), previous_timestamp.isoformat(), fresh_price,
             )
             return None
-        if fresh_price is not None:
-            self._latest_quote_timestamps[normalized] = timestamp
+        # Track every accepted exchange event, including sparse events without
+        # last_done. Otherwise an older price tick could overwrite newer
+        # high/low/volume/session fields after a newer sparse callback arrived.
+        self._latest_quote_timestamps[normalized] = timestamp
 
         local_timestamp = timestamp.astimezone(ZoneInfo("America/New_York"))
         session_date = local_timestamp.date()
@@ -242,8 +240,16 @@ class LongbridgeLiveProvider:
                     normalized, name, value,
                 )
 
-        # Sparse quote events may carry only volume/high/low. Never forward a
-        # cached last_done as if it were a fresh exchange price tick.
+        # Sparse quote events may carry only volume/high/low. Cache those
+        # fields for the next price tick, but do not recalculate the entry model
+        # with a cached price and a newer timestamp.
+        if not has_fresh_price:
+            logger.info(
+                "LONGBRIDGE_SPARSE_QUOTE_FIELDS_CACHED | symbol=%s | timestamp=%s",
+                normalized, timestamp.isoformat(),
+            )
+            return None
+
         price = fields.get("last_done")
         if price is None:
             logger.warning(
