@@ -1460,7 +1460,12 @@
           }
         } else if (msg.type === "card_added" || msg.type === "card_update") {
           if (msg.card) {
-            upsertCardIncremental(msg.card, msg.live === true);
+            // A live card_update contains recalculated setup fields, not a
+            // separate exchange tick. The raw live_quote event is authoritative
+            // for price/volume and is delivered before the matching model alert.
+            // Merge the card model with the newest buffered raw quote so a
+            // delayed card_update can never roll the displayed price backwards.
+            upsertCardIncremental(msg.card);
           }
         } else if (msg.type === "scan_finished" || msg.type === "scan_stopped") {
           isStopping = false;
