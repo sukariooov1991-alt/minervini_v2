@@ -74,12 +74,17 @@ class WebSocketHub:
         initial_frame: bytes | None = None,
         initial_frames: list[bytes] | None = None,
     ) -> None:
-        outbox: queue.Queue = queue.Queue(maxsize=self._outbox_size)
         # Queue the snapshot and its current quote replay before exposing this
         # client to broadcasts. This guarantees snapshot-first FIFO ordering.
         frames = list(initial_frames or [])
         if initial_frame is not None:
             frames.insert(0, initial_frame)
+        # A reconnect can need one snapshot plus one replay frame per watched
+        # symbol. Size the queue for that initial burst so a large watchlist
+        # cannot fail the WebSocket handshake before the writer starts.
+        outbox: queue.Queue = queue.Queue(
+            maxsize=max(self._outbox_size, len(frames) + 128)
+        )
         for frame in frames:
             outbox.put_nowait(frame)
         with self._lock:
@@ -484,6 +489,20 @@ class ScannerAppState:
 
     def _run_scan_worker(self) -> None:
         logger.info("SERVER_SCAN_WORKER_STARTED")
+        # Keep the last complete dashboard state available for rollback if a
+        # full scan fails after the scanner has cleared its previous results.
+        scanner_snapshot = {
+            "index_df": self.scanner.index_df,
+            "market_status": dict(self.scanner.market_status),
+            "results": dict(self.scanner.results),
+            "stock_data": dict(self.scanner._stock_data),
+            "live_monitors": dict(self.scanner.live_monitors),
+            "breadth_pct": self.scanner.breadth_pct,
+            "breadth_status": dict(self.scanner.breadth_status),
+            "card_order": list(self.scanner._card_order),
+            "saved_cards": dict(self.scanner._saved_cards),
+            "dismissed_symbols": set(self.scanner._dismissed_symbols),
+        }
         try:
             self.scanner.scan_all(stop_callback=self.is_stop_requested)
             logger.info("SERVER_SCAN_WORKER_SCAN_RETURNED | results=%d | cards=%d | monitors=%d", len(self.scanner.results), len(self.scanner.to_ui_cards(include_waiting=True)), len(self.scanner.live_monitors))
@@ -496,6 +515,45 @@ class ScannerAppState:
                 exc,
                 traceback.format_exc(),
             )
+            try:
+                # Remove any subscriptions created by the failed scan before
+                # restoring the last known-good monitor set.
+                subscribed = list(self.scanner.longbridge._subscribed_symbols)
+                if subscribed:
+                    self.scanner.longbridge.unsubscribe_many(subscribed)
+                for symbol in list(self.scanner.live_monitors):
+                    self.scanner.longbridge.unregister_monitor(symbol)
+
+                self.scanner.index_df = scanner_snapshot["index_df"]
+                self.scanner.market_status = scanner_snapshot["market_status"]
+                self.scanner.results = scanner_snapshot["results"]
+                self.scanner._stock_data = scanner_snapshot["stock_data"]
+                self.scanner.live_monitors = scanner_snapshot["live_monitors"]
+                self.scanner.breadth_pct = scanner_snapshot["breadth_pct"]
+                self.scanner.breadth_status = scanner_snapshot["breadth_status"]
+                self.scanner._card_order = scanner_snapshot["card_order"]
+                self.scanner._saved_cards = scanner_snapshot["saved_cards"]
+                self.scanner._dismissed_symbols = scanner_snapshot["dismissed_symbols"]
+
+                for symbol, monitor in self.scanner.live_monitors.items():
+                    self.scanner.longbridge.register_monitor(symbol, monitor)
+                if self.scanner.live_monitors:
+                    try:
+                        self.scanner.longbridge.subscribe_many(
+                            list(self.scanner.live_monitors)
+                        )
+                    except Exception:
+                        logger.exception(
+                            "SERVER_SCAN_ROLLBACK_SUBSCRIBE_FAILED | symbols=%s",
+                            ",".join(self.scanner.live_monitors),
+                        )
+                logger.warning(
+                    "SERVER_SCAN_STATE_RESTORED_AFTER_FAILURE | cards=%d | monitors=%d",
+                    len(self.scanner.get_watchlist_symbols()),
+                    len(self.scanner.live_monitors),
+                )
+            except Exception:
+                logger.exception("SERVER_SCAN_STATE_ROLLBACK_FAILED")
             with self._lock:
                 self._last_error = str(exc)
         finally:

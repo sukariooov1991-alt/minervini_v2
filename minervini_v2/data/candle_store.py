@@ -145,10 +145,10 @@ def _completed_only(df: pd.DataFrame) -> pd.DataFrame:
     if df is None or df.empty:
         return df
 
-    today = today_et()
-    if is_trading_day(today) and now_et().time() < regular_close_time(today):
-        return df[df.index.date < today]
-    return df[df.index.date <= today]
+    # Use the exchange calendar, not the wall-clock date alone: on weekends
+    # and holidays the latest completed session is the prior trading day.
+    latest_completed = _latest_completed_session()
+    return df[df.index.date <= latest_completed]
 
 
 def _latest_completed_session():
@@ -176,6 +176,7 @@ def load_candles(
     symbol: str,
     store_dir: str = DEFAULT_STORE_DIR,
 ) -> pd.DataFrame:
+    _ensure_cache_version(store_dir)
     df = _completed_only(_load_raw(symbol, store_dir))
     if df.empty:
         return df
@@ -217,7 +218,7 @@ def sync_symbol(
     # A complete, current cache is authoritative: no Yahoo request.
     if (
         len(existing) == WINDOW_SIZE
-        and existing.index[-1].date() >= expected_latest
+        and existing.index[-1].date() == expected_latest
     ):
         logger.info("CANDLE_CACHE_HIT | symbol=%s | rows=%d | latest=%s | expected_latest=%s | elapsed_seconds=%.3f", symbol, len(existing), existing.index[-1], expected_latest, time.perf_counter() - started_at)
         return existing.tail(WINDOW_SIZE)

@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 import os
 import re
 import threading
@@ -67,7 +68,7 @@ def is_configured() -> bool:
 def _json_safe(value: Any) -> Any:
     if hasattr(value, "item"):
         try:
-            return value.item()
+            return _json_safe(value.item())
         except (ValueError, TypeError):
             pass
     if hasattr(value, "isoformat"):
@@ -79,6 +80,8 @@ def _json_safe(value: Any) -> Any:
         return {str(k): _json_safe(v) for k, v in value.items()}
     if isinstance(value, (list, tuple)):
         return [_json_safe(v) for v in value]
+    if isinstance(value, float) and not math.isfinite(value):
+        return None
     if value is None or isinstance(value, (str, int, float, bool)):
         return value
     return str(value)
@@ -142,17 +145,23 @@ alternating highs/lows, contraction depth = (swing high - following swing low)
 progressively smaller depths, and generally contracting average volume.
 Breakout is confirmed only when close is above pivot AND latest volume is
 above the 50-bar average reference. Do not label a breakout confirmed unless
-both conditions hold.
+both conditions hold. The successive-contraction volume comparison is
+reported, but VCP readiness is gated by the final contraction's average
+volume being below the 50-bar reference, not by every successive comparison.
 
 PULLBACK review: compare the supplied pullback result with the OHLCV series.
 The scanner uses moving averages 10/20/50, proximity from -2% to +3%, pullback
-depth <=12%, duration 2-15 bars, pullback average volume <=80% of the prior
-50-bar average, and support zones derived from 3-left/3-right swing lows and
-14-bar ATR (zone half-width 0.75 ATR). ATR contraction is optional and disabled
-by default. Resume needs a bullish close, a higher high, at least 0.5% gain
-from prior close, and volume expansion >=1.20x baseline or the configured
-support-resume condition. If a detail cannot be reconstructed exactly, mark
-UNABLE_TO_VERIFY.
+depth <=12%, duration 2-15 bars, and averages up to the last 5 completed
+pullback bars (or the available pullback duration) against 80% of the prior
+50-bar average. Support zones are derived from 3-left/3-right swing lows and
+14-bar ATR (zone half-width 0.75 ATR); support_tested is true only when the
+pullback segment's minimum low lies inside a detected zone. ATR contraction
+is optional and disabled by default. Resume always requires a bullish close,
+a higher high, at least 0.5% gain from prior close, and volume expansion
+>=1.20x baseline, plus either reclaiming the reference MA or resuming from a
+tested support zone. If a detail cannot be reconstructed exactly, mark
+UNABLE_TO_VERIFY. Use the exact Trend Template criterion keys supplied by
+scanner_result_to_audit.trend_template.criteria.
 
 Return a concise JSON object only. status must be MATCH, DISCREPANCY, or
 UNABLE_TO_VERIFY. Include trend_template with score, passed, and a criteria
@@ -282,6 +291,56 @@ def audit_symbol(symbol: str, stock_df, scanner_result: dict) -> dict:
         if isinstance(gemini_trend.get("passed"), bool) and gemini_trend["passed"] != expected_pass:
             audit["status"] = "DISCREPANCY"
             audit.setdefault("discrepancies", []).append("Trend Template pass/fail result differs.")
+
+        expected_criteria = expected_trend.get("criteria") or {}
+        actual_criteria = gemini_trend.get("criteria") or {}
+        missing_criteria = [
+            key for key in expected_criteria
+            if key not in actual_criteria
+        ]
+        mismatched_criteria = [
+            key for key, expected in expected_criteria.items()
+            if key in actual_criteria
+            and isinstance(actual_criteria[key], bool)
+            and actual_criteria[key] != bool(expected)
+        ]
+        if mismatched_criteria:
+            audit["status"] = "DISCREPANCY"
+            audit.setdefault("discrepancies", []).append(
+                "Trend Template criteria differ: " + ", ".join(mismatched_criteria)
+            )
+        elif missing_criteria and audit.get("status") == "MATCH":
+            audit["status"] = "UNABLE_TO_VERIFY"
+            audit.setdefault("discrepancies", []).append(
+                "Gemini did not return all Trend Template criteria: "
+                + ", ".join(missing_criteria)
+            )
+
+        expected_pullback = scanner_result.get("pullback") or {}
+        actual_pullback = audit.get("pullback") or {}
+        for field in ("pullback_active", "resume_signal"):
+            actual_value = actual_pullback.get(field)
+            if (
+                isinstance(actual_value, bool)
+                and actual_value != bool(expected_pullback.get(field))
+            ):
+                audit["status"] = "DISCREPANCY"
+                audit.setdefault("discrepancies", []).append(
+                    f"Pullback {field} differs from scanner result."
+                )
+
+        expected_vcp_state = (scanner_result.get("vcp") or {}).get("pattern_state")
+        actual_vcp_state = (audit.get("vcp") or {}).get("observed_state")
+        if (
+            expected_vcp_state
+            and actual_vcp_state
+            and actual_vcp_state != expected_vcp_state
+            and (audit.get("vcp") or {}).get("review_status") != "UNABLE_TO_VERIFY"
+        ):
+            audit["status"] = "DISCREPANCY"
+            audit.setdefault("discrepancies", []).append(
+                f"VCP state differs: scanner={expected_vcp_state}, Gemini={actual_vcp_state}."
+            )
         return audit
     except urllib.error.HTTPError as exc:
         detail = exc.read().decode("utf-8", errors="replace")[:500]
