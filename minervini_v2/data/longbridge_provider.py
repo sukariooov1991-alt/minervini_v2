@@ -100,7 +100,7 @@ class LongbridgeLiveProvider:
     def subscribe(self, symbol: str) -> None:
         self.subscribe_many([symbol])
 
-    def subscribe_many(self, symbols) -> None:
+    def subscribe_many(self, symbols) -> list[str]:
         normalized_symbols = list(dict.fromkeys(
             self.normalize_symbol(symbol) for symbol in symbols
         ))
