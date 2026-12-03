@@ -79,6 +79,7 @@ def fetch_yahoo(
 ) -> pd.DataFrame:
     try:
         import yfinance as yf
+        from yfinance.exceptions import YFRateLimitError
     except ImportError as exc:
         raise ImportError(
             "yfinance is not installed. Install it with:\n"
@@ -100,19 +101,26 @@ def fetch_yahoo(
             yahoo_symbol = _yahoo_symbol(symbol)
             with _YAHOO_DOWNLOAD_SEMAPHORE:
                 _wait_for_yahoo_cooldown()
-                df = yf.download(
-                    yahoo_symbol,
+                ticker = yf.Ticker(yahoo_symbol)
+                df = ticker.history(
                     period=period,
                     interval=interval,
                     auto_adjust=auto_adjust,
-                    progress=False,
-                    threads=False,
+                    actions=False,
+                    prepost=False,
                     timeout=20,
+                    raise_errors=True,
                 )
 
             if df is None or df.empty:
+                history_error = getattr(
+                    getattr(ticker, "_price_history", None),
+                    "_last_error",
+                    None,
+                )
+                detail = f": {history_error}" if history_error else ""
                 raise ValueError(
-                    f"Yahoo Finance returned no data for {symbol!r}"
+                    f"Yahoo Finance returned no data for {symbol!r}{detail}"
                 )
 
             return _flatten_yahoo_columns(df, symbol)
@@ -127,7 +135,8 @@ def fetch_yahoo(
                 or "invalid crumb" in error_text
             )
             is_rate_limit = (
-                "too many requests" in error_text
+                isinstance(exc, YFRateLimitError)
+                or "too many requests" in error_text
                 or "rate limited" in error_text
                 or "429" in error_text
             )
@@ -136,10 +145,12 @@ def fetch_yahoo(
                 "no data found" in error_text
                 or "possibly delisted" in error_text
             )
+            empty_response = "returned no data" in error_text
             if (
                 attempt >= MAX_RETRIES
                 or (is_auth_error and attempt >= 2)
                 or permanent_no_data
+                or (empty_response and attempt >= 2)
             ):
                 break
 
