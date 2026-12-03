@@ -155,7 +155,7 @@ def check_market_regime(
             f"weak market breadth ({float(breadth_pct):.1f}% < {min_breadth_pct}%)"
         )
     elif not breadth_available:
-        result["reasons"].append("market breadth unavailable; entry permission is blocked")
+        result["reasons"].append("market breadth unavailable; market context is incomplete")
 
     favorable = bool(
         above_200
