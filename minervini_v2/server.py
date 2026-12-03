@@ -892,6 +892,46 @@ def create_handler(state: ScannerAppState) -> Callable[..., SimpleHTTPRequestHan
 
         def do_POST(self) -> None:
             path = self.path.split("?", 1)[0]
+            if path == "/api/analyze":
+                try:
+                    content_len = int(self.headers.get("Content-Length", "0") or "0")
+                    body = self.rfile.read(content_len).decode("utf-8") if content_len > 0 else "{}"
+                    payload = json.loads(body or "{}")
+                    symbol = str(payload.get("symbol") or "").strip()
+                    if not symbol:
+                        self._send_json({"error": "أدخل رمز السهم أولاً."}, status=400)
+                        return
+                    if len(symbol) > 24 or any(ch.isspace() for ch in symbol):
+                        self._send_json({"error": "رمز السهم غير صالح."}, status=400)
+                        return
+                    if state._scanning:
+                        self._send_json({"error": "الفحص الآلي ما زال يعمل؛ أعد المحاولة بعد انتهائه."}, status=409)
+                        return
+                    canonical = state.scanner._canonical_symbol(symbol)
+                    result = state.scanner.scan_symbol(canonical)
+                    card = state.scanner.build_card_for_symbol(canonical, include_waiting=True)
+                    message = None
+                    if card is None:
+                        message = result.get("reason") or (
+                            "لم يستوفِ الرمز شروط الظهور في بطاقة التحليل."
+                            if result.get("stage") == "TREND_TEMPLATE_FAILED"
+                            else "تعذر إنشاء بطاقة لهذا الرمز."
+                        )
+                    self._send_json({
+                        "symbol": canonical,
+                        "stage": result.get("stage"),
+                        "card": card,
+                        "message": message,
+                        "session": state.current_session(),
+                    }, status=200)
+                except Exception as exc:
+                    logger.error(
+                        "خطأ في تحليل رمز يدوي | الموقع: MinerviniRequestHandler.do_POST (/api/analyze) | السبب: %s\\n%s",
+                        exc,
+                        traceback.format_exc(),
+                    )
+                    self._send_json({"error": str(exc)}, status=500)
+                return
             if path == "/api/scan":
                 try:
                     data = state.start_scan_async()
