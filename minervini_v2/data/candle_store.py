@@ -145,10 +145,10 @@ def _completed_only(df: pd.DataFrame) -> pd.DataFrame:
     if df is None or df.empty:
         return df
 
-    today = today_et()
-    if is_trading_day(today) and now_et().time() < regular_close_time(today):
-        return df[df.index.date < today]
-    return df[df.index.date <= today]
+    # Use the exchange calendar, not the wall-clock date alone: on weekends
+    # and holidays the latest completed session is the prior trading day.
+    latest_completed = _latest_completed_session()
+    return df[df.index.date <= latest_completed]
 
 
 def _latest_completed_session():
