@@ -928,6 +928,7 @@ class MinerviniScanner:
         vcp_ok = item.get("setup_path") == "VCP_PATH" or (vcp.get("pattern_state") in {"VCP_READY", "VCP_BREAKOUT"})
         pullback_ok = item.get("setup_path") == "PULLBACK_PATH" or bool(pullback.get("pullback_active"))
         is_ready = stage == "READY_FOR_LIVE_MONITORING"
+        live_monitor_active = bool(item.get("live_monitor_created"))
 
         card_payload = {
             "symbol": canonical,
@@ -938,7 +939,13 @@ class MinerviniScanner:
             "change_text": change_text,
             "volume": volume,
             "confirmed": bool(is_ready),
-            "status_label": "تأكيد ✓" if is_ready else "متابعة",
+            "status_label": (
+                "تأكيد ✓" if live_monitor_active
+                else "تأكيد — دون سعر حي" if is_ready
+                else "متابعة"
+            ),
+            "live_monitor_active": live_monitor_active,
+            "live_monitor_error": item.get("live_monitor_error"),
             "market_favorable": market_fav,
             "market_label": "صاعد ↑" if market_fav else "حذر",
             "trend_ok": trend_ok,
