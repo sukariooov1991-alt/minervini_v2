@@ -830,7 +830,28 @@ class MinerviniScanner:
                 return dict(self._saved_cards[canonical])
             return None
         stage = item.get("stage")
-        if stage in {"DATA_ERROR", "MARKET_DATA_ERROR", "ANALYSIS_ERROR", "TREND_TEMPLATE_FAILED"}:
+        if stage in {"DATA_ERROR", "MARKET_DATA_ERROR", "ANALYSIS_ERROR"}:
+            # A temporary provider/analysis failure is not proof that a
+            # previously qualified candidate has failed the strategy. Keep
+            # its last known card visible, explicitly marked as stale, until
+            # fresh data can confirm or reject it.
+            saved = self._saved_cards.get(canonical)
+            if saved is None:
+                return None
+            stale_card = dict(saved)
+            stale_card.update({
+                "stage": "STALE_DATA",
+                "confirmed": False,
+                "status_label": "بيانات قديمة",
+                "ready_title": "تعذر تحديث البيانات",
+                "ready_subtitle": (
+                    item.get("reason")
+                    or "تعذر تحديث بيانات السهم؛ الحالة السابقة محفوظة مؤقتاً."
+                ),
+                "data_stale": True,
+            })
+            return stale_card
+        if stage == "TREND_TEMPLATE_FAILED":
             return None
         if not include_waiting and stage != "READY_FOR_LIVE_MONITORING":
             return None
@@ -945,14 +966,23 @@ class MinerviniScanner:
         return cards
 
     def _reconcile_saved_cards(self) -> None:
-        """Drop persisted cards that are no longer eligible after a full scan."""
+        """Reconcile confirmed eligibility without deleting cards on transient failures."""
         eligible = set(self.get_watchlist_symbols())
+        transient_failures = {
+            symbol
+            for symbol, result in self.results.items()
+            if result.get("stage") in {
+                "DATA_ERROR", "MARKET_DATA_ERROR", "ANALYSIS_ERROR"
+            }
+            and symbol in self._saved_cards
+        }
+        keep = eligible | transient_failures
         for symbol in list(self._saved_cards):
-            if symbol not in eligible:
+            if symbol not in keep:
                 self._saved_cards.pop(symbol, None)
         self._card_order = [
             symbol for symbol in self._card_order
-            if symbol in eligible
+            if symbol in keep
         ]
 
     def get_qualified_symbols(self) -> list[str]:
