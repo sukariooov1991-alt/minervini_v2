@@ -2,6 +2,7 @@
 Yahoo Finance historical daily-candle provider.
 """
 
+import random
 import time
 import threading
 import pandas as pd
@@ -47,6 +48,26 @@ def _flatten_yahoo_columns(df: pd.DataFrame, requested_symbol: str) -> pd.DataFr
 MAX_RETRIES = 4
 RETRY_DELAY_SECONDS = 2
 _YAHOO_DOWNLOAD_SEMAPHORE = threading.BoundedSemaphore(2)
+_YAHOO_RATE_LIMIT_LOCK = threading.Lock()
+_YAHOO_COOLDOWN_UNTIL = 0.0
+
+
+def _wait_for_yahoo_cooldown() -> None:
+    while True:
+        with _YAHOO_RATE_LIMIT_LOCK:
+            delay = _YAHOO_COOLDOWN_UNTIL - time.monotonic()
+        if delay <= 0:
+            return
+        time.sleep(delay)
+
+
+def _extend_yahoo_cooldown(delay_seconds: float) -> None:
+    global _YAHOO_COOLDOWN_UNTIL
+    with _YAHOO_RATE_LIMIT_LOCK:
+        _YAHOO_COOLDOWN_UNTIL = max(
+            _YAHOO_COOLDOWN_UNTIL,
+            time.monotonic() + max(0.0, delay_seconds) + random.uniform(0.0, 1.0),
+        )
 
 
 def fetch_yahoo(
@@ -77,6 +98,7 @@ def fetch_yahoo(
         try:
             yahoo_symbol = _yahoo_symbol(symbol)
             with _YAHOO_DOWNLOAD_SEMAPHORE:
+                _wait_for_yahoo_cooldown()
                 df = yf.download(
                     yahoo_symbol,
                     period=period,
@@ -125,7 +147,13 @@ def fetch_yahoo(
                 if is_rate_limit
                 else RETRY_DELAY_SECONDS * (2 ** (attempt - 1))
             )
-            time.sleep(delay)
+            if is_rate_limit:
+                # A 429 is a provider-wide signal, not a per-symbol failure.
+                # Pause all workers so they do not retry in lockstep and
+                # immediately trigger another rate limit.
+                _extend_yahoo_cooldown(delay)
+            else:
+                time.sleep(delay)
 
     raise ValueError(
         f"Yahoo Finance failed for {symbol!r} after "
