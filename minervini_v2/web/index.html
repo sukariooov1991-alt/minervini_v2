@@ -795,6 +795,7 @@
       const searchForm = document.getElementById("symbolSearchForm");
       const searchInput = document.getElementById("symbolSearchInput");
       const searchBtn = document.getElementById("symbolSearchBtn");
+      const startScanBtn = null;
       let activeSearchSymbol = null;
       const progressBox = document.getElementById("progressBox");
       const progressMessage = document.getElementById("progressMessage");
@@ -1312,7 +1313,7 @@
       function upsertCardIncremental(item, isLiveQuote = false) {
         if (!item || typeof item !== "object") return;
         const symbol = String(item.symbol || "AAPL").toUpperCase();
-        if (dismissedSymbols.has(symbol) || (activeSearchSymbol && symbol !== activeSearchSymbol)) return;
+        if (dismissedSymbols.has(symbol) || !activeSearchSymbol || symbol !== activeSearchSymbol) return;
 
         const nextItem = { ...item };
         if (isLiveQuote) {
@@ -1387,7 +1388,7 @@
           if (msg.session) setMarketStatus(msg.session);
         } else if (msg.type === "snapshot") {
           if (Array.isArray(msg.cards)) {
-            applyCardsSnapshot(msg.cards.filter((item) => !activeSearchSymbol || String(item.symbol || "").toUpperCase() === activeSearchSymbol), false);
+            applyCardsSnapshot(msg.cards.filter((item) => activeSearchSymbol && String(item.symbol || "").toUpperCase() === activeSearchSymbol), false);
           }
           renderProgress(msg.progress, Boolean(msg.scanning));
           if (typeof msg.scanning === "boolean") {
