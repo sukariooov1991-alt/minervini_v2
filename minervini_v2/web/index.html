@@ -1410,7 +1410,7 @@
         } else if (msg.type === "progress") {
           if (typeof msg.scanning === "boolean") {
             isScanning = msg.scanning;
-            startScanBtn.disabled = isScanning;
+            if (startScanBtn) startScanBtn.disabled = isScanning;
           }
           renderProgress(msg.progress, isScanning);
         } else if (msg.type === "live_quote") {
@@ -1564,7 +1564,7 @@
           } else {
             isScanning = false;
             isStopping = false;
-            startScanBtn.disabled = false;
+            if (startScanBtn) startScanBtn.disabled = false;
             clearPollTimer();
           }
         } catch (_) {
@@ -1576,7 +1576,7 @@
         if (isScanning) return;
         isStopping = false;
         isScanning = true;
-        startScanBtn.disabled = true;
+        if (startScanBtn) startScanBtn.disabled = true;
         // Keep the previous completed scan visible until fresh results arrive.
         // A fresh full scan is a new eligibility cycle: allow previously
         // dismissed candidates to reappear if they qualify again.
@@ -1629,7 +1629,7 @@
           clearTimeout(reqTimeout);
           if (!pollTimerId && !isStopping) {
             isScanning = false;
-            startScanBtn.disabled = false;
+            if (startScanBtn) startScanBtn.disabled = false;
           }
           scanAbortController = null;
         }
@@ -1640,7 +1640,7 @@
         isStopping = true;
         clearPollTimer();
         isScanning = true;
-        startScanBtn.disabled = true;
+        if (startScanBtn) startScanBtn.disabled = true;
         renderProgress(
           { active: true, phase: "stopping", message: "جارٍ إيقاف الفحص...", current_symbol: null },
           true
@@ -1653,7 +1653,7 @@
             if (!data.scanning) {
               isScanning = false;
               isStopping = false;
-              startScanBtn.disabled = false;
+              if (startScanBtn) startScanBtn.disabled = false;
             } else {
               pollTimerId = setTimeout(pollScanStatus, 1000);
             }
