@@ -16,9 +16,10 @@ def _yahoo_symbol(symbol: str) -> str:
         value = value[:-3]
     if "." in value and not value.startswith("^"):
         base, suffix = value.rsplit(".", 1)
-        # Yahoo uses a hyphen for US share-class tickers (BRK.B ->
-        # BRK-B). Preserve multi-letter exchange suffixes such as .TO or .L.
-        if suffix.isalpha() and len(suffix) == 1:
+        # Yahoo uses a hyphen for common US share classes (BRK.B -> BRK-B).
+        # Other suffixes, including .L, .TO and .HK, identify exchanges and
+        # must remain dotted.
+        if suffix.upper() in {"A", "B"}:
             return f"{base}-{suffix}"
     return value
 
