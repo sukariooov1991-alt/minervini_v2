@@ -1405,7 +1405,6 @@
         if (msg.type === "market_session") {
           if (msg.session) setMarketStatus(msg.session);
         } else if (msg.type === "snapshot") {
-          if (msg.scanning) clearDisplayedCards();
           if (Array.isArray(msg.cards)) {
             applyCardsSnapshot(msg.cards, false);
           }
@@ -1419,9 +1418,7 @@
             removeCardElement(msg.symbol, false, false);
           }
         } else if (msg.type === "scan_started") {
-          // Hide the previous display while the new scan runs. Persisted cards
-          // remain saved and fresh cards arrive after the scan is complete.
-          clearDisplayedCards(true);
+          // Keep the last completed scan visible until the new scan snapshot arrives.
           isScanning = true;
           startScanBtn.disabled = true;
           renderProgress(
@@ -1535,7 +1532,6 @@
           if (response.ok) {
             const data = await response.json();
             if (data.session) setMarketStatus(data.session);
-            if (data.scanning) clearDisplayedCards();
             if (Array.isArray(data.cards)) {
               const completed = !data.scanning
                 && data.progress
@@ -1569,7 +1565,6 @@
           if (data.session) {
             setMarketStatus(data.session);
           }
-          if (data.scanning) clearDisplayedCards();
           if (Array.isArray(data.cards)) {
             const completed = !data.scanning
               && data.progress
@@ -1600,7 +1595,7 @@
         isStopping = false;
         isScanning = true;
         startScanBtn.disabled = true;
-        clearDisplayedCards(true);
+        // Keep the previous completed scan visible until fresh results arrive.
         // A fresh full scan is a new eligibility cycle: allow previously
         // dismissed candidates to reappear if they qualify again.
         dismissedSymbols.clear();
