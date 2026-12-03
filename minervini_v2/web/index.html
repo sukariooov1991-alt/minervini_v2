@@ -133,61 +133,59 @@
       background-color: var(--accent-red);
     }
 
-    .action-grid {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 12px;
+    .symbol-search {
+      display: flex;
+      align-items: stretch;
+      gap: 8px;
       width: 100%;
     }
 
-    .action-btn {
-      width: 100%;
+    .symbol-search input {
+      flex: 1;
+      min-width: 0;
       min-height: 46px;
-      padding: 11px 14px;
-      border: none;
+      padding: 10px 14px;
+      border: 1px solid var(--border-subtle);
       border-radius: 10px;
-      font-family: inherit;
-      font-size: 0.98rem;
-      font-weight: 600;
-      color: #ffffff;
-      cursor: pointer;
+      background: var(--bg-card);
+      color: var(--text-main);
+      font: inherit;
+      direction: ltr;
+      text-align: left;
+      outline: none;
+    }
+
+    .symbol-search input:focus {
+      border-color: var(--accent-blue-text);
+    }
+
+    .symbol-search button {
+      width: 48px;
+      min-width: 48px;
+      min-height: 46px;
+      border: 0;
+      border-radius: 10px;
+      background: var(--btn-scan-bg);
+      color: #fff;
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      transition: background-color 0.15s ease, transform 0.08s ease, opacity 0.15s ease;
+      cursor: pointer;
     }
 
-    .action-btn:active {
-      transform: scale(0.985);
-    }
-
-    .action-btn:disabled {
+    .symbol-search button:disabled {
       opacity: 0.55;
-      cursor: not-allowed;
+      cursor: wait;
     }
 
-    .btn-stop {
-      background-color: var(--btn-stop-bg);
-    }
-
-    .btn-stop:hover:not(:disabled) {
-      background-color: var(--btn-stop-hover);
-    }
-
-    .btn-stop:active:not(:disabled) {
-      background-color: var(--btn-stop-active);
-    }
-
-    .btn-scan {
-      background-color: var(--btn-scan-bg);
-    }
-
-    .btn-scan:hover:not(:disabled) {
-      background-color: var(--btn-scan-hover);
-    }
-
-    .btn-scan:active:not(:disabled) {
-      background-color: var(--btn-scan-active);
+    .symbol-search button svg {
+      width: 21px;
+      height: 21px;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 2;
+      stroke-linecap: round;
+      stroke-linejoin: round;
     }
 
         .progress-box {
@@ -758,10 +756,6 @@
     }
 
     @media (max-width: 360px) {
-      .action-grid {
-        grid-template-columns: 1fr;
-      }
-
       .market-pill {
         width: 100%;
         justify-content: center;
@@ -783,28 +777,12 @@
         </div>
       </div>
 
-      <div class="action-grid">
-        <button id="stopScanBtn" type="button" class="action-btn btn-stop">
-          إيقاف الفحص
+      <form id="symbolSearchForm" class="symbol-search" autocomplete="off">
+        <input id="symbolSearchInput" type="text" name="symbol" placeholder="اكتب رمز السهم مثل AAPL" aria-label="رمز السهم" required />
+        <button id="symbolSearchBtn" type="submit" aria-label="بحث عن السهم" title="بحث">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"></circle><path d="m16 16 5 5"></path></svg>
         </button>
-        <button id="startScanBtn" type="button" class="action-btn btn-scan">
-          فحص
-        </button>
-      </div>
-
-      <div id="progressBox" class="progress-box" role="region" aria-label="شريط تقدم الفحص">
-        <div class="progress-top">
-          <div class="progress-status-group">
-            <span class="spinner-dot" aria-hidden="true"></span>
-            <span id="progressMessage" class="progress-msg">جاري الفحص</span>
-            <span id="progressSymbol" class="progress-symbol" style="display:none;"></span>
-          </div>
-          <span id="progressCounter" class="progress-counter">0/553 (0%)</span>
-        </div>
-        <div class="progress-track">
-          <div id="progressFill" class="progress-fill"></div>
-        </div>
-      </div>
+      </form>
 
       <section id="cardsArea" class="cards-area" aria-label="بطاقات الأسهم"></section>
     </main>
@@ -814,8 +792,10 @@
     (function () {
       const marketDot = document.getElementById("marketDot");
       const marketStatusText = document.getElementById("marketStatusText");
-      const startScanBtn = document.getElementById("startScanBtn");
-      const stopScanBtn = document.getElementById("stopScanBtn");
+      const searchForm = document.getElementById("symbolSearchForm");
+      const searchInput = document.getElementById("symbolSearchInput");
+      const searchBtn = document.getElementById("symbolSearchBtn");
+      let activeSearchSymbol = null;
       const progressBox = document.getElementById("progressBox");
       const progressMessage = document.getElementById("progressMessage");
       const progressSymbol = document.getElementById("progressSymbol");
@@ -894,6 +874,7 @@
       }
 
       function renderProgress(prog, fallbackRunning) {
+        if (!progressBox) return;
         const p = prog && typeof prog === "object" ? prog : {};
         const running = Boolean(fallbackRunning || p.active);
         const phase = p.phase || (running ? "analyzing" : "idle");
@@ -1331,7 +1312,7 @@
       function upsertCardIncremental(item, isLiveQuote = false) {
         if (!item || typeof item !== "object") return;
         const symbol = String(item.symbol || "AAPL").toUpperCase();
-        if (dismissedSymbols.has(symbol)) return;
+        if (dismissedSymbols.has(symbol) || (activeSearchSymbol && symbol !== activeSearchSymbol)) return;
 
         const nextItem = { ...item };
         if (isLiveQuote) {
@@ -1406,12 +1387,12 @@
           if (msg.session) setMarketStatus(msg.session);
         } else if (msg.type === "snapshot") {
           if (Array.isArray(msg.cards)) {
-            applyCardsSnapshot(msg.cards, false);
+            applyCardsSnapshot(msg.cards.filter((item) => !activeSearchSymbol || String(item.symbol || "").toUpperCase() === activeSearchSymbol), false);
           }
           renderProgress(msg.progress, Boolean(msg.scanning));
           if (typeof msg.scanning === "boolean") {
             isScanning = msg.scanning;
-            startScanBtn.disabled = isScanning;
+            if (startScanBtn) startScanBtn.disabled = isScanning;
           }
         } else if (msg.type === "card_removed") {
           if (msg.symbol) {
@@ -1420,7 +1401,7 @@
         } else if (msg.type === "scan_started") {
           // Keep the last completed scan visible until the new scan snapshot arrives.
           isScanning = true;
-          startScanBtn.disabled = true;
+          if (startScanBtn) startScanBtn.disabled = true;
           renderProgress(
             msg.progress || { active: true, phase: "market", message: "جاري الفحص", scanned_count: 0, total_count: 553, percent: 2 },
             true
@@ -1470,7 +1451,7 @@
             applyCardsSnapshot(msg.cards, true);
           }
           isScanning = false;
-          startScanBtn.disabled = false;
+          if (startScanBtn) startScanBtn.disabled = false;
           clearPollTimer();
           renderProgress(msg.progress, false);
         }
@@ -1542,7 +1523,7 @@
             if (!data.scanning) {
               isScanning = false;
               isStopping = false;
-              startScanBtn.disabled = false;
+              if (startScanBtn) startScanBtn.disabled = false;
               clearPollTimer();
               return;
             }
@@ -1575,7 +1556,7 @@
           if (data.scanning) {
             if (!isScanning) {
               isScanning = true;
-              startScanBtn.disabled = true;
+              if (startScanBtn) startScanBtn.disabled = true;
             }
             clearPollTimer();
             pollTimerId = setTimeout(pollScanStatus, 1000);
@@ -1683,11 +1664,9 @@
         }
       }
 
-      startScanBtn.addEventListener("click", triggerScan);
-      stopScanBtn.addEventListener("click", stopScan);
 
       // The server supplies the authoritative session from market_time.py.
-      loadPersistedState();
+      // Cards are loaded only after the user searches for a symbol.
       connectWebSocket();
       refreshStatus();
       // Refresh the exchange session label periodically so it advances
