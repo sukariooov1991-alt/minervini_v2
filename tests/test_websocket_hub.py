@@ -10,8 +10,10 @@ class SlowSocket:
         self.send_started = threading.Event()
         self.release_send = threading.Event()
         self.closed = False
+        self.sent_frames = []
 
     def sendall(self, payload):
+        self.sent_frames.append(payload)
         self.send_started.set()
         self.release_send.wait(timeout=2)
         if self.closed:
@@ -51,15 +53,21 @@ class WebSocketHubTests(unittest.TestCase):
         quote = WebSocketHub._encode_text_frame('{"type":"live_quote","price":12.5}')
         hub.register(conn, initial_frames=[snapshot, quote])
         try:
+            # The writer consumes the first frame asynchronously. Hold its
+            # sendall call so the test can verify the in-flight snapshot and
+            # inspect the remaining FIFO queue without racing the writer.
+            self.assertTrue(conn.send_started.wait(timeout=1))
+            self.assertEqual(conn.sent_frames[0], snapshot)
+
             with hub._lock:
                 outbox = hub._outboxes[conn]
-            self.assertEqual(outbox.get_nowait(), snapshot)
-            self.assertEqual(outbox.get_nowait(), quote)
-
             update = WebSocketHub._encode_text_frame('{"type":"card_update"}')
             hub.broadcast({"type": "card_update"})
+
+            self.assertEqual(outbox.get_nowait(), quote)
             self.assertEqual(outbox.get_nowait(), update)
         finally:
+            conn.release_send.set()
             hub.close_all()
 
 
