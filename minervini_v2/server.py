@@ -68,12 +68,20 @@ class WebSocketHub:
             header.extend(struct.pack("!Q", length))
         return bytes(header) + data
 
-    def register(self, conn: socket.socket, initial_frame: bytes | None = None) -> None:
+    def register(
+        self,
+        conn: socket.socket,
+        initial_frame: bytes | None = None,
+        initial_frames: list[bytes] | None = None,
+    ) -> None:
         outbox: queue.Queue = queue.Queue(maxsize=self._outbox_size)
-        # Queue the initial snapshot before exposing this client to broadcasts.
-        # This guarantees snapshot-first FIFO ordering for every new browser.
+        # Queue the snapshot and its current quote replay before exposing this
+        # client to broadcasts. This guarantees snapshot-first FIFO ordering.
+        frames = list(initial_frames or [])
         if initial_frame is not None:
-            outbox.put_nowait(initial_frame)
+            frames.insert(0, initial_frame)
+        for frame in frames:
+            outbox.put_nowait(frame)
         with self._lock:
             self._clients.add(conn)
             self._send_locks.setdefault(conn, threading.Lock())
@@ -307,23 +315,27 @@ class ScannerAppState:
         )
         self.ws_hub.broadcast(payload)
 
+    def _latest_live_quote_messages(self, symbols) -> list[Dict[str, Any]]:
+        """Build current quote events for the requested symbols without broadcasting."""
+        with self._lock:
+            quotes = [
+                {
+                    "type": "live_quote",
+                    "symbol": symbol,
+                    **dict(self._latest_live_quotes[symbol]),
+                }
+                for symbol in dict.fromkeys(symbols)
+                if symbol in self._latest_live_quotes
+            ]
+        return quotes
+
     def _replay_latest_live_quotes(self, symbols) -> None:
         """Apply ticks buffered during scanning after the browser has its cards."""
-        with self._lock:
-            quotes = {
-                symbol: dict(self._latest_live_quotes[symbol])
-                for symbol in symbols
-                if symbol in self._latest_live_quotes
-            }
-        for symbol, quote in quotes.items():
-            self.ws_hub.broadcast({
-                "type": "live_quote",
-                "symbol": symbol,
-                **quote,
-            })
+        for message in self._latest_live_quote_messages(symbols):
+            self.ws_hub.broadcast(message)
             logger.info(
                 "SERVER_LIVE_QUOTE_REPLAYED_AFTER_SCAN | symbol=%s | price=%s | timestamp=%s",
-                symbol, quote.get("price"), quote.get("timestamp"),
+                message.get("symbol"), message.get("price"), message.get("timestamp"),
             )
 
     def _start_emitter(self) -> None:
@@ -707,10 +719,28 @@ def _handle_ws_upgrade(handler: SimpleHTTPRequestHandler, state: ScannerAppState
         "cards": snap_data.get("cards", []),
     }
     try:
-        initial_frame = WebSocketHub._encode_text_frame(
-            json.dumps(init_msg, ensure_ascii=False, default=str)
+        initial_frames = [
+            WebSocketHub._encode_text_frame(
+                json.dumps(init_msg, ensure_ascii=False, default=str)
+            )
+        ]
+        # A browser reload loses its in-memory quote cache. Queue the latest
+        # server-held exchange ticks immediately after its snapshot so prices
+        # are restored on reconnect without waiting for another market tick.
+        quote_messages = state._latest_live_quote_messages(
+            card.get("symbol") for card in init_msg["cards"] if card.get("symbol")
         )
-        state.ws_hub.register(conn, initial_frame=initial_frame)
+        initial_frames.extend(
+            WebSocketHub._encode_text_frame(
+                json.dumps(message, ensure_ascii=False, default=str)
+            )
+            for message in quote_messages
+        )
+        logger.info(
+            "BROWSER_WS_INITIAL_LIVE_QUOTES_QUEUED | count=%d",
+            len(quote_messages),
+        )
+        state.ws_hub.register(conn, initial_frames=initial_frames)
         while not state._emitter_stop.is_set():
             hdr = _recv_exact(conn, 2)
             if hdr is None:
