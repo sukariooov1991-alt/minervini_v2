@@ -108,18 +108,51 @@ class LongbridgeLiveProvider:
             symbol for symbol in normalized_symbols
             if symbol not in self._subscribed_symbols
         ]
-        if not pending:
-            return
         logger = logging.getLogger("minervini_v2.longbridge")
-        logger.info("LONGBRIDGE_SUBSCRIBE_REQUEST | count=%d | symbols=%s", len(pending), ",".join(pending))
-        self._ensure_context()
-        try:
-            self._context.subscribe(pending, [self._sub_type])
-        except Exception:
-            logger.exception("LONGBRIDGE_SUBSCRIBE_FAILED | count=%d | symbols=%s", len(pending), ",".join(pending))
-            raise
-        self._subscribed_symbols.update(pending)
-        logger.info("LONGBRIDGE_SUBSCRIBE_ACCEPTED | count=%d | symbols=%s", len(pending), ",".join(pending))
+        if not pending:
+            return [
+                self._symbol_aliases.get(symbol, self.canonical_symbol(symbol))
+                for symbol in normalized_symbols
+                if symbol in self._subscribed_symbols
+            ]
+
+        # Longbridge limits both a single subscribe request and the total
+        # account subscription set to 500 symbols.
+        available = max(0, 500 - len(self._subscribed_symbols))
+        accepted_candidates = pending[:available]
+        skipped = pending[available:]
+        if skipped:
+            logger.warning(
+                "LONGBRIDGE_SUBSCRIPTION_CAP_REACHED | accepted=%d | skipped=%d | account_limit=500",
+                len(accepted_candidates), len(skipped),
+            )
+
+        if accepted_candidates:
+            logger.info("LONGBRIDGE_SUBSCRIBE_REQUEST | count=%d | symbols=%s", len(accepted_candidates), ",".join(accepted_candidates))
+            self._ensure_context()
+            newly_added = []
+            try:
+                for offset in range(0, len(accepted_candidates), 500):
+                    batch = accepted_candidates[offset:offset + 500]
+                    self._context.subscribe(batch, [self._sub_type])
+                    self._subscribed_symbols.update(batch)
+                    newly_added.extend(batch)
+            except Exception:
+                logger.exception("LONGBRIDGE_SUBSCRIBE_FAILED | count=%d | symbols=%s", len(newly_added), ",".join(newly_added))
+                if newly_added:
+                    try:
+                        self._context.unsubscribe(newly_added, [self._sub_type])
+                        self._subscribed_symbols.difference_update(newly_added)
+                    except Exception:
+                        logger.exception("LONGBRIDGE_PARTIAL_SUBSCRIBE_CLEANUP_FAILED")
+                raise
+            logger.info("LONGBRIDGE_SUBSCRIBE_ACCEPTED | count=%d | symbols=%s", len(newly_added), ",".join(newly_added))
+
+        return [
+            self._symbol_aliases.get(symbol, self.canonical_symbol(symbol))
+            for symbol in normalized_symbols
+            if symbol in self._subscribed_symbols
+        ]
 
     def unsubscribe(self, symbol: str) -> None:
         self.unsubscribe_many([symbol])
@@ -132,21 +165,27 @@ class LongbridgeLiveProvider:
             symbol for symbol in normalized_symbols
             if symbol in self._subscribed_symbols
         ]
+        if self._context is None:
+            self._subscribed_symbols.difference_update(normalized_symbols)
+        else:
+            logger = logging.getLogger("minervini_v2.longbridge")
+            for offset in range(0, len(pending), 500):
+                batch = pending[offset:offset + 500]
+                try:
+                    self._context.unsubscribe(batch, [self._sub_type])
+                except Exception as exc:
+                    logger.warning(
+                        "تعذر إلغاء اشتراكات الأسهم اللحظية | الموقع: LongbridgeLiveProvider.unsubscribe_many | الرموز: %s | السبب: %s",
+                        ",".join(batch),
+                        exc,
+                    )
+                else:
+                    self._subscribed_symbols.difference_update(batch)
         for normalized in normalized_symbols:
-            self._subscribed_symbols.discard(normalized)
-            self._latest_fields.pop(normalized, None)
-            self._session_dates.pop(normalized, None)
-            self._latest_quote_timestamps.pop(normalized, None)
-        if self._context is None or not pending:
-            return
-        try:
-            self._context.unsubscribe(pending, [self._sub_type])
-        except Exception as exc:
-            logging.getLogger("minervini_v2.longbridge").warning(
-                "تعذر إلغاء اشتراكات الأسهم اللحظية | الموقع: LongbridgeLiveProvider.unsubscribe_many | الرموز: %s | السبب: %s",
-                ",".join(pending),
-                exc,
-            )
+            if normalized not in self._subscribed_symbols:
+                self._latest_fields.pop(normalized, None)
+                self._session_dates.pop(normalized, None)
+                self._latest_quote_timestamps.pop(normalized, None)
 
     def _on_quote(self, symbol: str, event: object) -> None:
         logger = logging.getLogger("minervini_v2.longbridge")
@@ -327,8 +366,16 @@ class LongbridgeLiveProvider:
         if self.on_alert is not None:
             canonical = self._symbol_aliases.get(normalized, self.canonical_symbol(normalized))
             logger.info("LONGBRIDGE_ALERT_CALLBACK_CALL | symbol=%s | canonical=%s | alert_type=%s", normalized, canonical, type(alert).__name__)
-            self.on_alert(canonical, alert)
-            logger.info("LONGBRIDGE_ALERT_CALLBACK_RETURNED | symbol=%s", canonical)
+            try:
+                self.on_alert(canonical, alert)
+            except Exception:
+                logger.exception(
+                    "LONGBRIDGE_ALERT_CALLBACK_FAILED | symbol=%s | alert_type=%s",
+                    canonical,
+                    type(alert).__name__,
+                )
+            else:
+                logger.info("LONGBRIDGE_ALERT_CALLBACK_RETURNED | symbol=%s", canonical)
         else:
             logger.warning("LONGBRIDGE_ALERT_CALLBACK_MISSING | symbol=%s", normalized)
         return alert
