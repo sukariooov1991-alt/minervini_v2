@@ -1,3 +1,166 @@
+"""Longbridge live quote adapter (Yahoo remains the historical data source)."""
+
+from __future__ import annotations
+
+import logging
+import math
+import os
+from datetime import datetime, timezone
+from typing import Callable, Dict, Optional
+from zoneinfo import ZoneInfo
+
+from minervini_v2.data.market_time import next_trading_day, session_for_time
+
+
+class LongbridgeLiveProvider:
+    """Receive quote pushes and update registered live-entry monitors."""
+
+    def __init__(self, on_alert: Optional[Callable[[str, object], None]] = None):
+        self._context = None
+        self._monitors: Dict[str, object] = {}
+        self._symbol_aliases: Dict[str, str] = {}
+        self._subscribed_symbols: set[str] = set()
+        self._latest_fields: Dict[str, dict] = {}
+        self._session_dates: Dict[str, object] = {}
+        self._latest_quote_timestamps: Dict[str, datetime] = {}
+        self._first_quote_logged: set[str] = set()
+        self.on_alert = on_alert
+        # Raw quote delivery is independent from technical-model recalculation.
+        self.on_quote: Optional[Callable[[str, dict], None]] = None
+
+    def _ensure_context(self):
+        if self._context is not None:
+            return
+        try:
+            from longbridge.openapi import Config, QuoteContext, SubType
+        except ImportError as exc:
+            raise ImportError(
+                "longbridge is not installed. Install it with: pip install longbridge"
+            ) from exc
+
+        # Longbridge US overnight quotes are included with US LV1, but the
+        # SDK requires this opt-in flag for both pull and push quote streams.
+        os.environ.setdefault("LONGBRIDGE_ENABLE_OVERNIGHT", "true")
+        self._sub_type = SubType.Quote
+        logger = logging.getLogger("minervini_v2.longbridge")
+        logger.info("LONGBridge_CONTEXT_CONNECTING | sdk=QuoteContext | overnight=%s", os.environ.get("LONGBRIDGE_ENABLE_OVERNIGHT"))
+        self._context = QuoteContext(Config.from_apikey_env())
+        self._context.set_on_quote(self._on_quote)
+        logger.info("LONGBridge_CONTEXT_READY | callback_registered=true")
+
+    @staticmethod
+    def normalize_symbol(symbol: str) -> str:
+        normalized = str(symbol).strip().upper()
+        if not normalized:
+            raise ValueError("symbol must be a non-empty string")
+        base = normalized[:-3] if normalized.endswith(".US") else normalized
+        if "-" in base:
+            ticker, share_class = base.rsplit("-", 1)
+            if ticker and len(share_class) == 1 and share_class.isalpha():
+                base = f"{ticker}.{share_class}"
+        return f"{base}.US"
+
+    @classmethod
+    def _normalize_symbol(cls, symbol: str) -> str:
+        return cls.normalize_symbol(symbol)
+
+    @staticmethod
+    def canonical_symbol(symbol: str) -> str:
+        normalized = str(symbol).strip().upper()
+        if normalized.endswith(".US"):
+            normalized = normalized[:-3]
+        if "." in normalized:
+            ticker, share_class = normalized.rsplit(".", 1)
+            if ticker and len(share_class) == 1 and share_class.isalpha():
+                normalized = f"{ticker}-{share_class}"
+        return normalized
+
+    @staticmethod
+    def _value(event: object, name: str):
+        value = getattr(event, name, None)
+        if value in (None, ""):
+            return None
+        return value
+
+    def register_monitor(self, symbol: str, monitor: object) -> None:
+        normalized = self.normalize_symbol(symbol)
+        canonical = self.canonical_symbol(symbol)
+        self._monitors[normalized] = monitor
+        self._symbol_aliases[normalized] = canonical
+
+    def unregister_monitor(self, symbol: str) -> None:
+        normalized = self.normalize_symbol(symbol)
+        self._monitors.pop(normalized, None)
+        self._symbol_aliases.pop(normalized, None)
+
+    def get_monitor(self, symbol: str) -> Optional[object]:
+        normalized = self.normalize_symbol(symbol)
+        return self._monitors.get(normalized)
+
+    def subscribe(self, symbol: str) -> None:
+        self.subscribe_many([symbol])
+
+    def subscribe_many(self, symbols) -> None:
+        normalized_symbols = list(dict.fromkeys(
+            self.normalize_symbol(symbol) for symbol in symbols
+        ))
+        pending = [
+            symbol for symbol in normalized_symbols
+            if symbol not in self._subscribed_symbols
+        ]
+        if not pending:
+            return
+        logger = logging.getLogger("minervini_v2.longbridge")
+        logger.info("LONGBRIDGE_SUBSCRIBE_REQUEST | count=%d | symbols=%s", len(pending), ",".join(pending))
+        self._ensure_context()
+        try:
+            self._context.subscribe(pending, [self._sub_type])
+        except Exception:
+            logger.exception("LONGBRIDGE_SUBSCRIBE_FAILED | count=%d | symbols=%s", len(pending), ",".join(pending))
+            raise
+        self._subscribed_symbols.update(pending)
+        logger.info("LONGBRIDGE_SUBSCRIBE_ACCEPTED | count=%d | symbols=%s", len(pending), ",".join(pending))
+
+    def unsubscribe(self, symbol: str) -> None:
+        self.unsubscribe_many([symbol])
+
+    def unsubscribe_many(self, symbols) -> None:
+        normalized_symbols = list(dict.fromkeys(
+            self.normalize_symbol(symbol) for symbol in symbols
+        ))
+        pending = [
+            symbol for symbol in normalized_symbols
+            if symbol in self._subscribed_symbols
+        ]
+        for normalized in normalized_symbols:
+            self._subscribed_symbols.discard(normalized)
+            self._latest_fields.pop(normalized, None)
+            self._session_dates.pop(normalized, None)
+            self._latest_quote_timestamps.pop(normalized, None)
+        if self._context is None or not pending:
+            return
+        try:
+            self._context.unsubscribe(pending, [self._sub_type])
+        except Exception as exc:
+            logging.getLogger("minervini_v2.longbridge").warning(
+                "تعذر إلغاء اشتراكات الأسهم اللحظية | الموقع: LongbridgeLiveProvider.unsubscribe_many | الرموز: %s | السبب: %s",
+                ",".join(pending),
+                exc,
+            )
+
+    def _on_quote(self, symbol: str, event: object) -> None:
+        logger = logging.getLogger("minervini_v2.longbridge")
+        logger.info(
+            "LONGBRIDGE_WS_CALLBACK_RECEIVED | symbol=%s | event_type=%s | last_done=%s | timestamp=%s | volume=%s | raw_event=%s",
+            symbol,
+            type(event).__name__,
+            self._value(event, "last_done"),
+            self._value(event, "timestamp"),
+            self._value(event, "volume"),
+            repr(event)[:1200],
+        )
+        self.dispatch_quote(symbol, event)
+
     def dispatch_quote(self, symbol: str, raw_quote: object):
         logger = logging.getLogger("minervini_v2.longbridge")
         normalized = self.normalize_symbol(symbol)
@@ -158,4 +321,28 @@
             logger.info("LONGBRIDGE_ALERT_CALLBACK_CALL | symbol=%s | canonical=%s | alert_type=%s", normalized, canonical, type(alert).__name__)
             self.on_alert(canonical, alert)
             logger.info("LONGBRIDGE_ALERT_CALLBACK_RETURNED | symbol=%s", canonical)
+        else:
+            logger.warning("LONGBRIDGE_ALERT_CALLBACK_MISSING | symbol=%s", normalized)
         return alert
+
+    def close(self) -> None:
+        if self._context is not None:
+            try:
+                self._context.close()
+            finally:
+                self._context = None
+                self._subscribed_symbols.clear()
+                self._latest_fields.clear()
+                self._session_dates.clear()
+                self._latest_quote_timestamps.clear()
+                self._first_quote_logged.clear()
+                self._monitors.clear()
+                self._symbol_aliases.clear()
+        else:
+            self._subscribed_symbols.clear()
+            self._latest_fields.clear()
+            self._session_dates.clear()
+            self._latest_quote_timestamps.clear()
+            self._first_quote_logged.clear()
+            self._monitors.clear()
+            self._symbol_aliases.clear()
