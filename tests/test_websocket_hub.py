@@ -61,7 +61,7 @@ class WebSocketHubTests(unittest.TestCase):
 
             with hub._lock:
                 outbox = hub._outboxes[conn]
-            update = WebSocketHub._encode_text_frame('{"type":"card_update"}')
+            update = WebSocketHub._encode_text_frame('{"type": "card_update"}')
             hub.broadcast({"type": "card_update"})
 
             self.assertEqual(outbox.get_nowait(), quote)

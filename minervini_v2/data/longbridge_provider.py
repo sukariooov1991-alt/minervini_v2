@@ -240,8 +240,16 @@ class LongbridgeLiveProvider:
                     normalized, name, value,
                 )
 
-        # Sparse quote events may carry only volume/high/low. Never forward a
-        # cached last_done as if it were a fresh exchange price tick.
+        # Sparse quote events may carry only volume/high/low. Cache those
+        # fields for the next price tick, but do not recalculate the entry model
+        # with a cached price and a newer timestamp.
+        if not has_fresh_price:
+            logger.info(
+                "LONGBRIDGE_SPARSE_QUOTE_FIELDS_CACHED | symbol=%s | timestamp=%s",
+                normalized, timestamp.isoformat(),
+            )
+            return None
+
         price = fields.get("last_done")
         if price is None:
             logger.warning(
