@@ -39,6 +39,11 @@ class TradePlanReferenceTests(unittest.TestCase):
         self.assertAlmostEqual(plan["targets"]["target_2"], round(entry + 2.5 * atr, 4), places=3)
         self.assertAlmostEqual(plan["targets"]["target_3"], round(entry + 4.0 * atr, 4), places=3)
 
+    def test_vcp_plan_is_rejected_without_detected_pivot(self):
+        plan = generate_trade_plan(make_frame(), setup_type="VCP")
+        self.assertFalse(plan["valid_plan"])
+        self.assertIn("detected VCP pivot", plan["reason"])
+
     def test_vcp_uses_detected_pivot_and_final_contraction_low(self):
         frame = make_frame()
         plan = generate_trade_plan(
