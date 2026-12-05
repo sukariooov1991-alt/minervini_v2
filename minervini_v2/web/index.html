@@ -1188,6 +1188,16 @@
           ["VCP", item.vcp_reason],
           ["Pullback", item.pullback_reason]
         ].filter(([, reason]) => reason);
+        const diagnosticChecks = [];
+        const appendChecks = (label, checks) => {
+          Object.entries(checks || {}).forEach(([key, passed]) => {
+            diagnosticChecks.push(`${label} / ${key.replaceAll("_", " ")}: ${passed === true ? "اجتاز" : passed === false ? "لم يجتز" : String(passed)}`);
+          });
+        };
+        appendChecks("Stage 1", item.stage1_conditions);
+        appendChecks("Trend Template", item.trend_criteria);
+        appendChecks("VCP", item.vcp_conditions);
+        appendChecks("Pullback", item.pullback_diagnostics);
         refs.diagnosticSummary.textContent = `${item.ready_title || "نتيجة التحليل"} — ${item.ready_subtitle || "لا توجد رسالة إضافية"}`;
         refs.diagnosticList.replaceChildren();
         diagnosticReasons.forEach(([label, reason]) => {
@@ -1195,7 +1205,12 @@
           li.textContent = `${label}: ${reason}`;
           refs.diagnosticList.appendChild(li);
         });
-        refs.diagnosticDetails.hidden = diagnosticReasons.length === 0;
+        diagnosticChecks.forEach((check) => {
+          const li = document.createElement("li");
+          li.textContent = check;
+          refs.diagnosticList.appendChild(li);
+        });
+        refs.diagnosticDetails.hidden = diagnosticReasons.length === 0 && diagnosticChecks.length === 0;
         refs.diagnosticBox.hidden = !item.diagnostic_only && item.stage !== "WAITING";
 
         const audit = item.gemini_audit || { status: "PENDING", summary: "بانتظار نتيجة مراجعة Gemini." };
