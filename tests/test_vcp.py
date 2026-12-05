@@ -62,9 +62,13 @@ class VCPReferenceTests(unittest.TestCase):
         result = analyze_vcp(frame)
         self.assertEqual(result["pivot_resistance"], 103.0)
 
+    def test_64_bars_are_sufficient_for_the_60_bar_prior_window(self):
+        result = analyze_vcp(make_vcp_frame().tail(64))
+        self.assertTrue(result["is_vcp"])
+
     def test_insufficient_history_is_rejected(self):
         with self.assertRaises(ValueError):
-            analyze_vcp(make_vcp_frame().tail(64))
+            analyze_vcp(make_vcp_frame().tail(60))
 
 
 if __name__ == "__main__":
