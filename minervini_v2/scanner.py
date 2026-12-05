@@ -183,17 +183,24 @@ class _WaitingCandidateMonitor:
             return result
 
         if result.get("stage") == "WAITING":
-            # WAITING candidates also receive quote pushes. Keep their live
-            # quote and recalculated entry model on the card instead of
-            # leaving the historical close/volume frozen until setup confirmation.
-            alert = calculate_entry_alert(
-                df=combined,
-                symbol=self.symbol,
-                **_build_entry_kwargs(result),
-            )
-            result["latest_alert"] = alert.to_dict()
+            # Recalculate a trade plan only after a specific VCP/Pullback path
+            # has been identified. Before that, publish the live quote without
+            # inventing a VCP entry trigger from an unrelated ten-bar high.
+            entry_kwargs = _build_entry_kwargs(result)
+            if entry_kwargs:
+                alert = calculate_entry_alert(
+                    df=combined,
+                    symbol=self.symbol,
+                    **entry_kwargs,
+                )
+                result["latest_alert"] = alert.to_dict()
+                logger.info("LIVE_WAITING_ENTRY_MODEL_RECALCULATED | symbol=%s | last_price=%s | stop_loss=%s | entry_low=%s | entry_high=%s | target=%s", self.symbol, result["latest_alert"].get("last_price"), result["latest_alert"].get("stop_loss"), result["latest_alert"].get("entry_zone_low"), result["latest_alert"].get("entry_zone_high"), result["latest_alert"].get("target"))
+            else:
+                result["latest_alert"] = {
+                    "last_price": float(price),
+                    "last_volume": float(volume),
+                }
             result["live_monitor_created"] = True
-            logger.info("LIVE_WAITING_ENTRY_MODEL_RECALCULATED | symbol=%s | last_price=%s | stop_loss=%s | entry_low=%s | entry_high=%s | target=%s", self.symbol, result["latest_alert"].get("last_price"), result["latest_alert"].get("stop_loss"), result["latest_alert"].get("entry_zone_low"), result["latest_alert"].get("entry_zone_high"), result["latest_alert"].get("target"))
             return result
 
         if result.get("stage") not in {"WAITING", "READY_FOR_LIVE_MONITORING"}:
@@ -551,14 +558,16 @@ class MinerviniScanner:
             price = float(trend["price"])
 
         alert_preview = item.get("entry_preview")
+        entry_kwargs = _build_entry_kwargs(item)
         if (
             df is not None
             and not df.empty
             and not latest_alert
+            and alert_preview is None
+            and entry_kwargs
             and not item.get("entry_preview_calculated", False)
         ):
             try:
-                entry_kwargs = _build_entry_kwargs(item)
                 alert_obj = calculate_entry_alert(
                     df=df,
                     symbol=canonical,
