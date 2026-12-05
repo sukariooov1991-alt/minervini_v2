@@ -100,7 +100,7 @@ class VCPReferenceTests(unittest.TestCase):
 
     def test_insufficient_history_is_rejected(self):
         with self.assertRaises(ValueError):
-            analyze_vcp(make_vcp_frame().tail(29))
+            analyze_vcp(make_vcp_frame().tail(50))
 
 
 if __name__ == "__main__":
