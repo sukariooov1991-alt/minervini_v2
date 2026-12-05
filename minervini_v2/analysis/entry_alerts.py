@@ -179,7 +179,7 @@ def calculate_entry_alert(
     buy_zone_pct: float = 5.0,
     atr_period: int = 14,
     volume_lookback: int = 50,
-    breakout_volume_ratio: float = 1.00,
+    breakout_volume_ratio: float = 1.40,
     resistance_lookback: int = 60,
     resistance_buffer_atr: float = 0.10,
     min_resistance_distance_pct: float = 0.50,
