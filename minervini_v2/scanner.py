@@ -37,22 +37,11 @@ from minervini_v2.data.market_time import session_for_time, next_trading_day
 def _build_entry_kwargs(result: Dict[str, Any]) -> Dict[str, Any]:
     setup_path = result.get("setup_path")
     if setup_path == "VCP_PATH":
-        vcp_result = result.get("vcp") or {}
-        vcp_pivot = (vcp_result.get("pivot") or {}).get("price")
-        if vcp_pivot is not None:
-            return {
-                "pivot_price": vcp_pivot,
-                "pivot_source_override": "vcp_pivot",
-            }
-    elif setup_path == "PULLBACK_PATH":
-        pullback_result = result.get("pullback") or {}
-        pb_high = pullback_result.get("pullback_high")
-        if pb_high is not None:
-            return {
-                "pivot_price": pb_high,
-                "pivot_source_override": "pullback_high",
-            }
+        return {"setup_type": "VCP"}
+    if setup_path == "PULLBACK_PATH":
+        return {"setup_type": "PULLBACK"}
     return {}
+
 
 
 class _WaitingCandidateMonitor:
@@ -507,7 +496,6 @@ class MinerviniScanner:
                 alert_obj = calculate_entry_alert(
                     df=df,
                     symbol=canonical,
-                    exclude_latest_bar_from_stop=False,
                     **entry_kwargs,
                 )
                 alert_preview = alert_obj.to_dict()
