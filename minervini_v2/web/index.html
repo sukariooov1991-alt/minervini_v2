@@ -716,6 +716,7 @@
       let wsSocket = null;
       const STORAGE_CARDS_KEY = "minervini_saved_cards_v1";
       const STORAGE_DISMISSED_KEY = "minervini_dismissed_symbols_v1";
+      const STORAGE_ACTIVE_SYMBOL_KEY = "minervini_active_symbol_v1";
       const cardOrder = [];
       const cardsBySymbol = new Map();
       const cardDomBySymbol = new Map();
@@ -723,7 +724,10 @@
       const liveQuoteCards = new Map();
       const LIVE_QUOTE_FIELDS = [
         "price", "last_price", "change", "change_pct", "change_text",
-        "volume", "last_volume", "stop_loss", "entry_zone_low",
+        "volume", "last_volume"
+      ];
+      const LIVE_CARD_FIELDS = [
+        ...LIVE_QUOTE_FIELDS, "stop_loss", "entry_zone_low",
         "entry_zone_high", "entry_zone", "target", "target_2", "target_3"
       ];
       const dismissedSymbols = new Set();
@@ -740,22 +744,39 @@
             }
           }
         } catch (_) {}
+
+        let savedCards = [];
         try {
           const rawCards = localStorage.getItem(STORAGE_CARDS_KEY);
           if (rawCards) {
             const parsed = JSON.parse(rawCards);
-            if (Array.isArray(parsed)) {
-              parsed.forEach((item) => {
-                if (item && item.symbol) {
-                  const sym = String(item.symbol).toUpperCase();
-                  if (!dismissedSymbols.has(sym)) {
-                    upsertCardIncremental(item);
-                  }
-                }
-              });
-            }
+            if (Array.isArray(parsed)) savedCards = parsed;
           }
         } catch (_) {}
+
+        try {
+          const storedSymbol = localStorage.getItem(STORAGE_ACTIVE_SYMBOL_KEY);
+          if (storedSymbol) activeSearchSymbol = String(storedSymbol).trim().toUpperCase();
+        } catch (_) {}
+
+        if (!activeSearchSymbol && savedCards.length) {
+          const lastCard = savedCards[savedCards.length - 1];
+          if (lastCard && lastCard.symbol) {
+            activeSearchSymbol = String(lastCard.symbol).trim().toUpperCase();
+          }
+        }
+        if (activeSearchSymbol) searchInput.value = activeSearchSymbol;
+
+        savedCards.forEach((item) => {
+          if (!item || !item.symbol) return;
+          const symbol = String(item.symbol).toUpperCase();
+          if (
+            symbol === activeSearchSymbol
+            && !dismissedSymbols.has(symbol)
+          ) {
+            upsertCardIncremental(item);
+          }
+        });
       }
 
       function persistCardsState() {
@@ -765,6 +786,11 @@
             .filter((item) => item && item.symbol && !dismissedSymbols.has(String(item.symbol).toUpperCase()));
           localStorage.setItem(STORAGE_CARDS_KEY, JSON.stringify(list));
           localStorage.setItem(STORAGE_DISMISSED_KEY, JSON.stringify(Array.from(dismissedSymbols)));
+          if (activeSearchSymbol) {
+            localStorage.setItem(STORAGE_ACTIVE_SYMBOL_KEY, activeSearchSymbol);
+          } else {
+            localStorage.removeItem(STORAGE_ACTIVE_SYMBOL_KEY);
+          }
         } catch (_) {}
       }
 
@@ -1186,7 +1212,7 @@
         const nextItem = { ...item };
         if (isLiveQuote) {
           const liveFields = {};
-          LIVE_QUOTE_FIELDS.forEach((key) => {
+          LIVE_CARD_FIELDS.forEach((key) => {
             if (Object.prototype.hasOwnProperty.call(item, key)) {
               liveFields[key] = item[key];
             }
@@ -1198,7 +1224,8 @@
           if (latestLive) {
             Object.assign(nextItem, latestLive);
           } else {
-            // Never present a persisted/API snapshot as a live market price.
+            // Keep the last saved technical plan, but never present a persisted
+            // price or volume as a fresh live quote after a page reload.
             LIVE_QUOTE_FIELDS.forEach((key) => { delete nextItem[key]; });
           }
         }
@@ -1361,7 +1388,12 @@
         const symbol = String(searchInput.value || "").trim().toUpperCase();
         if (!symbol) return;
         activeSearchSymbol = symbol;
-        cardsArea.replaceChildren();
+        dismissedSymbols.delete(symbol);
+        clearDisplayedCards(true);
+        try {
+          localStorage.setItem(STORAGE_ACTIVE_SYMBOL_KEY, activeSearchSymbol);
+          localStorage.setItem(STORAGE_DISMISSED_KEY, JSON.stringify(Array.from(dismissedSymbols)));
+        } catch (_) {}
         const note = document.createElement("div");
         note.className = "empty-state";
         note.textContent = "جاري جلب البيانات وتحليل " + symbol + "...";
@@ -1400,8 +1432,10 @@
         searchSymbol();
       });
 
+      // Restore the last manually searched symbol and its saved card before
+      // connecting; the server snapshot then refreshes it when still available.
+      loadPersistedState();
       // The server supplies the authoritative session from market_time.py.
-      // Cards are loaded only after the user searches for a symbol.
       connectWebSocket();
       refreshStatus();
       // Refresh the exchange session label periodically so it advances
