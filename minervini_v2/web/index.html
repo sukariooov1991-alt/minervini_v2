@@ -1209,6 +1209,7 @@
         const symbol = String(item.symbol || "AAPL").toUpperCase();
         if (dismissedSymbols.has(symbol) || !activeSearchSymbol || symbol !== activeSearchSymbol) return;
 
+        cardsArea.querySelectorAll(".empty-state").forEach((node) => node.remove());
         const nextItem = { ...item };
         if (isLiveQuote) {
           const liveFields = {};
