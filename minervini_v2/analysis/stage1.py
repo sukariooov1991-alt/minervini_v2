@@ -80,7 +80,6 @@ def find_prior_stage1_base(
     A Stage 1 base is screened with the project's current quantitative heuristic; the exact numeric thresholds below are implementation choices, not numeric rules stated verbatim in Minervini's Stage 1 description:
     - Flat 200-day SMA (within 2% over the 65-bar base window).
     - Price near the 200-day SMA and a relatively tight 65-bar range.
-    - 50/150-day averages close to the 200-day average.
     - Quiet volume relative to the longer 250-session baseline.
 
     Stage 1 does not require accumulation days; the source describes
@@ -131,10 +130,6 @@ def find_prior_stage1_base(
     base_range = (high_65 - low_65) / low_65
     sideways_base = (price_distance <= 0.06) & (base_range <= 0.22)
 
-    spread_50 = (sma50 - sma200).abs() / sma200
-    spread_150 = (sma150 - sma200).abs() / sma200
-    tangled_averages = (spread_50 <= 0.04) & (spread_150 <= 0.03)
-
     # Apply the project's current Stage 1 heuristic: Vol_50 includes the
     # evaluated session, and quiet volume compares it with the trailing
     # 250-session average at that same session.
@@ -145,7 +140,6 @@ def find_prior_stage1_base(
     stage1_mask = (
         flat_200
         & sideways_base
-        & tangled_averages
         & quiet_volume
     ).fillna(False)
 
@@ -169,7 +163,6 @@ def find_prior_stage1_base(
             "conditions": {
                 "flat_200": False,
                 "sideways_base": False,
-                "tangled_averages": False,
                 "quiet_volume": False,
             },
         }
@@ -181,7 +174,6 @@ def find_prior_stage1_base(
     base_conditions = {
         "flat_200": bool(flat_200.loc[base_index]),
         "sideways_base": bool(sideways_base.loc[base_index]),
-        "tangled_averages": bool(tangled_averages.loc[base_index]),
         "quiet_volume": bool(quiet_volume.loc[base_index]),
     }
 
