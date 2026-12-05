@@ -274,6 +274,27 @@ def sync_symbol(
     if merged.empty:
         raise ValueError(f"No completed daily candles available for {symbol!r}")
 
+    # A successful Yahoo response can still be stale or omit the latest
+    # completed session. Do not silently treat an old response as current.
+    merged_latest = merged.index[-1].date()
+    stale_sessions = _sessions_between(merged_latest, expected_latest)
+    if merged_latest > expected_latest or stale_sessions > MAX_STALE_FALLBACK_SESSIONS:
+        raise ValueError(
+            f"Yahoo returned stale candles for {symbol!r}: latest session "
+            f"{merged_latest}, expected {expected_latest} "
+            f"({stale_sessions} trading sessions behind)."
+        )
+    if stale_sessions:
+        logger.warning(
+            "CANDLE_PROVIDER_STALE_RESPONSE | symbol=%s | latest=%s | expected=%s | stale_sessions=%d",
+            symbol, merged_latest, expected_latest, stale_sessions,
+        )
+        warnings.warn(
+            f"Yahoo data for {symbol!r} is {stale_sessions} completed "
+            "trading session(s) behind the latest expected session.",
+            stacklevel=2,
+        )
+
     # Keep the persisted rolling window fixed at 300 whenever the symbol has
     # at least 300 completed sessions (newly listed symbols may have fewer).
     _save_raw(symbol, merged, store_dir)
