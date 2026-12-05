@@ -6,18 +6,17 @@ from minervini_v2.data.market_time import (
     holidays_for_year,
     is_holiday,
     is_trading_day,
+    previous_trading_day,
 )
 
 
 class MarketCalendarTests(unittest.TestCase):
-    def test_saturday_new_year_is_observed_on_prior_friday(self):
-        observed = date(2021, 12, 31)
-        self.assertEqual(
-            holidays_for_year(2022)[observed],
-            "New Year's Day (observed)",
-        )
-        self.assertTrue(is_holiday(observed))
-        self.assertFalse(is_trading_day(observed))
+    def test_saturday_new_year_is_not_observed_on_prior_friday(self):
+        prior_friday = date(2021, 12, 31)
+        self.assertNotIn(prior_friday, holidays_for_year(2022))
+        self.assertFalse(is_holiday(prior_friday))
+        self.assertTrue(is_trading_day(prior_friday))
+        self.assertEqual(previous_trading_day(date(2022, 1, 3)), prior_friday)
 
     def test_sunday_new_year_is_observed_on_monday(self):
         observed = date(2023, 1, 2)
