@@ -253,6 +253,7 @@ class MinerviniScanner:
                 "above_50": False,
                 "above_200": False,
                 "aligned": False,
+                "breadth": dict(self.breadth_status),
                 "reasons": ["market index data is unavailable; stock setup evaluation continues"],
             }
         else:
