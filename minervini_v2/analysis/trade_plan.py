@@ -59,6 +59,8 @@ def generate_trade_plan(
     max_risk_pct: float = 7.0,
     buy_zone_pct: float = 5.0,
     atr_period: int = 14,
+    vcp_pivot_price: float | None = None,
+    vcp_stop_price: float | None = None,
 ) -> dict[str, Any]:
     """Generate the reference trade plan for a VCP or Pullback setup."""
     invalid = {"valid_plan": False, "status": "Invalid_Plan"}
@@ -84,11 +86,31 @@ def generate_trade_plan(
     previous = data.iloc[-2]
 
     if normalized_setup == "VCP":
-        prior_bars = data.iloc[:-1].tail(10)
-        if len(prior_bars) < 10:
-            return {**invalid, "reason": "VCP requires 10 prior bars"}
-        entry_price = float(prior_bars["high"].max())
-        stop_loss = float(prior_bars["low"].min()) * 0.98
+        if (vcp_pivot_price is None) != (vcp_stop_price is None):
+            return {
+                **invalid,
+                "reason": "VCP pivot and final-contraction stop must be supplied together",
+            }
+        if vcp_pivot_price is not None:
+            try:
+                entry_price = float(vcp_pivot_price)
+                final_contraction_low = float(vcp_stop_price)
+            except (TypeError, ValueError):
+                return {**invalid, "reason": "VCP pivot and stop must be numeric"}
+            if (
+                not math.isfinite(entry_price)
+                or not math.isfinite(final_contraction_low)
+                or entry_price <= 0
+                or final_contraction_low <= 0
+            ):
+                return {**invalid, "reason": "VCP pivot and stop must be positive finite prices"}
+            stop_loss = final_contraction_low * 0.98
+        else:
+            prior_bars = data.iloc[:-1].tail(10)
+            if len(prior_bars) < 10:
+                return {**invalid, "reason": "VCP requires 10 prior bars when no detected pivot is supplied"}
+            entry_price = float(prior_bars["high"].max())
+            stop_loss = float(prior_bars["low"].min()) * 0.98
     elif normalized_setup == "PULLBACK":
         entry_price = float(previous["high"])
         stop_loss = min(float(current["low"]), float(previous["low"])) * 0.98
