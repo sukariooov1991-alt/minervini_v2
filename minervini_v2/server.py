@@ -673,6 +673,8 @@ def create_handler(state: ScannerAppState) -> Callable[..., SimpleHTTPRequestHan
                                 "تعذر بدء مراقبة Longbridge بعد البحث اليدوي | الرمز: %s",
                                 canonical,
                             )
+                        finally:
+                            state._publish_symbol_update(canonical)
 
                     card = state.scanner.build_card_for_symbol(canonical, include_waiting=True)
                     if card is not None:
