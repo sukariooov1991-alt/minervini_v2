@@ -222,10 +222,8 @@ class ScannerAppState:
         self.scanner = MinerviniScanner()
         self.ws_hub = WebSocketHub()
         self._lock = threading.Lock()
-        self._stop_event = threading.Event()
         self._scanning = False
         self._last_error: str | None = None
-        self._worker: threading.Thread | None = None
         self._emitter_stop = threading.Event()
         self._emitter_thread: threading.Thread | None = None
         self._emitted_symbols: Set[str] = set()
@@ -351,7 +349,7 @@ class ScannerAppState:
         self._emitter_thread.start()
 
     def _emit_loop(self) -> None:
-        """Publish scan progress only; market cards are event-driven.
+        """Publish progress only; market cards are event-driven.
 
         Live card prices must only be published by the Longbridge quote callback.
         This background loop must never rebuild cards or emit cached price snapshots.
@@ -412,7 +410,7 @@ class ScannerAppState:
         return card
 
     def _publish_symbol_update(self, symbol: str, is_live_quote: bool = False) -> None:
-        # Defer card construction and publication until the initial scan is complete.
+        # Publish cards immediately after manual analysis and live updates.
         # Building cards can calculate entry previews and is unnecessary during scanning.
         if self._scanning:
             if is_live_quote:
@@ -487,127 +485,6 @@ class ScannerAppState:
                 "cards": cards,
             }
 
-    def _run_scan_worker(self) -> None:
-        logger.info("SERVER_SCAN_WORKER_STARTED")
-        # Keep the last complete dashboard state available for rollback if a
-        # full scan fails after the scanner has cleared its previous results.
-        scanner_snapshot = {
-            "index_df": self.scanner.index_df,
-            "market_status": dict(self.scanner.market_status),
-            "results": dict(self.scanner.results),
-            "stock_data": dict(self.scanner._stock_data),
-            "live_monitors": dict(self.scanner.live_monitors),
-            "breadth_pct": self.scanner.breadth_pct,
-            "breadth_status": dict(self.scanner.breadth_status),
-            "card_order": list(self.scanner._card_order),
-            "saved_cards": dict(self.scanner._saved_cards),
-            "dismissed_symbols": set(self.scanner._dismissed_symbols),
-        }
-        try:
-            self.scanner.scan_all(stop_callback=self.is_stop_requested)
-            logger.info("SERVER_SCAN_WORKER_SCAN_RETURNED | results=%d | cards=%d | monitors=%d", len(self.scanner.results), len(self.scanner.to_ui_cards(include_waiting=True)), len(self.scanner.live_monitors))
-            active_syms = set(self.scanner.results.copy()) | set(self.scanner._saved_cards.copy())
-            for sym in list(active_syms):
-                self._publish_symbol_update(sym)
-        except Exception as exc:
-            logger.error(
-                "فشل أثناء تنفيذ الفحص في الخلفية | الموقع: ScannerAppState._run_scan_worker | السبب: %s\n%s",
-                exc,
-                traceback.format_exc(),
-            )
-            try:
-                # Remove any subscriptions created by the failed scan before
-                # restoring the last known-good monitor set.
-                subscribed = list(self.scanner.longbridge._subscribed_symbols)
-                if subscribed:
-                    self.scanner.longbridge.unsubscribe_many(subscribed)
-                for symbol in list(self.scanner.live_monitors):
-                    self.scanner.longbridge.unregister_monitor(symbol)
-
-                self.scanner.index_df = scanner_snapshot["index_df"]
-                self.scanner.market_status = scanner_snapshot["market_status"]
-                self.scanner.results = scanner_snapshot["results"]
-                self.scanner._stock_data = scanner_snapshot["stock_data"]
-                self.scanner.live_monitors = scanner_snapshot["live_monitors"]
-                self.scanner.breadth_pct = scanner_snapshot["breadth_pct"]
-                self.scanner.breadth_status = scanner_snapshot["breadth_status"]
-                self.scanner._card_order = scanner_snapshot["card_order"]
-                self.scanner._saved_cards = scanner_snapshot["saved_cards"]
-                self.scanner._dismissed_symbols = scanner_snapshot["dismissed_symbols"]
-
-                for symbol, monitor in self.scanner.live_monitors.items():
-                    self.scanner.longbridge.register_monitor(symbol, monitor)
-                if self.scanner.live_monitors:
-                    try:
-                        self.scanner.longbridge.subscribe_many(
-                            list(self.scanner.live_monitors)
-                        )
-                    except Exception:
-                        logger.exception(
-                            "SERVER_SCAN_ROLLBACK_SUBSCRIBE_FAILED | symbols=%s",
-                            ",".join(self.scanner.live_monitors),
-                        )
-                logger.warning(
-                    "SERVER_SCAN_STATE_RESTORED_AFTER_FAILURE | cards=%d | monitors=%d",
-                    len(self.scanner.get_watchlist_symbols()),
-                    len(self.scanner.live_monitors),
-                )
-            except Exception:
-                logger.exception("SERVER_SCAN_STATE_ROLLBACK_FAILED")
-            with self._lock:
-                self._last_error = str(exc)
-        finally:
-            with self._lock:
-                self._scanning = False
-                current = dict(self.scanner.get_progress())
-                logger.info("SERVER_SCAN_WORKER_FINISHING | phase=%s | results=%d | eligible=%d | monitors=%d | error=%s", current.get("phase"), len(self.scanner.results), len(self.scanner.get_watchlist_symbols()), len(self.scanner.live_monitors), self._last_error)
-                failed = self._last_error is not None
-                stopped = self._stop_event.is_set() and not failed
-                phase = (
-                    "error" if failed
-                    else "stopped" if stopped
-                    else current.get("phase", "completed")
-                )
-                message = (
-                    f"فشل الفحص: {self._last_error}" if failed
-                    else "تم إيقاف الفحص" if stopped
-                    else current.get("message", "اكتمل الفحص")
-                )
-                self.scanner._set_progress(
-                    active=False,
-                    phase=phase,
-                    message=message,
-                    current_symbol=current.get("current_symbol"),
-                    scanned_count=current.get("scanned_count", 0),
-                    total_count=current.get("total_count", 0),
-                    percent_override=current.get("percent", 0),
-                )
-            self._publish_progress_if_changed()
-            try:
-                final_cards = [
-                    self._decorate_card_with_ai(card, self.scanner._canonical_symbol(card.get("symbol", "")))
-                    for card in self.scanner.to_ui_cards(include_waiting=True)
-                ]
-            except RuntimeError:
-                with self._lock:
-                    snapshots = list(self._last_card_snapshots.values())
-                final_cards = [json.loads(snapshot) for snapshot in snapshots]
-            self.ws_hub.broadcast({
-                "type": "scan_stopped" if stopped else "scan_finished",
-                "session": self.current_session(),
-                "scanning": False,
-                "progress": self.scanner.get_progress(),
-                "cards": final_cards,
-            })
-            # The browser intentionally ignores live_quote messages for symbols
-            # whose cards do not exist yet. Replay the newest tick only after
-            # scan_finished has installed the final card list.
-            self._replay_latest_live_quotes(
-                card.get("symbol") for card in final_cards if card.get("symbol")
-            )
-            if not stopped and not failed:
-                self._start_post_scan_services()
-
     def _start_post_scan_services(self) -> None:
         """Run optional AI audits and Telegram alerts outside the scan worker."""
         if not (gemini_is_configured() or telegram_is_configured()):
@@ -667,73 +544,11 @@ class ScannerAppState:
         except Exception as exc:
             logger.exception("تعذر إكمال خدمات ما بعد الفحص: %s", exc)
 
-    def start_scan_async(self) -> Dict[str, Any]:
-        with self._lock:
-            worker_alive = self._worker is not None and self._worker.is_alive()
-            already_running = self._scanning or worker_alive
-            if not already_running:
-                self._stop_event.clear()
-                self._last_error = None
-                self._last_card_snapshots.clear()
-                self._emitted_symbols.clear()
-                self._latest_live_quotes.clear()
-                self._scanning = True
-                self._worker = threading.Thread(target=self._run_scan_worker, daemon=True)
-                self._worker.start()
-        if already_running:
-            return self.status_payload()
-        logger.info("تم بدء الفحص بناءً على طلب المستخدم | الموقع: ScannerAppState.start_scan_async | الجلسة: %s", self.current_session())
-        snapshot = self.status_payload()
-        self.ws_hub.broadcast({
-            "type": "scan_started",
-            "session": snapshot.get("session", self.current_session()),
-            "scanning": True,
-            "progress": snapshot.get("progress", {}),
-            "cards": snapshot.get("cards", []),
-        })
-        return snapshot
-
-    def run_scan(self) -> Dict[str, Any]:
-        self.start_scan_async()
-        while True:
-            with self._lock:
-                active = self._scanning
-                worker = self._worker
-            if not active:
-                break
-            if worker is not None:
-                worker.join(timeout=0.5)
-        return self.status_payload()
-
-    def stop_scan(self) -> Dict[str, Any]:
-        logger.info("تم طلب إيقاف الفحص من المستخدم | الموقع: ScannerAppState.stop_scan")
-        with self._lock:
-            if self._scanning:
-                self._stop_event.set()
-                current = dict(self.scanner.get_progress())
-                self.scanner._set_progress(
-                    active=True,
-                    phase="stopping",
-                    message="جارٍ إيقاف الفحص وإلغاء طلبات التنزيل غير المكتملة...",
-                    current_symbol=current.get("current_symbol"),
-                    scanned_count=current.get("scanned_count", 0),
-                    total_count=current.get("total_count", 0),
-                    percent_override=current.get("percent", 0),
-                )
-            else:
-                self._stop_event.clear()
-        self._publish_progress_if_changed()
-        return self.status_payload()
-
     def close(self) -> None:
-        self._stop_event.set()
         self._emitter_stop.set()
         with self._lock:
             self._scanning = False
-            worker = self._worker
             emitter = self._emitter_thread
-        if worker is not None and worker.is_alive():
-            worker.join(timeout=2.0)
         if emitter is not None and emitter.is_alive():
             emitter.join(timeout=1.0)
         self.ws_hub.close_all()
@@ -904,10 +719,7 @@ def create_handler(state: ScannerAppState) -> Callable[..., SimpleHTTPRequestHan
                     if len(symbol) > 24 or any(ch.isspace() for ch in symbol):
                         self._send_json({"error": "رمز السهم غير صالح."}, status=400)
                         return
-                    if state._scanning:
-                        self._send_json({"error": "الفحص الآلي ما زال يعمل؛ أعد المحاولة بعد انتهائه."}, status=409)
-                        return
-                    canonical = state.scanner._canonical_symbol(symbol)
+                            canonical = state.scanner._canonical_symbol(symbol)
                     result = state.scanner.scan_symbol(canonical)
 
                     # A manually searched, qualified symbol must immediately
@@ -946,24 +758,6 @@ def create_handler(state: ScannerAppState) -> Callable[..., SimpleHTTPRequestHan
                         traceback.format_exc(),
                     )
                     self._send_json({"error": str(exc)}, status=500)
-                return
-            if path == "/api/scan":
-                try:
-                    data = state.start_scan_async()
-                    self._send_json(data, status=202 if data.get("scanning") else 200)
-                except Exception as exc:
-                    logger.error(
-                        "خطأ في معالجة طلب POST /api/scan | الموقع: MinerviniRequestHandler.do_POST | السبب: %s\n%s",
-                        exc,
-                        traceback.format_exc(),
-                    )
-                    self._send_json(
-                        {"error": str(exc), "session": state.current_session(), "cards": []},
-                        status=500,
-                    )
-                return
-            if path == "/api/scan/stop":
-                self._send_json(state.stop_scan(), status=200)
                 return
             if path == "/api/cards/delete":
                 try:
