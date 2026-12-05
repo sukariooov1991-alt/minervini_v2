@@ -149,19 +149,13 @@ both conditions hold. The successive-contraction volume comparison is
 reported, but VCP readiness is gated by the final contraction's average
 volume being below the 50-bar reference, not by every successive comparison.
 
-PULLBACK review: compare the supplied pullback result with the OHLCV series.
-The scanner uses moving averages 10/20/50, proximity from -2% to +3%, pullback
-depth <=12%, duration 2-15 bars, and averages up to the last 5 completed
-pullback bars (or the available pullback duration) against 80% of the prior
-50-bar average. Support zones are derived from 3-left/3-right swing lows and
-14-bar ATR (zone half-width 0.75 ATR); support_tested is true only when the
-pullback segment's minimum low lies inside a detected zone. ATR contraction
-is optional and disabled by default. Resume always requires a bullish close,
-a higher high, at least 0.5% gain from prior close, and volume expansion
->=1.20x baseline, plus either reclaiming the reference MA or resuming from a
-tested support zone. If a detail cannot be reconstructed exactly, mark
-UNABLE_TO_VERIFY. Use the exact Trend Template criterion keys supplied by
-scanner_result_to_audit.trend_template.criteria.
+PULLBACK review: independently recompute the user's five reference conditions from the daily OHLCV series:
+1. Pullback depth = (highest High in the latest 20 bars - latest Low) / highest High * 100; it must be between 3% and 12%, inclusive.
+2. Latest Low must be within 2% of EMA21 or SMA50, and latest Close must be >= 99% of SMA50. EMA21 uses an exponential moving average with span 21; SMA50 is a simple rolling mean.
+3. Average volume of the prior three bars (exclude the latest bar) must be strictly below 85% of the average volume of the prior 50 bars (also exclude the latest bar).
+4. Latest Close must be above both latest Open and the previous bar's High.
+5. Latest volume must be strictly greater than 1.4 times the prior 50-bar average.
+All five conditions are required for resume_signal. Do not add ATR contraction, swing-support zones, a separate pullback-duration rule, or an SMA10/SMA20 test. Return pullback_active for the first three conditions and resume_signal only when all five pass. If data is insufficient, mark UNABLE_TO_VERIFY. Use the exact Trend Template criterion keys supplied by scanner_result_to_audit.trend_template.criteria.
 
 Return a concise JSON object only. status must be MATCH, DISCREPANCY, or
 UNABLE_TO_VERIFY. Include trend_template with score, passed, and a criteria
