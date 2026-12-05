@@ -508,7 +508,7 @@ class MinerviniScanner:
         alert_data = latest_alert or alert_preview or {}
         market_fav = bool(market.get("market_favorable"))
         trend_ok = bool(trend.get("passed"))
-        vcp_ok = item.get("setup_path") == "VCP_PATH" or (vcp.get("pattern_state") in {"VCP_READY", "VCP_BREAKOUT"})
+        vcp_ok = item.get("setup_path") == "VCP_PATH" or bool(vcp.get("is_vcp"))
         pullback_confirmed = (
             item.get("setup_path") == "PULLBACK_PATH"
             or bool(pullback.get("resume_signal"))
