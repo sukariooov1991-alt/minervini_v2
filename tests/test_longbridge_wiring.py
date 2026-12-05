@@ -65,6 +65,39 @@ class LongbridgeWiringTests(unittest.TestCase):
             finally:
                 scanner.close()
 
+    def test_switching_symbols_unsubscribes_the_previous_symbol(self):
+        scanner = MinerviniScanner()
+        try:
+            for symbol in ("AAPL", "MSFT"):
+                scanner.results[symbol] = {
+                    "stage": "WAITING",
+                    "stage1": {"passed": True},
+                    "trend_template": {"passed": True},
+                }
+                scanner._stock_data[symbol] = make_frame()
+
+            with (
+                patch.object(scanner.longbridge, "register_monitor"),
+                patch.object(scanner.longbridge, "unregister_monitor") as unregister,
+                patch.object(scanner.longbridge, "unsubscribe") as unsubscribe,
+                patch.object(
+                    scanner.longbridge,
+                    "subscribe",
+                    side_effect=[["AAPL"], ["MSFT"]],
+                ),
+            ):
+                self.assertTrue(scanner.start_live_monitoring("AAPL"))
+                self.assertTrue(scanner.start_live_monitoring("MSFT"))
+
+            unsubscribe.assert_called_once_with("AAPL")
+            unregister.assert_called_once_with("AAPL")
+            self.assertEqual(scanner._active_live_symbol, "MSFT")
+            self.assertEqual(set(scanner.live_monitors), {"MSFT"})
+            self.assertFalse(scanner.results["AAPL"]["live_monitor_subscribed"])
+            self.assertTrue(scanner.results["MSFT"]["live_monitor_subscribed"])
+        finally:
+            scanner.close()
+
     def test_waiting_reevaluation_preserves_subscription_state(self):
         scanner = MinerviniScanner()
         try:
