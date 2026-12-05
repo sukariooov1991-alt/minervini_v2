@@ -656,7 +656,7 @@ def create_handler(state: ScannerAppState) -> Callable[..., SimpleHTTPRequestHan
                     if len(symbol) > 24 or any(ch.isspace() for ch in symbol):
                         self._send_json({"error": "رمز السهم غير صالح."}, status=400)
                         return
-                            canonical = state.scanner._canonical_symbol(symbol)
+                    canonical = state.scanner._canonical_symbol(symbol)
                     result = state.scanner.scan_symbol(canonical)
 
                     # A manually searched, qualified symbol must immediately
