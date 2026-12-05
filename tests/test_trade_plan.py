@@ -51,7 +51,7 @@ class TradePlanReferenceTests(unittest.TestCase):
 
     def test_plan_is_invalid_when_risk_exceeds_seven_percent(self):
         frame = make_frame()
-        frame.iloc[-2:-12, frame.columns.get_loc("Low")] = 90.0
+        frame.iloc[-12:-2, frame.columns.get_loc("Low")] = 90.0
 
         plan = generate_trade_plan(frame, setup_type="VCP")
         self.assertFalse(plan["valid_plan"])
