@@ -1407,21 +1407,23 @@
           });
           const data = await response.json();
           if (!response.ok) throw new Error(data.error || "تعذر تحليل الرمز.");
-          cardsArea.replaceChildren();
+          if (note.parentNode) note.remove();
           if (data.card) {
             upsertCardIncremental(data.card);
-          } else {
+          } else if (!cardsBySymbol.has(symbol)) {
             const message = document.createElement("div");
             message.className = "empty-state";
             message.textContent = data.message || "لم ينتج عن التحليل بطاقة لهذا الرمز.";
             cardsArea.appendChild(message);
           }
         } catch (err) {
-          cardsArea.replaceChildren();
-          const message = document.createElement("div");
-          message.className = "empty-state";
-          message.textContent = err.message || "تعذر الاتصال بخدمة التحليل.";
-          cardsArea.appendChild(message);
+          if (note.parentNode) note.remove();
+          if (!cardsBySymbol.has(symbol)) {
+            const message = document.createElement("div");
+            message.className = "empty-state";
+            message.textContent = err.message || "تعذر الاتصال بخدمة التحليل.";
+            cardsArea.appendChild(message);
+          }
         } finally {
           searchBtn.disabled = false;
         }
