@@ -97,8 +97,8 @@ class LongbridgeLiveProvider:
         normalized = self.normalize_symbol(symbol)
         return self._monitors.get(normalized)
 
-    def subscribe(self, symbol: str) -> None:
-        self.subscribe_many([symbol])
+    def subscribe(self, symbol: str) -> list[str]:
+        return self.subscribe_many([symbol])
 
     def subscribe_many(self, symbols) -> list[str]:
         normalized_symbols = list(dict.fromkeys(
