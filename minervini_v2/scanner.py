@@ -309,6 +309,9 @@ class MinerviniScanner:
 
     def scan_symbol(self, symbol: str) -> Dict[str, Any]:
         canonical = self._canonical_symbol(symbol)
+        # A fresh manual search is an explicit request to show this symbol
+        # again, even if the user dismissed its previous card.
+        self._dismissed_symbols.discard(canonical)
         try:
             stock_df = sync_symbol(canonical)
         except Exception as exc:
