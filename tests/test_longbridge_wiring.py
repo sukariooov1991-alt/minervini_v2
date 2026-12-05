@@ -114,7 +114,7 @@ class LongbridgeWiringTests(unittest.TestCase):
             def evaluate_new_symbol(symbol, frame):
                 result = {"symbol": symbol, "stage": "STAGE1_NOT_CONFIRMED"}
                 scanner.results[symbol] = result
-                scanner._record_card_order_if_eligible(symbol, result)
+                scanner._record_card_order(symbol, result)
                 return result
 
             with (
