@@ -156,8 +156,6 @@ def analyze_vcp(data: Any) -> dict[str, Any]:
         "close": close,
         "pivot_resistance": pivot,
         "contractions_pct": contractions_pct,
-        "contraction_count": 3 if contraction else 0,
-        "swings": [],
         "contractions": [
             {"window": 60, "depth_pct": contractions_pct["60_bar"]},
             {"window": 25, "depth_pct": contractions_pct["25_bar"]},
