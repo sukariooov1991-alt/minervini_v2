@@ -730,19 +730,19 @@
       padding-bottom: 7px;
     }
     .criterion-box {
-      min-height: 44px;
-      padding: 3px 4px;
-      border-radius: 7px;
+      min-height: 34px;
+      padding: 2px 3px;
+      border-radius: 6px;
       justify-content: center;
-      gap: 2px;
+      gap: 1px;
       background: #f8faff;
     }
     .criterion-box:nth-child(5) { grid-column: 1 / -1; }
-    .criterion-head { gap: 1px; }
-    .criterion-icon { width: 11px; height: 11px; }
-    .criterion-title { font-size: .55rem; line-height: 1.05; }
-    .criterion-sub { font-size: .46rem; line-height: 1.05; }
-    .mini-badge { padding: 1px 4px; font-size: .5rem; line-height: 1.05; gap: 1px; }
+    .criterion-head { gap: 0; }
+    .criterion-icon { display: none; }
+    .criterion-title { font-size: .5rem; line-height: 1; }
+    .criterion-sub { font-size: .4rem; line-height: 1; }
+    .mini-badge { padding: 1px 3px; font-size: .44rem; line-height: 1; gap: 1px; }
 
     .diagnostic-box {
       border-radius: 8px;
@@ -797,11 +797,11 @@
       .confirm-pill { font-size: .53rem; padding: 3px 4px; }
       .delete-btn { width: 21px; height: 21px; }
       .criteria-row { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; }
-      .criterion-box { min-height: 41px; padding: 3px 3px; }
-      .criterion-icon { width: 10px; height: 10px; }
-      .criterion-title { font-size: .52rem; }
-      .criterion-sub { font-size: .44rem; }
-      .mini-badge { font-size: .48rem; padding: 1px 3px; }
+      .criterion-box { min-height: 31px; padding: 2px; }
+      .criterion-icon { display: none; }
+      .criterion-title { font-size: .47rem; }
+      .criterion-sub { font-size: .38rem; }
+      .mini-badge { font-size: .42rem; padding: 1px 2px; }
       .entry-footer { gap: 3px; padding: 4px; }
       .trade-metric { min-height: 39px; padding: 4px 1px; }
       .trade-label { font-size: .49rem; }
@@ -992,24 +992,12 @@
         return wrap;
       }
 
-      function createCriterionBox(title, subtitle, iconType) {
+      function createCriterionBox(title, subtitle) {
         const box = document.createElement("div");
         box.className = "criterion-box";
 
         const head = document.createElement("div");
         head.className = "criterion-head";
-
-        const icon = document.createElement("span");
-        icon.className = "criterion-icon";
-        if (iconType === "market") {
-          icon.textContent = "📈";
-        } else if (iconType === "trend") {
-          icon.textContent = "📋";
-        } else if (iconType === "vcp") {
-          icon.textContent = "📐";
-        } else {
-          icon.textContent = "↩️";
-        }
 
         const t = document.createElement("span");
         t.className = "criterion-title";
@@ -1019,7 +1007,6 @@
         sub.className = "criterion-sub";
         sub.textContent = subtitle;
 
-        head.appendChild(icon);
         head.appendChild(t);
         head.appendChild(sub);
 
