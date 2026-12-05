@@ -317,6 +317,11 @@ class MinerviniScanner:
         result["market_filter"] = dict(self.market_status)
         self.results[canonical] = result
         self._record_card_order_if_eligible(canonical, result)
+        if (
+            result.get("stage") not in {"WAITING", "READY_FOR_LIVE_MONITORING"}
+            and self._active_live_symbol == canonical
+        ):
+            self.stop_live_monitoring(canonical)
         trend = result.get("trend_template") or {}
         vcp = result.get("vcp") or {}
         pullback = result.get("pullback") or {}
