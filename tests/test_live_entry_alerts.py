@@ -48,7 +48,7 @@ class LiveEntryAlertMonitorTests(unittest.TestCase):
             index=index,
         )
         frame.iloc[-1, frame.columns.get_loc("volume")] = 1300.0
-        below_threshold = calculate_entry_alert(frame, "TEST", setup_type="VCP")
+        below_threshold = calculate_entry_alert(frame, "TEST", setup_type="VCP", vcp_pivot_price=100.5, vcp_stop_price=99.5)
         self.assertFalse(below_threshold.volume_confirmed)
 
         frame.iloc[-1, frame.columns.get_loc("volume")] = 1500.0
