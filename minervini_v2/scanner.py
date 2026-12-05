@@ -41,6 +41,9 @@ def _build_entry_kwargs(result: Dict[str, Any]) -> Dict[str, Any]:
         return {"setup_type": "VCP"}
     if setup_path == "PULLBACK_PATH":
         return {"setup_type": "PULLBACK"}
+    preview_setup_type = result.get("preview_setup_type")
+    if preview_setup_type in {"VCP", "PULLBACK"}:
+        return {"setup_type": preview_setup_type}
     return {}
 
 
