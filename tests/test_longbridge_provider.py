@@ -178,6 +178,31 @@ class LongbridgeQuoteDispatchTests(unittest.TestCase):
 
         self.assertEqual(prices, [100.25, 100.50])
 
+    def test_quote_sequence_can_restart_on_a_new_trading_session(self):
+        prices = []
+        provider = LongbridgeLiveProvider()
+        provider.on_price = lambda symbol, payload: prices.append(payload["price"])
+
+        provider.dispatch_quote(
+            "AAPL.US",
+            SimpleNamespace(
+                last_done="100.25",
+                timestamp=datetime(2026, 3, 25, 15, 0, tzinfo=timezone.utc),
+                sequence=999,
+            ),
+        )
+        # A later session may restart its per-stream sequence counter.
+        provider.dispatch_quote(
+            "AAPL.US",
+            SimpleNamespace(
+                last_done="101.00",
+                timestamp=datetime(2026, 3, 26, 15, 0, tzinfo=timezone.utc),
+                sequence=1,
+            ),
+        )
+
+        self.assertEqual(prices, [100.25, 101.0])
+
     def test_subscribe_many_batches_unique_symbols_once(self):
         class FakeContext:
             def __init__(self):
