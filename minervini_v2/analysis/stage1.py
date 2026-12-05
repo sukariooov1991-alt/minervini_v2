@@ -81,10 +81,10 @@ def find_prior_stage1_base(
     - Flat 200-day SMA (within 2% over the 65-bar base window).
     - Price near the 200-day SMA and a relatively tight 65-bar range.
     - 50/150-day averages close to the 200-day average.
-    - Quiet volume.
-    - At least two accumulation days.
+    - Quiet volume relative to the longer 250-session baseline.
 
-    The heuristic's volume baselines include
+    Stage 1 does not require accumulation days; the source describes
+    contracting/light volume in this phase. The heuristic's volume baselines include
     the evaluated session in both the 50-day and 250-day averages.
     """
     if lookback_bars < 1:
@@ -142,21 +142,11 @@ def find_prior_stage1_base(
     volume_250 = volume.rolling(250, min_periods=250).mean()
     quiet_volume = volume_50 < volume_250
 
-    accumulation_day = (
-        (close > data["open"])
-        & (volume > 1.7 * volume_50)
-    )
-    accumulation_count = accumulation_day.astype(int).rolling(
-        65, min_periods=65
-    ).sum()
-    accumulation_present = accumulation_count >= 2
-
     stage1_mask = (
         flat_200
         & sideways_base
         & tangled_averages
         & quiet_volume
-        & accumulation_present
     ).fillna(False)
 
     # Exclude the current Stage 2 bar while preserving each candidate's
@@ -181,7 +171,6 @@ def find_prior_stage1_base(
                 "sideways_base": False,
                 "tangled_averages": False,
                 "quiet_volume": False,
-                "accumulation_present": False,
             },
         }
 
@@ -194,7 +183,6 @@ def find_prior_stage1_base(
         "sideways_base": bool(sideways_base.loc[base_index]),
         "tangled_averages": bool(tangled_averages.loc[base_index]),
         "quiet_volume": bool(quiet_volume.loc[base_index]),
-        "accumulation_present": bool(accumulation_present.loc[base_index]),
     }
 
     def _rounded(series: pd.Series, index) -> float | None:
@@ -221,7 +209,6 @@ def find_prior_stage1_base(
             ) * 100,
             2,
         ),
-        "accumulation_days": int(accumulation_count.loc[base_index]),
         "volume_50": _rounded(volume_50, base_index),
         "volume_250": _rounded(volume_250, base_index),
         "conditions": base_conditions,
