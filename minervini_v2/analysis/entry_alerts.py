@@ -362,6 +362,8 @@ class LiveEntryAlertMonitor:
         self.base_df = self.historical_df.copy()
         self.current_df = self.base_df
         self.current_session_date = None
+        self.current_session = None
+        self.last_regular_df = self.base_df.copy()
         self.default_kwargs = kwargs
         self.latest_alert: Optional[EntryAlert] = None
 
@@ -409,9 +411,18 @@ class LiveEntryAlertMonitor:
         if session in {"OVERNIGHT", "MAINTENANCE"} and local_ts.hour >= 20:
             session_date = next_trading_day(session_date)
         ts = pd.Timestamp(session_date)
-        if self.current_session_date is not None and ts != self.current_session_date:
-            self.base_df = self.current_df.copy()
+        reset_base = (
+            self.current_session_date is not None
+            and (
+                ts != self.current_session_date
+                or (session == "REGULAR" and self.current_session != "REGULAR")
+                or (session == "AFTER_HOURS" and self.current_session == "REGULAR")
+            )
+        )
+        if reset_base:
+            self.base_df = self.last_regular_df.copy()
         self.current_session_date = ts
+        self.current_session = session
 
         open_value = float(open_price) if open_price is not None else float(price)
         combined = _merge_live_bar(
@@ -424,6 +435,8 @@ class LiveEntryAlertMonitor:
             float(volume),
         )
         self.current_df = combined
+        if session == "REGULAR":
+            self.last_regular_df = combined.copy()
         return combined
 
     def update_live(
@@ -436,9 +449,11 @@ class LiveEntryAlertMonitor:
         open_price: Optional[float] = None,
         **kwargs,
     ) -> EntryAlert:
+        market_session = kwargs.pop("session", None)
         effective_kwargs = {
             **self.default_kwargs,
             **kwargs,
+            "market_session": market_session,
         }
 
         live_df = self._build_live_df(
