@@ -25,8 +25,12 @@ class LongbridgeLiveProvider:
         self._latest_quote_timestamps: Dict[str, datetime] = {}
         self._first_quote_logged: set[str] = set()
         self.on_alert = on_alert
-        # Raw quote delivery is independent from technical-model recalculation.
-        self.on_quote: Optional[Callable[[str, dict], None]] = None
+        # Each real-time field has its own delivery callback and UI event path.
+        self.on_price: Optional[Callable[[str, dict], None]] = None
+        self.on_volume: Optional[Callable[[str, dict], None]] = None
+        self.on_high: Optional[Callable[[str, dict], None]] = None
+        self.on_low: Optional[Callable[[str, dict], None]] = None
+        self.on_open: Optional[Callable[[str, dict], None]] = None
 
     def _ensure_context(self):
         if self._context is not None:
@@ -215,33 +219,13 @@ class LongbridgeLiveProvider:
             if timestamp.tzinfo is None:
                 timestamp = timestamp.replace(tzinfo=timezone.utc)
 
-        raw_last_done = self._value(raw_quote, "last_done")
-        fresh_price = None
-        if raw_last_done is not None:
-            try:
-                candidate_price = float(raw_last_done)
-            except (TypeError, ValueError):
-                candidate_price = float("nan")
-            if math.isfinite(candidate_price) and candidate_price > 0:
-                fresh_price = candidate_price
-            else:
-                logger.warning(
-                    "LONGBRIDGE_INVALID_LAST_DONE | symbol=%s | value=%r",
-                    normalized, raw_last_done,
-                )
-
-        # Longbridge callbacks can be delivered out of order. Reject an older
-        # exchange tick before it can roll session state back or overwrite price.
         previous_timestamp = self._latest_quote_timestamps.get(normalized)
         if previous_timestamp is not None and timestamp < previous_timestamp:
             logger.warning(
-                "LONGBRIDGE_OUT_OF_ORDER_QUOTE_IGNORED | symbol=%s | timestamp=%s | latest_timestamp=%s | price=%s",
-                normalized, timestamp.isoformat(), previous_timestamp.isoformat(), fresh_price,
+                "LONGBRIDGE_OUT_OF_ORDER_QUOTE_IGNORED | symbol=%s | timestamp=%s | latest_timestamp=%s",
+                normalized, timestamp.isoformat(), previous_timestamp.isoformat(),
             )
             return None
-        # Track every accepted exchange event, including sparse events without
-        # last_done. Otherwise an older price tick could overwrite newer
-        # high/low/volume/session fields after a newer sparse callback arrived.
         self._latest_quote_timestamps[normalized] = timestamp
 
         local_timestamp = timestamp.astimezone(ZoneInfo("America/New_York"))
@@ -249,93 +233,84 @@ class LongbridgeLiveProvider:
         session = session_for_time(local_timestamp)
         if session in {"OVERNIGHT", "MAINTENANCE"} and local_timestamp.hour >= 20:
             session_date = next_trading_day(session_date)
-
         if self._session_dates.get(normalized) != session_date:
             self._latest_fields[normalized] = {}
             self._session_dates[normalized] = session_date
         fields = self._latest_fields.setdefault(normalized, {})
-        has_fresh_price = fresh_price is not None
-        if has_fresh_price:
-            fields["last_done"] = fresh_price
+        canonical = self._symbol_aliases.get(normalized, self.canonical_symbol(normalized))
+        event_meta = {"timestamp": timestamp.isoformat(), "session": session}
 
-        # Ignore malformed fields rather than poisoning the cached quote or
-        # serializing NaN/Infinity into a browser WebSocket message.
-        for name in ("open", "high", "low", "volume"):
-            value = self._value(raw_quote, name)
-            if value is None:
+        # Parse and dispatch each field independently. Sparse Longbridge pushes
+        # must reach the corresponding field path immediately, even when no
+        # last_done price accompanies them.
+        changed = {}
+        for source_name, field_name in (
+            ("last_done", "price"),
+            ("open", "open"),
+            ("high", "high"),
+            ("low", "low"),
+            ("volume", "volume"),
+        ):
+            raw_value = self._value(raw_quote, source_name)
+            if raw_value is None:
                 continue
             try:
-                numeric_value = float(value)
+                numeric_value = float(raw_value)
             except (TypeError, ValueError):
                 continue
             valid = math.isfinite(numeric_value) and (
-                numeric_value >= 0 if name == "volume" else numeric_value > 0
+                numeric_value >= 0 if field_name == "volume" else numeric_value > 0
             )
-            if valid:
-                fields[name] = numeric_value
-            else:
+            if not valid:
                 logger.warning(
                     "LONGBRIDGE_INVALID_QUOTE_FIELD | symbol=%s | field=%s | value=%r",
-                    normalized, name, value,
+                    normalized, field_name, raw_value,
+                )
+                continue
+            fields[source_name] = numeric_value
+            changed[field_name] = numeric_value
+
+        callbacks = {
+            "price": self.on_price,
+            "volume": self.on_volume,
+            "high": self.on_high,
+            "low": self.on_low,
+            "open": self.on_open,
+        }
+        for field_name, callback in callbacks.items():
+            if field_name not in changed or callback is None:
+                continue
+            payload = {field_name: changed[field_name], **event_meta}
+            try:
+                callback(canonical, payload)
+            except Exception:
+                logger.exception(
+                    "LONGBRIDGE_FIELD_CALLBACK_FAILED | symbol=%s | field=%s",
+                    normalized, field_name,
                 )
 
-        # Sparse quote events may carry only volume/high/low. Cache those
-        # fields for the next price tick, but do not recalculate the entry model
-        # with a cached price and a newer timestamp.
-        if not has_fresh_price:
-            logger.info(
-                "LONGBRIDGE_SPARSE_QUOTE_FIELDS_CACHED | symbol=%s | timestamp=%s",
-                normalized, timestamp.isoformat(),
-            )
-            return None
-
+        # Recalculate the live model on either a price or volume update. The
+        # latest cached values of the other OHLCV fields keep the model coherent.
         price = fields.get("last_done")
         if price is None:
-            logger.warning(
-                "LONGBRIDGE_QUOTE_WITHOUT_LAST_DONE | symbol=%s | raw_quote_type=%s | timestamp=%s",
-                normalized,
-                type(raw_quote).__name__,
-                timestamp.isoformat(),
+            logger.info(
+                "LONGBRIDGE_SPARSE_QUOTE_FIELDS_DISPATCHED | symbol=%s | fields=%s | timestamp=%s",
+                normalized, ",".join(changed), timestamp.isoformat(),
             )
             return None
-        price = float(price)
-        if normalized not in self._first_quote_logged:
-            self._first_quote_logged.add(normalized)
-            logger.info("تم استلام أول تحديث سعر من Longbridge | الرمز: %s", normalized)
 
+        price = float(price)
         high = max(float(fields.get("high", price)), price)
         low = min(float(fields.get("low", price)), price)
         fields["high"] = high
         fields["low"] = low
         volume = float(fields.get("volume", 0) or 0)
+        if normalized not in self._first_quote_logged:
+            self._first_quote_logged.add(normalized)
+            logger.info("تم استلام أول تحديث سعر من Longbridge | الرمز: %s", normalized)
 
-        # Publish the raw exchange price before running technical calculations.
-        # A missing monitor or calculation error must not freeze the UI price.
-        if has_fresh_price and self.on_quote is not None:
-            quote = {
-                "price": price,
-                "volume": volume,
-                "timestamp": timestamp.isoformat(),
-                "session": session,
-            }
-            try:
-                self.on_quote(
-                    self._symbol_aliases.get(normalized, self.canonical_symbol(normalized)),
-                    quote,
-                )
-            except Exception:
-                logger.exception(
-                    "LONGBRIDGE_RAW_QUOTE_CALLBACK_FAILED | symbol=%s | price=%.6f",
-                    normalized,
-                    price,
-                )
-
-        logger.info(
-            "LONGBRIDGE_QUOTE_PARSED | symbol=%s | price=%.6f | high=%s | low=%s | volume=%s | quote_timestamp=%s | session=%s",
-            normalized, price, high, low, volume, timestamp.isoformat(), session,
-        )
         if monitor is None:
-            logger.warning(
+            logger.info(
                 "LONGBRIDGE_QUOTE_NO_MODEL_MONITOR | symbol=%s | subscribed=%s | price=%.6f",
                 normalized, normalized in self._subscribed_symbols, price,
             )
@@ -351,33 +326,24 @@ class LongbridgeLiveProvider:
                 open_price=float(fields.get("open", price)),
             )
         except Exception:
-            logging.getLogger("minervini_v2.longbridge").exception(
-                "فشل تحديث نموذج السهم من سعر Longbridge | الرمز: %s",
+            logger.exception(
+                "فشل تحديث نموذج السهم من بيانات Longbridge اللحظية | الرمز: %s",
                 normalized,
             )
             return None
+
         logger.info(
-            "LONGBRIDGE_MONITOR_UPDATED | symbol=%s | price=%.6f | monitor_type=%s | quote_timestamp=%s",
-            normalized,
-            price,
-            type(monitor).__name__,
-            timestamp.isoformat(),
+            "LONGBRIDGE_MONITOR_UPDATED | symbol=%s | price=%.6f | volume=%.0f | changed_fields=%s | quote_timestamp=%s",
+            normalized, price, volume, ",".join(changed), timestamp.isoformat(),
         )
         if self.on_alert is not None:
-            canonical = self._symbol_aliases.get(normalized, self.canonical_symbol(normalized))
-            logger.info("LONGBRIDGE_ALERT_CALLBACK_CALL | symbol=%s | canonical=%s | alert_type=%s", normalized, canonical, type(alert).__name__)
             try:
                 self.on_alert(canonical, alert)
             except Exception:
                 logger.exception(
                     "LONGBRIDGE_ALERT_CALLBACK_FAILED | symbol=%s | alert_type=%s",
-                    canonical,
-                    type(alert).__name__,
+                    canonical, type(alert).__name__,
                 )
-            else:
-                logger.info("LONGBRIDGE_ALERT_CALLBACK_RETURNED | symbol=%s", canonical)
-        else:
-            logger.warning("LONGBRIDGE_ALERT_CALLBACK_MISSING | symbol=%s", normalized)
         return alert
 
     def close(self) -> None:
