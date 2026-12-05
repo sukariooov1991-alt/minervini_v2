@@ -47,6 +47,17 @@ class PullbackReferenceTests(unittest.TestCase):
         self.assertFalse(result.resume_volume_expansion)
         self.assertEqual(filter_pullbacks({"TEST": make_pullback_frame(1300.0)}), [])
 
+    def test_invalid_custom_lookback_windows_are_rejected(self):
+        frame = make_pullback_frame()
+        with self.assertRaises(ValueError):
+            detect_pullback(frame, pullback_lookback=100)
+        with self.assertRaises(ValueError):
+            detect_pullback(frame, volume_lookback=100)
+        with self.assertRaises(ValueError):
+            detect_pullback(frame, pullback_volume_window=60, volume_lookback=50)
+        with self.assertRaises(ValueError):
+            detect_pullback(frame, resume_volume_threshold=0)
+
     def test_insufficient_history_is_rejected(self):
         with self.assertRaises(ValueError):
             detect_pullback(make_pullback_frame().tail(50))
