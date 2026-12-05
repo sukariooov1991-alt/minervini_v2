@@ -203,7 +203,7 @@ def calculate_entry_alert(
     stop_loss = float(risk_data["stop_loss"])
     risk_per_share = float(risk_data["risk_per_share"])
     stop_distance_pct = float(risk_data["risk_pct"])
-    atr_value = float(risk_data["atr_14"])
+    atr_value = float(risk_data.get("atr", risk_data.get("atr_14")))
     trailing_stop_sma50 = float(risk_data["trailing_stop_sma50"])
     if atr_value <= 0:
         raise ValueError("ATR is not available or is invalid")
