@@ -204,6 +204,7 @@ class MinerviniScanner:
         self._card_order: list[str] = []
         self._saved_cards: Dict[str, Dict[str, Any]] = {}
         self._dismissed_symbols: set[str] = set()
+        self.longbridge = LongbridgeLiveProvider(on_alert=self._handle_live_alert)
     @staticmethod
     def _canonical_symbol(symbol: str) -> str:
         return LongbridgeLiveProvider.canonical_symbol(symbol)
