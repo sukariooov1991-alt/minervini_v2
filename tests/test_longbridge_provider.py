@@ -156,6 +156,28 @@ class LongbridgeQuoteDispatchTests(unittest.TestCase):
         self.assertEqual(len(volumes), 1)
         self.assertEqual(volumes[0][1]["volume"], 250000.0)
 
+    def test_quote_sequence_prevents_price_rollback_with_same_timestamp(self):
+        prices = []
+        provider = LongbridgeLiveProvider()
+        provider.on_price = lambda symbol, payload: prices.append(payload["price"])
+        timestamp = datetime(2026, 3, 25, 15, 0, tzinfo=timezone.utc)
+
+        provider.dispatch_quote(
+            "AAPL.US",
+            SimpleNamespace(last_done="100.25", timestamp=timestamp, sequence=100),
+        )
+        provider.dispatch_quote(
+            "AAPL.US",
+            SimpleNamespace(last_done="100.50", timestamp=timestamp, sequence=102),
+        )
+        # A delayed push with an older sequence must not roll the UI back.
+        provider.dispatch_quote(
+            "AAPL.US",
+            SimpleNamespace(last_done="100.30", timestamp=timestamp, sequence=101),
+        )
+
+        self.assertEqual(prices, [100.25, 100.50])
+
     def test_subscribe_many_batches_unique_symbols_once(self):
         class FakeContext:
             def __init__(self):
