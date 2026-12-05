@@ -185,6 +185,14 @@ def calculate_entry_alert(
     min_resistance_distance_pct: float = 0.50,
     tick_size: float = 0.01,
 ) -> EntryAlert:
+    if volume_lookback < 1 or resistance_lookback < 1:
+        raise ValueError("Volume and resistance lookbacks must be positive")
+    if tick_size <= 0 or breakout_volume_ratio < 0:
+        raise ValueError("Tick size must be positive and volume ratio non-negative")
+    if resistance_buffer_atr < 0 or min_resistance_distance_pct < 0:
+        raise ValueError("Resistance buffers must be non-negative")
+    buy_zone_pct = float(buy_zone_pct)
+
     data = _prepare_df(df)
     plan = generate_trade_plan(
         data,
@@ -219,7 +227,10 @@ def calculate_entry_alert(
     last_low = float(last_row["low"])
     last_volume = float(last_row["volume"])
     entry_zone_low = float(entry_data.get("buy_zone_min", entry_price))
-    entry_zone_high = float(entry_data.get("buy_zone_max", entry_price * (1 + buy_zone_pct / 100.0)))
+    buy_zone_max = entry_data.get("buy_zone_max")
+    if buy_zone_max is None:
+        buy_zone_max = entry_price * (1 + buy_zone_pct / 100.0)
+    entry_zone_high = float(buy_zone_max)
 
     average_volume = data["volume"].shift(1).rolling(
         volume_lookback,
