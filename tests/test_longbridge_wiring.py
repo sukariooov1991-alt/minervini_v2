@@ -188,6 +188,10 @@ class LongbridgeWiringTests(unittest.TestCase):
                 )
             self.assertTrue(result["live_monitor_created"])
             self.assertTrue(result["live_monitor_subscribed"])
+            self.assertEqual(result["latest_alert"], {
+                "last_price": 100.25,
+                "last_volume": 1200.0,
+            })
         finally:
             scanner.close()
 
