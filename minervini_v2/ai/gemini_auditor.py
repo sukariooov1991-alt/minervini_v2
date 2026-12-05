@@ -10,6 +10,7 @@ import logging
 import math
 import os
 import re
+import socket
 import threading
 import time
 import urllib.error
@@ -23,6 +24,10 @@ logger = logging.getLogger("minervini_v2.ai.gemini")
 # full minute. Retries also consume quota and therefore pass through this gate.
 _REQUESTS_PER_BATCH = 5
 _BATCH_INTERVAL_SECONDS = 60.0
+# Gemini can take longer than a typical short HTTP request because the audit
+# includes up to 300 daily candles and a detailed independent review.
+_REQUEST_TIMEOUT_SECONDS = max(30.0, float(os.getenv("GEMINI_TIMEOUT_SECONDS", "120")))
+_MAX_REQUEST_ATTEMPTS = 3
 _request_lock = threading.Lock()
 _batch_started_at = 0.0
 _requests_in_batch = 0
@@ -237,23 +242,46 @@ def audit_symbol(symbol: str, stock_df, scanner_result: dict) -> dict:
     )
     try:
         response_data = None
-        for attempt in range(4):
+        for attempt in range(_MAX_REQUEST_ATTEMPTS):
             _wait_for_request_slot()
             try:
-                with urllib.request.urlopen(request, timeout=45) as response:
+                with urllib.request.urlopen(
+                    request, timeout=_REQUEST_TIMEOUT_SECONDS
+                ) as response:
                     response_data = json.loads(response.read().decode("utf-8"))
                 break
             except urllib.error.HTTPError as http_exc:
                 detail = http_exc.read().decode("utf-8", errors="replace")[:1000]
-                if http_exc.code not in (429, 503) or attempt >= 3:
+                if http_exc.code not in (429, 503) or attempt >= _MAX_REQUEST_ATTEMPTS - 1:
                     raise
                 fallback = 60.0 if http_exc.code == 429 else min(30.0, 5.0 * (2 ** attempt))
                 retry_after = _retry_delay_seconds(detail, http_exc.headers, fallback=fallback)
                 logger.warning(
-                    "Gemini HTTP %d for %s; retrying in %.1f seconds (attempt %d/3)",
-                    http_exc.code, symbol, retry_after, attempt + 1,
+                    "Gemini HTTP %d for %s; retrying in %.1f seconds (attempt %d/%d)",
+                    http_exc.code, symbol, retry_after, attempt + 1, _MAX_REQUEST_ATTEMPTS,
                 )
                 time.sleep(retry_after)
+            except (TimeoutError, socket.timeout) as timeout_exc:
+                if attempt >= _MAX_REQUEST_ATTEMPTS - 1:
+                    raise
+                retry_delay = 5.0 * (2 ** attempt)
+                logger.warning(
+                    "Gemini request timed out for %s after %.0f seconds; retrying in %.1f seconds (attempt %d/%d): %s",
+                    symbol, _REQUEST_TIMEOUT_SECONDS, retry_delay,
+                    attempt + 1, _MAX_REQUEST_ATTEMPTS, timeout_exc,
+                )
+                time.sleep(retry_delay)
+            except urllib.error.URLError as url_exc:
+                # urllib wraps some socket timeouts in URLError; retry only
+                # those transient timeout failures, not DNS/TLS/config errors.
+                if not isinstance(url_exc.reason, (TimeoutError, socket.timeout)) or attempt >= _MAX_REQUEST_ATTEMPTS - 1:
+                    raise
+                retry_delay = 5.0 * (2 ** attempt)
+                logger.warning(
+                    "Gemini connection timed out for %s; retrying in %.1f seconds (attempt %d/%d)",
+                    symbol, retry_delay, attempt + 1, _MAX_REQUEST_ATTEMPTS,
+                )
+                time.sleep(retry_delay)
         if response_data is None:
             raise RuntimeError("Gemini request did not return a response")
         audit = json.loads(_extract_output_text(response_data))
