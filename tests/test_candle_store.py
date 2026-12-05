@@ -9,14 +9,14 @@ from minervini_v2.data.candle_store import sync_symbol
 
 
 def make_candles(last_date):
-    index = pd.date_range(end=last_date, periods=300, freq="B")
+    index = pd.date_range(end=last_date, periods=600, freq="B")
     return pd.DataFrame(
         {
-            "open": [100.0] * 300,
-            "high": [101.0] * 300,
-            "low": [99.0] * 300,
-            "close": [100.5] * 300,
-            "volume": [1000.0] * 300,
+            "open": [100.0] * 600,
+            "high": [101.0] * 600,
+            "low": [99.0] * 600,
+            "close": [100.5] * 600,
+            "volume": [1000.0] * 600,
         },
         index=index,
     )
@@ -45,7 +45,7 @@ class CandleStoreFreshnessTests(unittest.TestCase):
                 with self.assertWarns(UserWarning):
                     result = sync_symbol("TEST", store_dir=store_dir)
         self.assertEqual(result.index[-1].date(), date(2026, 12, 3))
-        self.assertEqual(len(result), 300)
+        self.assertEqual(len(result), 600)
 
 
 if __name__ == "__main__":
