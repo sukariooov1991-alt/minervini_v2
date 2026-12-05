@@ -27,25 +27,16 @@ def _setup_entry_candidates(
     candidates: list[Dict[str, Any]] = []
 
     if vcp_path_passed(vcp):
-        pivot = (vcp.get("pivot") or {}).get("price")
-        kwargs = {}
-        if pivot is not None:
-            kwargs = {
-                "pivot_price": pivot,
-                "pivot_source_override": "vcp_pivot",
-            }
-        candidates.append({"path": "VCP_PATH", "kwargs": kwargs})
+        candidates.append({
+            "path": "VCP_PATH",
+            "kwargs": {"setup_type": "VCP"},
+        })
 
     if pullback_path_passed(pullback):
-        pullback_data = pullback.to_dict()
-        pivot = pullback_data.get("pullback_high")
-        kwargs = {}
-        if pivot is not None:
-            kwargs = {
-                "pivot_price": pivot,
-                "pivot_source_override": "pullback_high",
-            }
-        candidates.append({"path": "PULLBACK_PATH", "kwargs": kwargs})
+        candidates.append({
+            "path": "PULLBACK_PATH",
+            "kwargs": {"setup_type": "PULLBACK"},
+        })
 
     for candidate in candidates:
         try:
@@ -55,10 +46,7 @@ def _setup_entry_candidates(
                 **candidate["kwargs"],
             )
             candidate["entry_preview"] = alert.to_dict()
-            candidate["plan_valid"] = bool(
-                alert.stop_distance_pct <= 8.0
-                and alert.reward_risk >= 1.5
-            )
+            candidate["plan_valid"] = bool(alert.valid_plan)
             candidate["rank"] = (
                 int(candidate["plan_valid"]),
                 int(alert.volume_confirmed),
@@ -186,10 +174,28 @@ def evaluate_stock(
         )
         return result
 
-    # When both paths are available, prefer a valid plan, then confirmed
-    # volume, then higher reward/risk and tighter stop distance.
+    # A confirmed pattern is not an executable setup until its trade plan
+    # also satisfies the user's 7% maximum-risk rule.
+    valid_candidates = [
+        candidate for candidate in candidates
+        if candidate.get("plan_valid")
+    ]
+    if not valid_candidates:
+        result["stage"] = "WAITING"
+        result["reason"] = (
+            "VCP/Pullback pattern detected, but no trade plan currently "
+            "passes the maximum 7% risk rule; continuing to monitor."
+        )
+        logger.info(
+            "انتهى تحليل السهم | الرمز: %s | المرحلة: WAITING | لا توجد خطة دخول صالحة",
+            symbol,
+        )
+        return result
+
+    # When both paths are valid, prefer confirmed volume, then higher
+    # reward/risk and tighter stop distance.
     selected = max(
-        candidates,
+        valid_candidates,
         key=lambda item: item.get("rank", (0, 0, 0.0, 0.0)),
     )
     result["setup_path"] = selected["path"]
