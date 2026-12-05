@@ -6,7 +6,6 @@ from .data_provider import (
     REQUIRED_COLUMNS,
     normalize_ohlcv,
     fetch_ohlcv,
-    fetch_many,
     fetch_index,
 )
 
@@ -19,7 +18,6 @@ from .candle_store import (
     DEFAULT_STORE_DIR,
     load_candles,
     sync_symbol,
-    sync_many,
 )
 
 from .market_time import (
@@ -38,20 +36,16 @@ from .market_time import (
     previous_trading_day,
 )
 
-from .sp500_symbols import SP500_SYMBOLS
-
 __all__ = [
     "REQUIRED_COLUMNS",
     "normalize_ohlcv",
     "fetch_ohlcv",
-    "fetch_many",
     "fetch_index",
     "LongbridgeLiveProvider",
     "WINDOW_SIZE",
     "DEFAULT_STORE_DIR",
     "load_candles",
     "sync_symbol",
-    "sync_many",
     "ET",
     "now_et",
     "today_et",
@@ -65,5 +59,4 @@ __all__ = [
     "is_extended_session_open",
     "next_trading_day",
     "previous_trading_day",
-    "SP500_SYMBOLS",
 ]
