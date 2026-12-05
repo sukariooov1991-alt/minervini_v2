@@ -726,7 +726,7 @@ def create_handler(state: ScannerAppState) -> Callable[..., SimpleHTTPRequestHan
                 return
             self._send_json({"error": "Not found"}, status=404)
 
-        def log_message(self, format: str, *args) -> None:
+        def log_message(self, _format: str, *args) -> None:
             return
 
     return MinerviniRequestHandler
