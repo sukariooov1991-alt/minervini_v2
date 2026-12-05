@@ -59,11 +59,16 @@ def generate_trade_plan(
 ) -> dict[str, Any]:
     """Generate the reference trade plan for a VCP or Pullback setup."""
     invalid = {"valid_plan": False, "status": "Invalid_Plan"}
-    if not math.isfinite(float(max_risk_pct)) or max_risk_pct <= 0:
+    try:
+        max_risk_pct = float(max_risk_pct)
+        buy_zone_pct = float(buy_zone_pct)
+    except (TypeError, ValueError):
+        return {**invalid, "reason": "Risk and buy-zone limits must be numeric"}
+    if not math.isfinite(max_risk_pct) or max_risk_pct <= 0:
         return {**invalid, "reason": "max_risk_pct must be positive"}
-    if not math.isfinite(float(buy_zone_pct)) or buy_zone_pct <= 0:
+    if not math.isfinite(buy_zone_pct) or buy_zone_pct <= 0:
         return {**invalid, "reason": "buy_zone_pct must be positive"}
-    if not isinstance(atr_period, int) or atr_period <= 0:
+    if isinstance(atr_period, bool) or not isinstance(atr_period, int) or atr_period <= 0:
         return {**invalid, "reason": "atr_period must be a positive integer"}
 
     try:
