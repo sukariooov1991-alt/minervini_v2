@@ -39,6 +39,18 @@ class TradePlanReferenceTests(unittest.TestCase):
         self.assertAlmostEqual(plan["targets"]["target_2"], round(entry + 2.5 * atr, 4), places=3)
         self.assertAlmostEqual(plan["targets"]["target_3"], round(entry + 4.0 * atr, 4), places=3)
 
+    def test_vcp_uses_detected_pivot_and_final_contraction_low(self):
+        frame = make_frame()
+        plan = generate_trade_plan(
+            frame,
+            setup_type="VCP",
+            vcp_pivot_price=105.0,
+            vcp_stop_price=100.0,
+        )
+        self.assertTrue(plan["valid_plan"], plan.get("reason"))
+        self.assertAlmostEqual(plan["entry"]["entry_price"], 105.0)
+        self.assertAlmostEqual(plan["risk_management"]["stop_loss"], 98.0)
+
     def test_unsorted_dated_candles_are_normalized_before_calculation(self):
         frame = make_frame()
         expected = generate_trade_plan(frame, setup_type="VCP")
