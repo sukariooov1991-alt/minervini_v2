@@ -234,7 +234,6 @@ class MinerviniScanner:
         self._card_order: list[str] = []
         self._saved_cards: Dict[str, Dict[str, Any]] = {}
         self._dismissed_symbols: set[str] = set()
-        self._active_live_symbol: Optional[str] = None
         self.longbridge = LongbridgeLiveProvider(on_alert=self._handle_live_alert)
     @staticmethod
     def _canonical_symbol(symbol: str) -> str:
@@ -442,7 +441,6 @@ class MinerviniScanner:
                 raise ValueError(f"{canonical} is not eligible for live monitoring")
 
         self.longbridge.register_monitor(canonical, monitor)
-        self._active_live_symbol = canonical
         result["live_monitor_created"] = True
         result["live_monitor_subscribed"] = False
         if not subscribe:
@@ -725,8 +723,6 @@ class MinerviniScanner:
             else:
                 result.pop("live_monitor_error", None)
 
-        if self._active_live_symbol == canonical:
-            self._active_live_symbol = None
         return unsubscribe_error is None
 
     def close(self) -> None:
