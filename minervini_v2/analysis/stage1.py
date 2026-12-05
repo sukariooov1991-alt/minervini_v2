@@ -155,10 +155,10 @@ def find_prior_stage1_base(
         & accumulation_present
     ).fillna(False)
 
-    # The current Stage 2 bar cannot simultaneously count as its own
-    # historical Stage 1 base. Only earlier bars are eligible.
-    prior_mask = stage1_mask.shift(1, fill_value=False)
-    recent_prior = prior_mask.tail(lookback_bars)
+    # Exclude the current Stage 2 bar while preserving each candidate's
+    # original date. Shifting the boolean mask would move the signal onto
+    # the following bar's index and report the wrong base date.
+    recent_prior = stage1_mask.iloc[:-1].tail(lookback_bars)
     matches = recent_prior[recent_prior]
 
     if matches.empty:
