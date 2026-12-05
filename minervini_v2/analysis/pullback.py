@@ -101,9 +101,18 @@ def detect_pullback(
     data = _prepare_df(df)
     if pullback_lookback < 1 or volume_lookback < 1 or pullback_volume_window < 1:
         raise ValueError("Lookback windows must be positive")
+    if pullback_volume_window > volume_lookback:
+        raise ValueError("Pullback volume window cannot exceed its baseline lookback")
+    if len(data) < max(pullback_lookback, volume_lookback + 1):
+        raise ValueError("Insufficient bars for the requested pullback lookback windows")
     if not 0 < min_pullback_depth_pct <= max_pullback_depth_pct:
         raise ValueError("Invalid pullback depth range")
-    if proximity_pct <= 0 or pullback_volume_contraction_ratio <= 0:
+    if (
+        proximity_pct <= 0
+        or pullback_volume_contraction_ratio <= 0
+        or resume_volume_threshold <= 0
+        or min_sma50_price_ratio <= 0
+    ):
         raise ValueError("Pullback thresholds must be positive")
 
     last = data.iloc[-1]
