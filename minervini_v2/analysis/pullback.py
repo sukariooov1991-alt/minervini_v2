@@ -89,6 +89,7 @@ def detect_pullback(
     pullback_volume_contraction_ratio: float = 0.85,
     resume_volume_threshold: float = 1.40,
     min_sma50_price_ratio: float = 0.99,
+    allow_resume: bool = True,
 ) -> PullbackResult:
     """
     Apply the five reference conditions:
@@ -184,7 +185,7 @@ def detect_pullback(
 
     pullback_active = bool(depth_ok and support and low_volume)
     resume_signal = bool(
-        pullback_active and bounce and volume_expansion
+        allow_resume and pullback_active and bounce and volume_expansion
     )
 
     if resume_signal:
@@ -192,6 +193,11 @@ def detect_pullback(
             "All five reference Pullback conditions passed: controlled depth, "
             "EMA21/SMA50 support, contracting pullback volume, bullish reclaim, "
             "and volume expansion."
+        )
+    elif not allow_resume and pullback_active:
+        resume_reason = (
+            "Pullback conditions are forming, but resume confirmation is "
+            "deferred until the regular US session."
         )
     else:
         failed = []
