@@ -332,15 +332,6 @@ class ScannerAppState:
             ]
         return quotes
 
-    def _replay_latest_live_quotes(self, symbols) -> None:
-        """Apply ticks buffered during scanning after the browser has its cards."""
-        for message in self._latest_live_quote_messages(symbols):
-            self.ws_hub.broadcast(message)
-            logger.info(
-                "SERVER_LIVE_QUOTE_REPLAYED_AFTER_SCAN | symbol=%s | price=%s | timestamp=%s",
-                message.get("symbol"), message.get("price"), message.get("timestamp"),
-            )
-
     def _start_emitter(self) -> None:
         if self._emitter_thread is not None and self._emitter_thread.is_alive():
             return
@@ -456,9 +447,6 @@ class ScannerAppState:
                 (payload.get("card") or {}).get("price"),
             )
         self.ws_hub.broadcast(payload)
-
-    def is_stop_requested(self) -> bool:
-        return self._stop_event.is_set()
 
     def current_session(self) -> str:
         return session_for_time(now_et())
