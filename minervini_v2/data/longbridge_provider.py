@@ -23,6 +23,7 @@ class LongbridgeLiveProvider:
         self._latest_fields: Dict[str, dict] = {}
         self._session_dates: Dict[str, object] = {}
         self._latest_quote_timestamps: Dict[str, datetime] = {}
+        self._latest_quote_sequences: Dict[str, int] = {}
         self._first_quote_logged: set[str] = set()
         self.on_alert = on_alert
         # Each real-time field has its own delivery callback and UI event path.
@@ -192,6 +193,7 @@ class LongbridgeLiveProvider:
                 self._latest_fields.pop(normalized, None)
                 self._session_dates.pop(normalized, None)
                 self._latest_quote_timestamps.pop(normalized, None)
+                self._latest_quote_sequences.pop(normalized, None)
 
     def _on_quote(self, symbol: str, event: object) -> None:
         logger = logging.getLogger("minervini_v2.longbridge")
@@ -221,13 +223,34 @@ class LongbridgeLiveProvider:
             if timestamp.tzinfo is None:
                 timestamp = timestamp.replace(tzinfo=timezone.utc)
 
+        # Longbridge includes a monotonically increasing sequence on quote
+        # pushes. Prefer it to timestamps because multiple ticks can share the
+        # same second; retain timestamp ordering as a fallback for SDK events
+        # that do not expose sequence.
+        raw_sequence = self._value(raw_quote, "sequence")
+        sequence = None
+        if raw_sequence is not None:
+            try:
+                sequence = int(raw_sequence)
+            except (TypeError, ValueError):
+                sequence = None
+        previous_sequence = self._latest_quote_sequences.get(normalized)
+        if sequence is not None and previous_sequence is not None and sequence <= previous_sequence:
+            logger.warning(
+                "LONGBRIDGE_OUT_OF_ORDER_SEQUENCE_IGNORED | symbol=%s | sequence=%s | latest_sequence=%s",
+                normalized, sequence, previous_sequence,
+            )
+            return None
+
         previous_timestamp = self._latest_quote_timestamps.get(normalized)
-        if previous_timestamp is not None and timestamp < previous_timestamp:
+        if sequence is None and previous_timestamp is not None and timestamp < previous_timestamp:
             logger.warning(
                 "LONGBRIDGE_OUT_OF_ORDER_QUOTE_IGNORED | symbol=%s | timestamp=%s | latest_timestamp=%s",
                 normalized, timestamp.isoformat(), previous_timestamp.isoformat(),
             )
             return None
+        if sequence is not None:
+            self._latest_quote_sequences[normalized] = sequence
         self._latest_quote_timestamps[normalized] = timestamp
 
         local_timestamp = timestamp.astimezone(ZoneInfo("America/New_York"))
@@ -373,6 +396,7 @@ class LongbridgeLiveProvider:
                 self._latest_fields.clear()
                 self._session_dates.clear()
                 self._latest_quote_timestamps.clear()
+                self._latest_quote_sequences.clear()
                 self._first_quote_logged.clear()
                 self._monitors.clear()
                 self._symbol_aliases.clear()
@@ -381,6 +405,7 @@ class LongbridgeLiveProvider:
             self._latest_fields.clear()
             self._session_dates.clear()
             self._latest_quote_timestamps.clear()
+            self._latest_quote_sequences.clear()
             self._first_quote_logged.clear()
             self._monitors.clear()
             self._symbol_aliases.clear()
