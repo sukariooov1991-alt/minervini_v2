@@ -101,6 +101,7 @@ def evaluate_stock(
     logger.info("بدء تحليل السهم | الرمز: %s | عدد الشموع: %d", symbol, len(stock_df))
     print(f"[SCAN-DIAG] STOCK_START symbol={symbol} bars={len(stock_df)}", flush=True)
 
+    stage_started = time.perf_counter()
     market = check_market_regime(index_df, breadth_pct=breadth_pct)
     result["market_filter"] = market
     logger.info(
