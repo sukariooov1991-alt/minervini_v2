@@ -269,11 +269,10 @@ class MinerviniScanner:
         return dict(self.market_status)
 
     def _record_card_order_if_eligible(self, canonical: str, result: Dict[str, Any]) -> None:
-        stage = result.get("stage")
-        if stage in {"WAITING", "READY_FOR_LIVE_MONITORING"}:
-            self._dismissed_symbols.discard(canonical)
-            if canonical not in self._card_order:
-                self._card_order.append(canonical)
+        # Diagnostic mode: every manually searched symbol gets a card, even
+        # when it fails a strategy gate or its data/analysis is incomplete.
+        if canonical not in self._dismissed_symbols and canonical not in self._card_order:
+            self._card_order.append(canonical)
 
     def dismiss_card(self, symbol: str) -> None:
         canonical = self._canonical_symbol(symbol)
@@ -467,28 +466,51 @@ class MinerviniScanner:
             return None
         stage = item.get("stage")
         if stage in {"DATA_ERROR", "MARKET_DATA_ERROR", "ANALYSIS_ERROR"}:
-            # A temporary provider/analysis failure is not proof that a
-            # previously qualified candidate has failed the strategy. Keep
-            # its last known card visible, explicitly marked as stale, until
-            # fresh data can confirm or reject it.
+            # Never hide the requested symbol when its provider or analysis
+            # fails. Preserve a previous card as stale when possible;
+            # otherwise show an explicit diagnostic error card.
             saved = self._saved_cards.get(canonical)
-            if saved is None:
-                return None
-            stale_card = dict(saved)
-            stale_card.update({
-                "stage": "STALE_DATA",
+            if saved is not None:
+                stale_card = dict(saved)
+                stale_card.update({
+                    "stage": "STALE_DATA",
+                    "confirmed": False,
+                    "diagnostic_only": True,
+                    "status_label": "خطأ في البيانات",
+                    "ready_title": "تعذر إكمال التحليل",
+                    "ready_subtitle": item.get("reason") or "تعذر جلب البيانات أو تحليلها.",
+                    "data_stale": True,
+                })
+                return stale_card
+            return {
+                "symbol": canonical,
+                "company_name": canonical,
+                "stage": stage,
+                "setup_path": None,
+                "price": None,
+                "volume": None,
                 "confirmed": False,
-                "status_label": "بيانات قديمة",
-                "ready_title": "تعذر تحديث البيانات",
-                "ready_subtitle": (
-                    item.get("reason")
-                    or "تعذر تحديث بيانات السهم؛ الحالة السابقة محفوظة مؤقتاً."
-                ),
-                "data_stale": True,
-            })
-            return stale_card
-        if stage in {"TREND_TEMPLATE_FAILED", "STAGE1_NOT_CONFIRMED"}:
-            return None
+                "diagnostic_only": True,
+                "status_label": "خطأ في البيانات",
+                "ready_title": "تعذر إكمال التحليل",
+                "ready_subtitle": item.get("reason") or "تعذر جلب البيانات أو تحليلها.",
+                "stage1_ok": False,
+                "trend_ok": False,
+                "vcp_ok": False,
+                "pullback_ok": False,
+                "market_favorable": False,
+                "market_label": "غير متاح",
+                "stage1_label": "غير متاح",
+                "trend_label": "غير متاح",
+                "vcp_label": "غير متاح",
+                "pullback_label": "غير متاح",
+                "stop_loss": None,
+                "entry_zone_low": None,
+                "entry_zone_high": None,
+                "target": None,
+                "target_2": None,
+                "target_3": None,
+            }
         if not include_waiting and stage != "READY_FOR_LIVE_MONITORING":
             return None
 
@@ -569,13 +591,18 @@ class MinerviniScanner:
             "change_text": change_text,
             "volume": volume,
             "confirmed": bool(is_ready),
+            "diagnostic_only": bool(
+                item.get("diagnostic_only")
+                or stage in {"TREND_TEMPLATE_FAILED", "STAGE1_NOT_CONFIRMED"}
+            ),
             "status_label": (
                 "جاهز للمراقبة ✓" if is_ready and live_monitor_active
                 else "جاهز — اشتراك Longbridge غير نشط" if is_ready and live_monitor_created
                 else "جاهز للمراقبة — دون سعر حي" if is_ready
-                else "متابعة لحظية" if live_monitor_active
-                else "انتظار — Longbridge غير متصل" if live_monitor_created
-                else "متابعة"
+                else "تشخيص فقط — غير مؤهل" if stage in {"TREND_TEMPLATE_FAILED", "STAGE1_NOT_CONFIRMED"}
+                else "مراقبة لحظية" if live_monitor_active
+                else "تحليل مستمر" if stage == "WAITING"
+                else "نتيجة التحليل"
             ),
             "live_monitor_active": live_monitor_active,
             "live_monitor_created": live_monitor_created,
@@ -591,25 +618,35 @@ class MinerviniScanner:
                 else "حذر"
             ),
             "stage1_ok": bool(stage1.get("passed")),
-            "stage1_label": "قاعدة Stage 1 سابقة ✓" if stage1.get("passed") else "Stage 1 غير مؤكد",
+            "stage1_label": "قاعدة Stage 1 سابقة ✓" if stage1.get("passed") else ("بيانات غير كافية" if stage1.get("status") == "INSUFFICIENT_DATA" else "Stage 1 غير مثبت"),
+            "stage1_reason": stage1.get("reason"),
             "stage1_base_date": stage1.get("base_date"),
             "stage1_bars_ago": stage1.get("bars_ago"),
             "trend_ok": trend_ok,
             "trend_label": "متوافق ✓" if trend_ok else f"{trend.get('score_text') or 'غير مكتمل'}",
+            "trend_reason": trend.get("reason"),
             "vcp_ok": vcp_ok,
-            "vcp_label": "متوافق ✓" if vcp_ok else "انتظار",
+            "vcp_label": "اختراق مؤكد ✓" if vcp_ok else (vcp.get("pattern_state") or ("تعذر التقييم" if vcp.get("diagnostic_error") else "لم يتحقق")),
+            "vcp_reason": vcp.get("reason"),
             "pullback_ok": pullback_ok,
             "pullback_label": (
-                "متوافق ✓" if pullback_ok
-                else "قيد التكوين" if pullback.get("pullback_active")
-                else "انتظار"
+                "إشارة ارتداد مؤكدة ✓" if pullback_ok
+                else "تراجع نشط" if pullback.get("pullback_active")
+                else "تعذر التقييم" if pullback.get("diagnostic_error")
+                else "لم يتحقق"
             ),
+            "pullback_reason": pullback.get("resume_reason"),
             "ready_for_entry": False,
-            "ready_title": "جاهز للمراقبة اللحظية" if is_ready else "قيد المتابعة",
+            "ready_title": (
+                "جاهز للمراقبة اللحظية" if is_ready
+                else "نتيجة تشخيصية — غير مؤهل حالياً"
+                if stage in {"TREND_TEMPLATE_FAILED", "STAGE1_NOT_CONFIRMED"}
+                else "التحليل مستمر"
+            ),
             "ready_subtitle": (
-                "تم تأكيد مسار الإعداد؛ بانتظار إشارة الاختراق والدخول."
+                "تم تأكيد مسار الإعداد؛ تتم متابعة إشارات الدخول."
                 if is_ready
-                else (item.get("reason") or "بانتظار اكتمال شروط النموذج")
+                else (item.get("reason") or "اكتمل التحليل الأولي؛ راجع نتائج الفلاتر.")
             ),
             "stop_loss": alert_data.get("stop_loss"),
             "entry_zone_low": alert_data.get("entry_zone_low"),
@@ -622,8 +659,7 @@ class MinerviniScanner:
             "risk_pct": alert_data.get("stop_distance_pct"),
             "trailing_stop_sma50": alert_data.get("trailing_stop_sma50"),
         }
-        if stage in {"WAITING", "READY_FOR_LIVE_MONITORING"}:
-            self._saved_cards[canonical] = dict(card_payload)
+        self._saved_cards[canonical] = dict(card_payload)
         return card_payload
 
     def to_ui_cards(self, include_waiting: bool = True) -> list[Dict[str, Any]]:
