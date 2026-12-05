@@ -31,6 +31,8 @@ class LongbridgeLiveProvider:
         self.on_high: Optional[Callable[[str, dict], None]] = None
         self.on_low: Optional[Callable[[str, dict], None]] = None
         self.on_open: Optional[Callable[[str, dict], None]] = None
+        # Backward-compatible observer for external integrations; the app uses field-specific callbacks.
+        self.on_quote: Optional[Callable[[str, dict], None]] = None
 
     def _ensure_context(self):
         if self._context is not None:
@@ -287,6 +289,21 @@ class LongbridgeLiveProvider:
                 logger.exception(
                     "LONGBRIDGE_FIELD_CALLBACK_FAILED | symbol=%s | field=%s",
                     normalized, field_name,
+                )
+
+        # Preserve the former aggregate observer for existing integrations.
+        # Dashboard delivery no longer uses this combined callback.
+        if "price" in changed and self.on_quote is not None:
+            try:
+                self.on_quote(canonical, {
+                    "price": float(fields["last_done"]),
+                    "volume": float(fields.get("volume", 0) or 0),
+                    **event_meta,
+                })
+            except Exception:
+                logger.exception(
+                    "LONGBRIDGE_LEGACY_QUOTE_CALLBACK_FAILED | symbol=%s",
+                    normalized,
                 )
 
         # Recalculate the live model on either a price or volume update. The
