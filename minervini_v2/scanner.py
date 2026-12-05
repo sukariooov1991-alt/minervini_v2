@@ -214,54 +214,6 @@ class MinerviniScanner:
         self._card_order: list[str] = []
         self._saved_cards: Dict[str, Dict[str, Any]] = {}
         self._dismissed_symbols: set[str] = set()
-        self._progress_seq: int = 0
-        self.progress: Dict[str, Any] = {
-            "active": False,
-            "phase": "idle",
-            "message": "جاهز للفحص",
-            "current_symbol": None,
-            "scanned_count": 0,
-            "total_count": 0,
-            "percent": 0,
-            "seq": 0,
-        }
-        self.longbridge = LongbridgeLiveProvider(on_alert=self._handle_live_alert)
-
-    def get_progress(self) -> Dict[str, Any]:
-        return dict(self.progress)
-
-    def _set_progress(
-        self,
-        *,
-        active: bool,
-        phase: str,
-        message: str,
-        current_symbol: Optional[str],
-        scanned_count: int,
-        total_count: int,
-        percent_override: Optional[int] = None,
-    ) -> None:
-        safe_total = max(int(total_count), 1)
-        safe_scanned = max(0, min(int(scanned_count), int(total_count)))
-        pct = (
-            max(0, min(100, int(percent_override)))
-            if percent_override is not None
-            else (int(round((safe_scanned / safe_total) * 100)) if total_count > 0 else 0)
-        )
-        if percent_override is None and active and pct == 0 and scanned_count == 0 and phase != "idle":
-            pct = 2
-        self._progress_seq += 1
-        self.progress = {
-            "active": bool(active),
-            "phase": phase,
-            "message": message,
-            "current_symbol": current_symbol,
-            "scanned_count": safe_scanned,
-            "total_count": int(total_count),
-            "percent": pct,
-            "seq": self._progress_seq,
-        }
-
     @staticmethod
     def _canonical_symbol(symbol: str) -> str:
         return LongbridgeLiveProvider.canonical_symbol(symbol)
