@@ -91,13 +91,17 @@ def find_prior_stage1_base(
         raise ValueError("lookback_bars must be >= 1")
 
     data = _prepare_ohlcv(df)
-    minimum_bars = 264
-    if len(data) < minimum_bars + 1:
+    # Each candidate needs 250 sessions for its quiet-volume baseline.
+    # To inspect the full prior lookback, retain those 250 sessions before
+    # the earliest candidate, plus the requested candidate window.
+    minimum_bars = max(264, 250 + lookback_bars)
+    if len(data) < minimum_bars:
         return {
             "passed": False,
             "status": "INSUFFICIENT_DATA",
             "reason": (
-                f"At least {minimum_bars + 1} bars are required to detect "
+                f"At least {minimum_bars} bars are required to inspect the full "
+                f"{lookback_bars}-bar prior Stage 1 lookback; "
                 f"a prior Stage 1 base; received {len(data)}."
             ),
             "lookback_bars": lookback_bars,
