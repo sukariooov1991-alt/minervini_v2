@@ -73,7 +73,7 @@ class LiveEntryAlertMonitorTests(unittest.TestCase):
         frame.iloc[-1, frame.columns.get_loc("close")] = 108.0
         frame.iloc[-1, frame.columns.get_loc("volume")] = 500000.0
 
-        monitor = LiveEntryAlertMonitor(frame, "TEST", setup_type="VCP")
+        monitor = LiveEntryAlertMonitor(frame, "TEST", setup_type="VCP", vcp_pivot_price=100.5, vcp_stop_price=99.5)
         monitor.update_live(
             timestamp="2026-03-25T21:00:00Z",
             price=109.0,
