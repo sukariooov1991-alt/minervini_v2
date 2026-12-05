@@ -215,6 +215,7 @@ class MinerviniScanner:
         self._card_order: list[str] = []
         self._saved_cards: Dict[str, Dict[str, Any]] = {}
         self._dismissed_symbols: set[str] = set()
+        self._active_live_symbol: Optional[str] = None
         self.longbridge = LongbridgeLiveProvider(on_alert=self._handle_live_alert)
     @staticmethod
     def _canonical_symbol(symbol: str) -> str:
@@ -331,6 +332,8 @@ class MinerviniScanner:
         # A fresh manual search is an explicit request to show this symbol
         # again, even if the user dismissed its previous card.
         self._dismissed_symbols.discard(canonical)
+        if self._active_live_symbol and self._active_live_symbol != canonical:
+            self.stop_live_monitoring(self._active_live_symbol)
         try:
             stock_df = sync_symbol(canonical)
         except Exception as exc:
@@ -397,6 +400,9 @@ class MinerviniScanner:
 
     def start_live_monitoring(self, symbol: str, subscribe: bool = True) -> bool:
         canonical = self._canonical_symbol(symbol)
+        if self._active_live_symbol and self._active_live_symbol != canonical:
+            self.stop_live_monitoring(self._active_live_symbol)
+        self._active_live_symbol = canonical
         result = self.results.get(canonical)
         if result is None:
             raise ValueError(f"{canonical} has not been scanned")
@@ -619,6 +625,34 @@ class MinerviniScanner:
             if card is not None:
                 cards.append(card)
         return cards
+
+    def stop_live_monitoring(self, symbol: str) -> bool:
+        canonical = self._canonical_symbol(symbol)
+        self.longbridge.unregister_monitor(canonical)
+        self.live_monitors.pop(canonical, None)
+        unsubscribe_error = None
+        try:
+            self.longbridge.unsubscribe(canonical)
+        except Exception as exc:
+            unsubscribe_error = str(exc)
+            logger.warning(
+                "LONGBRIDGE_UNSUBSCRIBE_FAILED | symbol=%s | error=%s",
+                canonical,
+                exc,
+            )
+
+        result = self.results.get(canonical)
+        if result is not None:
+            result["live_monitor_created"] = False
+            result["live_monitor_subscribed"] = False
+            if unsubscribe_error:
+                result["live_monitor_error"] = unsubscribe_error
+            else:
+                result.pop("live_monitor_error", None)
+
+        if self._active_live_symbol == canonical:
+            self._active_live_symbol = None
+        return unsubscribe_error is None
 
     def close(self) -> None:
         self.longbridge.close()
