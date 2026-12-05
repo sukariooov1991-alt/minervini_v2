@@ -381,6 +381,11 @@ class MinerviniScanner:
         try:
             stock_df = sync_symbol(canonical)
         except Exception as exc:
+            # A failed re-search must not leave an earlier qualified monitor
+            # subscribed after the symbol has become diagnostic-only.
+            unsubscribe_ok = True
+            if canonical in self.live_monitors:
+                unsubscribe_ok = self.stop_live_monitoring(canonical)
             logger.error(
                 "خطأ في جلب بيانات السهم | الموقع: MinerviniScanner.scan_symbol | الرمز: %s | السبب: %s\n%s",
                 canonical,
@@ -396,8 +401,13 @@ class MinerviniScanner:
                 "pullback": None,
                 "market_filter": dict(self.market_status),
                 "live_monitor_created": False,
+                "live_monitor_subscribed": False,
                 "reason": str(exc),
             }
+            if not unsubscribe_ok:
+                result["live_monitor_error"] = (
+                    "Longbridge unsubscribe failed after the data fetch error."
+                )
             self.results[canonical] = result
             return result
         if self.index_df is None:
