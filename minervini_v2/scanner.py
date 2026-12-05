@@ -124,6 +124,7 @@ class _WaitingCandidateMonitor:
         self.current_df = combined
 
         logger.info("LIVE_MONITOR_REEVALUATION_START | symbol=%s | price=%.6f | high=%.6f | low=%.6f | volume=%.0f | quote_time=%s | bars=%d", self.symbol, float(price), float(high), float(low), float(volume), timestamp, len(combined))
+        previous_result = self.scanner.results.get(self.symbol) or {}
         result = evaluate_stock(
             symbol=self.symbol,
             stock_df=combined,
@@ -133,6 +134,16 @@ class _WaitingCandidateMonitor:
             stage1_override=self.stage1,
         )
         result["market_filter"] = dict(self.scanner.market_status)
+        # Re-evaluation must not erase the subscription state established
+        # when the monitor was first registered with Longbridge.
+        result["live_monitor_created"] = bool(
+            previous_result.get("live_monitor_created", True)
+        )
+        result["live_monitor_subscribed"] = bool(
+            previous_result.get("live_monitor_subscribed", False)
+        )
+        if previous_result.get("live_monitor_error"):
+            result["live_monitor_error"] = previous_result["live_monitor_error"]
         self.scanner.results[self.symbol] = result
         self.scanner._stock_data[self.symbol] = combined
         logger.info("LIVE_MONITOR_REEVALUATION_RESULT | symbol=%s | price=%.6f | stage=%s | setup_path=%s | vcp_state=%s | pullback_active=%s | reason=%s", self.symbol, float(price), result.get("stage"), result.get("setup_path"), (result.get("vcp") or {}).get("pattern_state"), (result.get("pullback") or {}).get("pullback_active"), result.get("reason"))
