@@ -48,9 +48,9 @@ def _prepare_ohlcv(data: Any) -> pd.DataFrame:
         frame[column] = pd.to_numeric(frame[column], errors="coerce")
     frame = frame.dropna(subset=list(required))
 
-    if len(frame) < 30:
+    if len(frame) < 51:
         raise ValueError(
-            f"At least 30 daily OHLCV bars are required to identify swing contractions; received {len(frame)}."
+            f"At least 51 daily OHLCV bars are required for 50 completed reference bars and the current session; received {len(frame)}."
         )
     if (frame[["open", "high", "low", "close"]] <= 0).any().any():
         raise ValueError("OHLC prices must be positive")
@@ -175,8 +175,8 @@ def analyze_vcp(
     # historical contractions, pivot, or volume reference.
     prior = frame.iloc[:-1].tail(lookback_bars)
     latest = frame.iloc[-1]
-    if len(prior) < 30:
-        raise ValueError("Insufficient completed bars before the current session")
+    if len(prior) < 50:
+        raise ValueError("At least 50 completed bars are required for the VCP volume baseline")
 
     points = _find_swing_points(prior, pivot_window=pivot_window)
     contractions: list[dict[str, Any]] = []
