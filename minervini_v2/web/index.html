@@ -774,7 +774,16 @@
             symbol === activeSearchSymbol
             && !dismissedSymbols.has(symbol)
           ) {
-            upsertCardIncremental(item);
+            // A localStorage card is only a saved snapshot. Do not claim
+            // Longbridge is still subscribed until the server confirms it.
+            upsertCardIncremental({
+              ...item,
+              live_monitor_active: false,
+              live_monitor_created: false,
+              live_monitor_subscribed: false,
+              live_monitor_error: null,
+              status_label: "بطاقة محفوظة — أعد البحث لاستئناف المراقبة"
+            });
           }
         });
       }
