@@ -127,7 +127,7 @@ def analyze_vcp(data: Any) -> dict[str, Any]:
     if is_vcp:
         state = "VCP_BREAKOUT"
     elif contraction and dry_up and near_pivot and above_sma50:
-        state = "VCP_READY"
+        state = "VCP_WAITING_BREAKOUT"
     elif contraction and dry_up:
         state = "VCP_FORMING"
     else:
