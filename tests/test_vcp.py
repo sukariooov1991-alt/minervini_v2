@@ -92,6 +92,7 @@ class VCPReferenceTests(unittest.TestCase):
         self.assertTrue(result["conditions"]["near"])
 
         frame.iloc[-1, frame.columns.get_loc("close")] = 121.0
+        frame.iloc[-1, frame.columns.get_loc("high")] = 122.0
         result = analyze_vcp(frame)
         self.assertFalse(result["conditions"]["near"])
 
