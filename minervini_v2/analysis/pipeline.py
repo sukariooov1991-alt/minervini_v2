@@ -152,7 +152,6 @@ def evaluate_stock(
     )
     result["stage"] = "WAITING"
 
-    stage_started = time.perf_counter()
     vcp = analyze_vcp(stock_df)
     result["vcp"] = vcp
 
