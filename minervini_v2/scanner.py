@@ -387,7 +387,7 @@ class MinerviniScanner:
             self.breadth_status = {"available": True, "reason": None}
             self.refresh_market_filter()
         elif not self.breadth_status.get("available"):
-            self.breadth_status = {"available": False, "reason": "full-universe scan required"}
+            self.breadth_status = {"available": False, "reason": "not calculated in manual single-symbol mode"}
             self.breadth_pct = None
             self.refresh_market_filter()
         return self._evaluate_loaded_symbol(canonical, stock_df)
