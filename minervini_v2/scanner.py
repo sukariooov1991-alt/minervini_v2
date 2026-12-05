@@ -540,6 +540,7 @@ class MinerviniScanner:
             "market_label": (
                 "صاعد ↑" if market_fav
                 else "غير معروف" if market.get("regime") == "UNKNOWN"
+                else "غير مكتمل" if not market.get("breadth_available")
                 else "حذر"
             ),
             "stage1_ok": bool(stage1.get("passed")),
