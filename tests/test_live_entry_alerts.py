@@ -2,7 +2,7 @@ import unittest
 
 import pandas as pd
 
-from minervini_v2.analysis.entry_alerts import LiveEntryAlertMonitor
+from minervini_v2.analysis.entry_alerts import LiveEntryAlertMonitor, calculate_entry_alert
 
 
 class LiveEntryAlertMonitorTests(unittest.TestCase):
@@ -34,6 +34,26 @@ class LiveEntryAlertMonitorTests(unittest.TestCase):
         self.assertGreater(alert.target_2, alert.target)
         self.assertGreater(alert.target_3, alert.target_2)
         self.assertGreater(alert.trailing_stop_sma50, 0)
+
+    def test_volume_confirmation_uses_the_strategy_1_4x_threshold(self):
+        index = pd.date_range("2026-01-01", periods=60, freq="B")
+        frame = pd.DataFrame(
+            {
+                "open": [99.8] * 60,
+                "high": [100.5] * 60,
+                "low": [99.5] * 60,
+                "close": [100.0] * 60,
+                "volume": [1000.0] * 60,
+            },
+            index=index,
+        )
+        frame.iloc[-1, frame.columns.get_loc("volume")] = 1300.0
+        below_threshold = calculate_entry_alert(frame, "TEST", setup_type="VCP")
+        self.assertFalse(below_threshold.volume_confirmed)
+
+        frame.iloc[-1, frame.columns.get_loc("volume")] = 1500.0
+        above_threshold = calculate_entry_alert(frame, "TEST", setup_type="VCP")
+        self.assertTrue(above_threshold.volume_confirmed)
 
     def test_after_hours_tick_preserves_completed_regular_session_extremes(self):
         index = pd.date_range(end="2026-03-25", periods=60, freq="B")
