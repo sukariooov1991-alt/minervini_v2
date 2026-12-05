@@ -662,6 +662,11 @@ def create_handler(state: ScannerAppState) -> Callable[..., SimpleHTTPRequestHan
                         self._send_json({"error": "رمز السهم غير صالح."}, status=400)
                         return
                     canonical = state.scanner._canonical_symbol(symbol)
+                    # The UI follows one manually searched symbol at a time;
+                    # discard cached pushes so an old quote is never replayed
+                    # as if it belonged to the new monitoring session.
+                    with state._lock:
+                        state._latest_live_quotes.clear()
                     result = state.scanner.scan_symbol(canonical)
 
                     # A manually searched, qualified symbol must immediately
