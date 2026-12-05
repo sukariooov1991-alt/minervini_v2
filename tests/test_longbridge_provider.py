@@ -40,6 +40,7 @@ class LongbridgeQuoteDispatchTests(unittest.TestCase):
         self.assertEqual(raw_quotes[0][0], "AAPL")
         self.assertEqual(raw_quotes[0][1]["price"], 100.5)
         self.assertEqual(monitor.updates[0]["price"], 100.5)
+        self.assertEqual(monitor.updates[0]["session"], "REGULAR")
         self.assertEqual(monitor.updates[0]["high"], 101.0)
         self.assertEqual(monitor.updates[0]["low"], 99.0)
         self.assertEqual(monitor.updates[0]["volume"], 1000.0)
