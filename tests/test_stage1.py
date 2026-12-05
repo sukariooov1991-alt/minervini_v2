@@ -22,7 +22,7 @@ class Stage1ReferenceTests(unittest.TestCase):
         result = find_prior_stage1_base(frame, lookback_bars=252)
         self.assertFalse(result["passed"])
         self.assertEqual(result["status"], "INSUFFICIENT_DATA")
-        self.assertIn("502 bars", result["reason"])
+        self.assertIn("516 bars", result["reason"])
 
     def test_stage1_uses_rolling_volume_averages_including_candidate_day(self):
         index = pd.date_range("2025-01-01", periods=600, freq="B")
