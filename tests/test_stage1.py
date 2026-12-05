@@ -26,6 +26,7 @@ class Stage1ReferenceTests(unittest.TestCase):
 
         self.assertTrue(result["passed"], result["reason"])
         self.assertEqual(result["base_date"], str(index[-2]))
+        self.assertEqual(result["bars_ago"], 1)
         self.assertTrue(result["conditions"]["quiet_volume"])
         self.assertTrue(result["conditions"]["accumulation_present"])
         self.assertLess(result["volume_50"], result["volume_250"])
