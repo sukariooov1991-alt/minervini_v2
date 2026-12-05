@@ -1163,7 +1163,7 @@
 
         const mStop = createTradeMetric("🛡 وقف الخسارة", "stop");
         const mZone = createTradeMetric("🎯 نطاق الشراء", "zone", "");
-        const mTarget = createTradeMetric("🎯 أهداف ATR", "target", "");
+        const mTarget = createTradeMetric("🎯 الهدف", "target", "");
 
         footer.appendChild(mStop.col);
         footer.appendChild(mZone.col);
@@ -1373,12 +1373,8 @@
         const zoneText = (item.entry_zone_low != null && item.entry_zone_high != null)
           ? `${formatPrice(item.entry_zone_low)}–${formatPrice(item.entry_zone_high)}`
           : (item.entry_zone || "—");
-        const targetValues = [item.target, item.target_2, item.target_3];
-        const targetText = targetValues.some(value => value != null)
-          ? targetValues.map((value, index) => value != null
-              ? `T${index + 1} ${formatPrice(value)}`
-              : `T${index + 1} —`).join("\n")
-          : "—";
+        const primaryTarget = item.target ?? item.target_2 ?? item.target_3;
+        const targetText = primaryTarget != null ? formatPrice(primaryTarget) : "—";
 
         if (refs.stopVal.textContent !== stopText) refs.stopVal.textContent = stopText;
         if (refs.zoneVal.textContent !== zoneText) refs.zoneVal.textContent = zoneText;
