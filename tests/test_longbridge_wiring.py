@@ -31,12 +31,14 @@ class LongbridgeWiringTests(unittest.TestCase):
         finally:
             scanner.close()
 
-    def test_server_installs_live_alert_and_quote_callbacks(self):
+    def test_server_installs_live_alert_and_independent_field_callbacks(self):
         state = ScannerAppState()
         try:
             self.assertTrue(callable(state.scanner.longbridge.on_alert))
-            self.assertTrue(callable(state.scanner.longbridge.on_quote))
-            self.assertIs(state.scanner.longbridge.on_quote.__self__, state)
+            for callback_name in ("on_price", "on_volume", "on_high", "on_low", "on_open"):
+                callback = getattr(state.scanner.longbridge, callback_name)
+                self.assertTrue(callable(callback))
+                self.assertIs(callback.__self__, state)
         finally:
             state.close()
 
@@ -52,7 +54,7 @@ class LongbridgeWiringTests(unittest.TestCase):
                 scanner._stock_data["AAPL"] = make_frame()
                 with (
                     patch.object(scanner.longbridge, "register_monitor"),
-                    patch.object(scanner.longbridge, "subscribe", return_value=accepted),
+                    patch.object(scanner.longbridge, "subscribe_many", return_value=accepted),
                 ):
                     self.assertEqual(
                         scanner.start_live_monitoring("AAPL", subscribe=True),
@@ -82,8 +84,8 @@ class LongbridgeWiringTests(unittest.TestCase):
                 patch.object(scanner.longbridge, "unsubscribe") as unsubscribe,
                 patch.object(
                     scanner.longbridge,
-                    "subscribe",
-                    side_effect=[["AAPL"], ["MSFT"]],
+                    "subscribe_many",
+                    side_effect=[["AAPL"], ["AAPL", "MSFT"]],
                 ),
             ):
                 self.assertTrue(scanner.start_live_monitoring("AAPL"))
