@@ -222,8 +222,6 @@ class ScannerAppState:
         self.scanner = MinerviniScanner()
         self.ws_hub = WebSocketHub()
         self._lock = threading.Lock()
-        self._scanning = False
-        self._last_error: str | None = None
         self._emitter_stop = threading.Event()
         self._emitter_thread: threading.Thread | None = None
         self._emitted_symbols: Set[str] = set()
@@ -337,11 +335,7 @@ class ScannerAppState:
         self._emitter_thread.start()
 
     def _emit_loop(self) -> None:
-        """Publish progress only; market cards are event-driven.
-
-        Live card prices must only be published by the Longbridge quote callback.
-        This background loop must never rebuild cards or emit cached price snapshots.
-        """
+        """Publish market-session transitions; cards are event-driven."""
         while not self._emitter_stop.is_set():
             try:
                 self._publish_session_if_changed()
@@ -354,7 +348,7 @@ class ScannerAppState:
             self._emitter_stop.wait(0.35)
 
     def _publish_session_if_changed(self) -> None:
-        """Broadcast market-session transitions even when scan progress is idle."""
+        """Broadcast market-session transitions."""
         session = self.current_session()
         with self._lock:
             if session == self._last_session:
@@ -381,10 +375,6 @@ class ScannerAppState:
     def _publish_symbol_update(self, symbol: str, is_live_quote: bool = False) -> None:
         # Publish cards immediately after manual analysis and live updates.
         # Building cards can calculate entry previews and is unnecessary during scanning.
-        if self._scanning:
-            if is_live_quote:
-                logger.warning("SERVER_LIVE_CARD_UPDATE_SKIPPED_SCAN_ACTIVE | symbol=%s", symbol)
-            return
         canonical = self.scanner._canonical_symbol(symbol)
         with self._lock:
             card = self.scanner.build_card_for_symbol(canonical, include_waiting=True)
@@ -432,19 +422,20 @@ class ScannerAppState:
     def status_payload(self) -> Dict[str, Any]:
         with self._lock:
             try:
-                cards = [] if self._scanning else [
-                    self._decorate_card_with_ai(card, self.scanner._canonical_symbol(card.get("symbol", "")))
+                cards = [
+                    self._decorate_card_with_ai(
+                        card,
+                        self.scanner._canonical_symbol(card.get("symbol", "")),
+                    )
                     for card in self.scanner.to_ui_cards(include_waiting=True)
                 ]
             except RuntimeError:
-                cards = [] if self._scanning else [
+                cards = [
                     json.loads(snapshot)
                     for snapshot in self._last_card_snapshots.values()
                 ]
             return {
                 "session": self.current_session(),
-                "scanning": self._scanning,
-                "error": self._last_error,
                 "cards": cards,
             }
 
@@ -496,7 +487,6 @@ class ScannerAppState:
     def close(self) -> None:
         self._emitter_stop.set()
         with self._lock:
-            self._scanning = False
             emitter = self._emitter_thread
         if emitter is not None and emitter.is_alive():
             emitter.join(timeout=1.0)
@@ -536,7 +526,6 @@ def _handle_ws_upgrade(handler: SimpleHTTPRequestHandler, state: ScannerAppState
     init_msg = {
         "type": "snapshot",
         "session": snap_data.get("session", state.current_session()),
-        "scanning": snap_data.get("scanning", False),
         "cards": snap_data.get("cards", []),
     }
     try:
