@@ -1,5 +1,5 @@
 """
-Trade-plan calculation using the user's original VCP/Pullback reference rules.
+Project-configured trade-plan calculations for the VCP and Pullback paths.
 """
 
 from __future__ import annotations
@@ -62,7 +62,7 @@ def generate_trade_plan(
     vcp_pivot_price: float | None = None,
     vcp_stop_price: float | None = None,
 ) -> dict[str, Any]:
-    """Generate the reference trade plan for a VCP or Pullback setup."""
+    """Generate the project's configured trade plan for a VCP or Pullback setup."""
     invalid = {"valid_plan": False, "status": "Invalid_Plan"}
     try:
         max_risk_pct = float(max_risk_pct)
