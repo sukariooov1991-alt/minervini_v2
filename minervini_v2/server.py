@@ -667,6 +667,8 @@ def create_handler(state: ScannerAppState) -> Callable[..., SimpleHTTPRequestHan
                     # as if it belonged to the new monitoring session.
                     with state._lock:
                         state._latest_live_quotes.clear()
+                        state._last_card_snapshots.clear()
+                        state._emitted_symbols.clear()
                     result = state.scanner.scan_symbol(canonical)
 
                     # A manually searched, qualified symbol must immediately
