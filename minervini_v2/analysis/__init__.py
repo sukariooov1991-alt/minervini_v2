@@ -20,7 +20,6 @@ from .pullback import (
     pullback_path_passed,
 )
 
-from .market_breadth import calculate_market_breadth
 
 from .market_filter import (
     count_distribution_days,
@@ -47,7 +46,6 @@ __all__ = [
     "detect_pullback",
     "filter_pullbacks",
     "pullback_path_passed",
-    "calculate_market_breadth",
     "count_distribution_days",
     "check_market_regime",
     "calculate_entry_alert",
