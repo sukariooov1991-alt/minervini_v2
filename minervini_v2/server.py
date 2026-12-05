@@ -287,49 +287,80 @@ class ScannerAppState:
         # Model alerts update entry/stop/target fields. Raw exchange quotes
         # have their own direct path and never wait for model recalculation.
         self.scanner.longbridge.on_alert = _wrapped_alert
-        self.scanner.longbridge.on_quote = self._handle_live_quote
+        self.scanner.longbridge.on_price = self._handle_live_price
+        self.scanner.longbridge.on_volume = self._handle_live_volume
+        self.scanner.longbridge.on_high = self._handle_live_high
+        self.scanner.longbridge.on_low = self._handle_live_low
+        self.scanner.longbridge.on_open = self._handle_live_open
         self._start_emitter()
 
-    def _handle_live_quote(self, symbol: str, quote: Dict[str, Any]) -> None:
-        """Forward each Longbridge last-done tick to the browser without rebuilding a card."""
+    def _publish_live_field(self, symbol: str, field: str, payload: Dict[str, Any]) -> None:
+        """Cache and broadcast one exchange field without coupling other fields."""
         canonical = self.scanner._canonical_symbol(symbol)
-        price = quote.get("price")
-        if price is None:
+        value = payload.get(field)
+        if value is None:
             return
-        payload = {
-            "type": "live_quote",
+        try:
+            numeric_value = float(value)
+        except (TypeError, ValueError):
+            return
+        if not __import__("math").isfinite(numeric_value):
+            return
+        message = {
+            "type": f"live_{field}",
+            "live": True,
             "symbol": canonical,
-            "price": float(price),
-            "volume": quote.get("volume"),
-            "timestamp": quote.get("timestamp"),
+            field: numeric_value,
+            "timestamp": payload.get("timestamp"),
             "session": self.current_session(),
         }
         with self._lock:
-            self._latest_live_quotes[canonical] = {
-                "price": payload["price"],
-                "volume": payload["volume"],
-                "timestamp": payload["timestamp"],
-                "session": payload["session"],
-            }
+            cached = self._latest_live_quotes.setdefault(canonical, {})
+            cached[field] = numeric_value
+            cached["timestamp"] = message["timestamp"]
+            cached["session"] = message["session"]
         logger.info(
-            "SERVER_LIVE_QUOTE_FORWARDED | symbol=%s | price=%.6f | timestamp=%s",
-            canonical, float(price), quote.get("timestamp"),
+            "SERVER_LIVE_FIELD_FORWARDED | symbol=%s | field=%s | value=%s | timestamp=%s",
+            canonical, field, numeric_value, message["timestamp"],
         )
-        self.ws_hub.broadcast(payload)
+        self.ws_hub.broadcast(message)
+
+    def _handle_live_price(self, symbol: str, payload: Dict[str, Any]) -> None:
+        self._publish_live_field(symbol, "price", payload)
+
+    def _handle_live_volume(self, symbol: str, payload: Dict[str, Any]) -> None:
+        self._publish_live_field(symbol, "volume", payload)
+
+    def _handle_live_high(self, symbol: str, payload: Dict[str, Any]) -> None:
+        self._publish_live_field(symbol, "high", payload)
+
+    def _handle_live_low(self, symbol: str, payload: Dict[str, Any]) -> None:
+        self._publish_live_field(symbol, "low", payload)
+
+    def _handle_live_open(self, symbol: str, payload: Dict[str, Any]) -> None:
+        self._publish_live_field(symbol, "open", payload)
 
     def _latest_live_quote_messages(self, symbols) -> list[Dict[str, Any]]:
-        """Build current quote events for the requested symbols without broadcasting."""
+        """Replay each cached exchange field through its independent event path."""
+        field_names = ("price", "volume", "high", "low", "open")
+        messages = []
         with self._lock:
-            quotes = [
-                {
-                    "type": "live_quote",
-                    "symbol": symbol,
-                    **dict(self._latest_live_quotes[symbol]),
-                }
-                for symbol in dict.fromkeys(symbols)
-                if symbol in self._latest_live_quotes
-            ]
-        return quotes
+            for symbol in dict.fromkeys(symbols):
+                cached = self._latest_live_quotes.get(symbol)
+                if not cached:
+                    continue
+                for field in field_names:
+                    if cached.get(field) is None:
+                        continue
+                    messages.append({
+                        "type": f"live_{field}",
+                        "live": True,
+                        "symbol": symbol,
+                        field: cached[field],
+                        "timestamp": cached.get("timestamp"),
+                        "session": cached.get("session", self.current_session()),
+                    })
+        return messages
 
     def _start_emitter(self) -> None:
         if self._emitter_thread is not None and self._emitter_thread.is_alive():
