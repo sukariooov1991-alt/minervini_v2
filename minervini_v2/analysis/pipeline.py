@@ -181,6 +181,15 @@ def evaluate_stock(
         if candidate.get("plan_valid")
     ]
     if not valid_candidates:
+        # Preserve the best invalid candidate as a preview so live monitoring
+        # continues to recalculate the same setup type instead of silently
+        # switching a Pullback candidate to the default VCP plan.
+        preview_candidate = max(
+            candidates,
+            key=lambda item: item.get("rank", (0, 0, 0.0, 0.0)),
+        )
+        result["preview_setup_type"] = preview_candidate["kwargs"]["setup_type"]
+        result["entry_preview"] = preview_candidate.get("entry_preview")
         result["stage"] = "WAITING"
         result["reason"] = (
             "VCP/Pullback pattern detected, but no trade plan currently "
@@ -199,6 +208,7 @@ def evaluate_stock(
         key=lambda item: item.get("rank", (0, 0, 0.0, 0.0)),
     )
     result["setup_path"] = selected["path"]
+    result["preview_setup_type"] = selected["kwargs"]["setup_type"]
     result["entry_preview"] = selected.get("entry_preview")
     result["stage"] = "READY_FOR_LIVE_MONITORING"
 
