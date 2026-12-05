@@ -27,9 +27,18 @@ def _setup_entry_candidates(
     candidates: list[Dict[str, Any]] = []
 
     if vcp_path_passed(vcp):
+        contractions = vcp.get("contractions") or []
+        final_contraction_low = (
+            contractions[-1].get("low_price") if contractions else None
+        )
+        pivot_price = (vcp.get("pivot") or {}).get("price")
         candidates.append({
             "path": "VCP_PATH",
-            "kwargs": {"setup_type": "VCP"},
+            "kwargs": {
+                "setup_type": "VCP",
+                "vcp_pivot_price": pivot_price,
+                "vcp_stop_price": final_contraction_low,
+            },
         })
 
     if (bool(pullback.get("resume_signal")) if isinstance(pullback, dict) else pullback_path_passed(pullback)):
