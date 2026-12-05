@@ -7,6 +7,8 @@ from .trend_template import (
     is_trend_template_passed,
 )
 
+from .stage1 import find_prior_stage1_base
+
 from .vcp import (
     analyze_vcp,
     vcp_path_passed,
@@ -39,6 +41,7 @@ from .pipeline import (
 __all__ = [
     "check_trend_template",
     "is_trend_template_passed",
+    "find_prior_stage1_base",
     "analyze_vcp",
     "vcp_path_passed",
     "detect_pullback",
