@@ -9,8 +9,8 @@ class Stage1ReferenceTests(unittest.TestCase):
     def test_stage1_uses_rolling_volume_averages_including_candidate_day(self):
         index = pd.date_range("2025-01-01", periods=320, freq="B")
         volume = [2000.0] * 250 + [1000.0] * 70
-        volume[260] = 1800.0
-        volume[290] = 1800.0
+        volume[300] = 1800.0
+        volume[310] = 1800.0
         frame = pd.DataFrame(
             {
                 "open": [99.5] * 320,
