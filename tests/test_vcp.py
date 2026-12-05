@@ -79,6 +79,13 @@ class VCPReferenceTests(unittest.TestCase):
         self.assertFalse(result["conditions"]["breakout"])
         self.assertFalse(result["is_vcp"])
 
+    def test_extended_session_cannot_confirm_vcp_breakout(self):
+        result = analyze_vcp(make_vcp_frame(), allow_breakout=False)
+        self.assertFalse(result["is_vcp"])
+        self.assertFalse(result["conditions"]["breakout"])
+        self.assertFalse(result["breakout"]["evaluated"])
+        self.assertEqual(result["pattern_state"], "VCP_WAITING_BREAKOUT")
+
     def test_pivot_uses_prior_10_bars_and_excludes_current_bar(self):
         frame = make_vcp_frame()
         frame.iloc[-1, frame.columns.get_loc("high")] = 500.0
