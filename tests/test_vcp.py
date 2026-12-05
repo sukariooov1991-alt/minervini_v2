@@ -86,8 +86,10 @@ class VCPReferenceTests(unittest.TestCase):
 
     def test_fewer_than_two_contractions_do_not_qualify(self):
         frame = make_vcp_frame()
+        recovery_start = float(frame.iloc[23]["close"])
         frame.iloc[23:, frame.columns.get_loc("close")] = [
-            100.0 + (position - 23) * 0.2 for position in range(23, 71)
+            recovery_start + (position - 23) * 0.05
+            for position in range(23, 71)
         ]
         frame["open"] = frame["close"] - 0.1
         frame["high"] = frame["close"] + 0.2
