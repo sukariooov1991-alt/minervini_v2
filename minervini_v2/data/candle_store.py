@@ -13,8 +13,6 @@ import tempfile
 import threading
 import time
 import warnings
-from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
-from typing import Iterable
 
 import pandas as pd
 
@@ -281,69 +279,3 @@ def sync_symbol(
     _save_raw(symbol, merged, store_dir)
     logger.info("CANDLE_SYNC_COMPLETE | symbol=%s | rows=%d | latest=%s | source=Yahoo_Finance | elapsed_seconds=%.3f", symbol, len(merged), merged.index.max(), time.perf_counter() - started_at)
     return merged
-
-
-def sync_many(
-    symbols: Iterable[str],
-    store_dir: str = DEFAULT_STORE_DIR,
-    max_workers: int = 4,
-    stop_callback=None,
-    progress_callback=None,
-) -> dict:
-    """Load current caches or incrementally synchronize stale symbols."""
-    symbol_list = list(symbols)
-    if not symbol_list:
-        return {}
-
-    output: dict = {}
-    pool = ThreadPoolExecutor(
-        max_workers=max(1, min(int(max_workers), len(symbol_list)))
-    )
-    futures = {
-        pool.submit(sync_symbol, symbol, store_dir): symbol
-        for symbol in symbol_list
-    }
-    pending = set(futures)
-    completed = 0
-    stopped = False
-
-    try:
-        while pending:
-            if stop_callback is not None and stop_callback():
-                stopped = True
-                for future in pending:
-                    future.cancel()
-                break
-
-            done, pending = wait(
-                pending,
-                timeout=0.25,
-                return_when=FIRST_COMPLETED,
-            )
-            for future in done:
-                symbol = futures[future]
-                completed += 1
-                try:
-                    output[symbol] = future.result()
-                except Exception as exc:
-                    warnings.warn(
-                        f"Skipping {symbol!r}: {exc}",
-                        stacklevel=2,
-                    )
-                if progress_callback is not None:
-                    progress_callback(
-                        completed,
-                        len(symbol_list),
-                        symbol,
-                        len(output),
-                    )
-    finally:
-        # Return promptly when Stop is requested. Pending tasks are cancelled;
-        # already-running provider calls finish in their worker threads.
-        pool.shutdown(wait=not stopped, cancel_futures=stopped)
-
-    return {
-        symbol: output[symbol]
-        for symbol in symbol_list
-        if symbol in output
-    }
