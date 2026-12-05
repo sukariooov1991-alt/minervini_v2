@@ -101,7 +101,6 @@ def evaluate_stock(
     logger.info("بدء تحليل السهم | الرمز: %s | عدد الشموع: %d", symbol, len(stock_df))
     print(f"[SCAN-DIAG] STOCK_START symbol={symbol} bars={len(stock_df)}", flush=True)
 
-    stage_started = time.perf_counter()
     market = check_market_regime(index_df, breadth_pct=breadth_pct)
     result["market_filter"] = market
     logger.info(
@@ -112,7 +111,6 @@ def evaluate_stock(
     # The initial daily qualification is retained during intraday monitoring.
     # A live quote must not make a previously qualified Stage 1/Stage 2 stock
     # disappear merely because an unfinished daily candle changes its values.
-    stage_started = time.perf_counter()
     stage1 = (
         dict(stage1_override)
         if stage1_override is not None
