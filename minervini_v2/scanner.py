@@ -118,7 +118,17 @@ class _WaitingCandidateMonitor:
             raise ValueError("Live candidate high cannot be lower than low")
 
         session_date = self._session_date(timestamp)
-        market_session = str(kwargs.get("session") or "REGULAR").upper()
+        if isinstance(timestamp, (int, float)):
+            local_stamp = pd.to_datetime(timestamp, unit="s", utc=True)
+        else:
+            local_stamp = pd.Timestamp(timestamp)
+            if local_stamp.tzinfo is None:
+                local_stamp = local_stamp.tz_localize("UTC")
+        local_stamp = local_stamp.tz_convert("America/New_York")
+        market_session = str(
+            kwargs.get("session")
+            or session_for_time(local_stamp.to_pydatetime())
+        ).upper()
         reset_base = (
             self.current_session_date is not None
             and (
