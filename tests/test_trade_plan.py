@@ -1,0 +1,73 @@
+import unittest
+
+import pandas as pd
+
+from minervini_v2.analysis.trade_plan import generate_trade_plan
+
+
+def make_frame():
+    index = pd.date_range("2026-01-01", periods=60, freq="B")
+    frame = pd.DataFrame(
+        {
+            "Open": [99.8] * 60,
+            "High": [100.5] * 60,
+            "Low": [99.5] * 60,
+            "Close": [100.0] * 60,
+            "Volume": [1000.0] * 60,
+        },
+        index=index,
+    )
+    return frame
+
+
+class TradePlanReferenceTests(unittest.TestCase):
+    def test_vcp_uses_ten_prior_bars_and_three_atr_targets(self):
+        frame = make_frame()
+        frame.iloc[-1, frame.columns.get_loc("High")] = 200.0
+        frame.iloc[-1, frame.columns.get_loc("Low")] = 50.0
+
+        plan = generate_trade_plan(frame, setup_type="VCP")
+        self.assertTrue(plan["valid_plan"])
+        self.assertAlmostEqual(plan["entry"]["entry_price"], 100.5)
+        self.assertAlmostEqual(
+            plan["risk_management"]["stop_loss"],
+            99.5 * 0.98,
+        )
+        atr = plan["risk_management"]["atr_14"]
+        entry = plan["entry"]["entry_price"]
+        self.assertAlmostEqual(plan["targets"]["target_1"], round(entry + 1.5 * atr, 4))
+        self.assertAlmostEqual(plan["targets"]["target_2"], round(entry + 2.5 * atr, 4))
+        self.assertAlmostEqual(plan["targets"]["target_3"], round(entry + 4.0 * atr, 4))
+
+    def test_pullback_uses_previous_high_and_two_day_low_stop(self):
+        frame = make_frame()
+        frame.iloc[-2, frame.columns.get_loc("High")] = 103.0
+        frame.iloc[-2, frame.columns.get_loc("Low")] = 98.0
+        frame.iloc[-1, frame.columns.get_loc("Low")] = 97.0
+
+        plan = generate_trade_plan(frame, setup_type="PULLBACK")
+        self.assertAlmostEqual(plan["entry"]["entry_price"], 103.0)
+        self.assertAlmostEqual(plan["risk_management"]["stop_loss"], 97.0 * 0.98)
+
+    def test_plan_is_invalid_when_risk_exceeds_seven_percent(self):
+        frame = make_frame()
+        frame.iloc[-2:-12, frame.columns.get_loc("Low")] = 90.0
+
+        plan = generate_trade_plan(frame, setup_type="VCP")
+        self.assertFalse(plan["valid_plan"])
+        self.assertIn("exceeds the maximum", plan["reason"])
+
+    def test_buy_zone_and_status(self):
+        frame = make_frame()
+        frame.iloc[-1, frame.columns.get_loc("Close")] = 100.7
+        plan = generate_trade_plan(frame, setup_type="VCP")
+        self.assertEqual(plan["status"], "In_Buy_Zone")
+        self.assertAlmostEqual(
+            plan["entry"]["buy_zone_max"],
+            plan["entry"]["entry_price"] * 1.05,
+            places=3,
+        )
+
+
+if __name__ == "__main__":
+    unittest.main()
