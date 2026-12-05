@@ -718,10 +718,11 @@ def create_handler(state: ScannerAppState) -> Callable[..., SimpleHTTPRequestHan
                     symbol = str(payload.get("symbol") or "").strip()
                     if symbol:
                         canonical = state.scanner._canonical_symbol(symbol)
+                        state.scanner.dismiss_card(canonical)
                         with state._lock:
-                            state.scanner.dismiss_card(canonical)
                             state._emitted_symbols.discard(canonical)
                             state._last_card_snapshots.pop(canonical, None)
+                            state._latest_live_quotes.pop(canonical, None)
                         state.ws_hub.broadcast({
                             "type": "card_removed",
                             "symbol": canonical,
