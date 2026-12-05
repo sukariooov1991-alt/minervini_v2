@@ -26,9 +26,7 @@ class Stage1ReferenceTests(unittest.TestCase):
 
     def test_stage1_uses_rolling_volume_averages_including_candidate_day(self):
         index = pd.date_range("2025-01-01", periods=600, freq="B")
-        volume = [2000.0] * 250 + [1000.0] * 350
-        volume[540] = 1800.0
-        volume[545] = 1800.0
+        volume = [2000.0] * 350 + [800.0] * 250
         frame = pd.DataFrame(
             {
                 "open": [99.5] * 600,
@@ -46,7 +44,8 @@ class Stage1ReferenceTests(unittest.TestCase):
         self.assertEqual(result["base_date"], str(index[-2]))
         self.assertEqual(result["bars_ago"], 1)
         self.assertTrue(result["conditions"]["quiet_volume"])
-        self.assertTrue(result["conditions"]["accumulation_present"])
+        self.assertNotIn("accumulation_present", result["conditions"])
+        self.assertNotIn("accumulation_days", result)
         self.assertLess(result["volume_50"], result["volume_250"])
 
 
