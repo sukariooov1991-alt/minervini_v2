@@ -388,7 +388,7 @@ class MinerviniScanner:
         result["live_monitor_created"] = True
         return monitor
 
-    def start_live_monitoring(self, symbol: str, subscribe: bool = True) -> None:
+    def start_live_monitoring(self, symbol: str, subscribe: bool = True) -> bool:
         canonical = self._canonical_symbol(symbol)
         result = self.results.get(canonical)
         if result is None:
@@ -410,8 +410,20 @@ class MinerviniScanner:
 
         self.longbridge.register_monitor(canonical, monitor)
         result["live_monitor_created"] = True
-        if subscribe:
-            self.longbridge.subscribe(canonical)
+        result["live_monitor_subscribed"] = False
+        if not subscribe:
+            return False
+
+        accepted = self.longbridge.subscribe(canonical)
+        subscribed = canonical in accepted
+        result["live_monitor_subscribed"] = subscribed
+        if not subscribed:
+            result["live_monitor_error"] = (
+                "Longbridge did not accept the symbol subscription."
+            )
+        else:
+            result.pop("live_monitor_error", None)
+        return subscribed
 
     def build_card_for_symbol(
         self,
@@ -519,7 +531,8 @@ class MinerviniScanner:
         )
         pullback_ok = pullback_confirmed
         is_ready = stage == "READY_FOR_LIVE_MONITORING"
-        live_monitor_active = bool(item.get("live_monitor_created"))
+        live_monitor_created = bool(item.get("live_monitor_created"))
+        live_monitor_active = bool(item.get("live_monitor_subscribed"))
 
         card_payload = {
             "symbol": canonical,
@@ -532,11 +545,15 @@ class MinerviniScanner:
             "confirmed": bool(is_ready),
             "status_label": (
                 "جاهز للمراقبة ✓" if is_ready and live_monitor_active
+                else "جاهز — اشتراك Longbridge غير نشط" if is_ready and live_monitor_created
                 else "جاهز للمراقبة — دون سعر حي" if is_ready
                 else "متابعة لحظية" if live_monitor_active
+                else "انتظار — Longbridge غير متصل" if live_monitor_created
                 else "متابعة"
             ),
             "live_monitor_active": live_monitor_active,
+            "live_monitor_created": live_monitor_created,
+            "live_monitor_subscribed": live_monitor_active,
             "live_monitor_error": item.get("live_monitor_error"),
             "market_favorable": market_fav,
             "market_warning": not market_fav,
