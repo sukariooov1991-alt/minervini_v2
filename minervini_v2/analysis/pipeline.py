@@ -32,7 +32,7 @@ def _setup_entry_candidates(
             "kwargs": {"setup_type": "VCP"},
         })
 
-    if pullback_path_passed(pullback):
+    if (bool(pullback.get("resume_signal")) if isinstance(pullback, dict) else pullback_path_passed(pullback)):
         candidates.append({
             "path": "PULLBACK_PATH",
             "kwargs": {"setup_type": "PULLBACK"},
