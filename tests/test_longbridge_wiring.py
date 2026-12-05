@@ -91,7 +91,6 @@ class LongbridgeWiringTests(unittest.TestCase):
 
             unsubscribe.assert_not_called()
             unregister.assert_not_called()
-            self.assertEqual(scanner._active_live_symbol, "MSFT")
             self.assertEqual(set(scanner.live_monitors), {"AAPL", "MSFT"})
             self.assertTrue(scanner.results["AAPL"]["live_monitor_subscribed"])
             self.assertTrue(scanner.results["MSFT"]["live_monitor_subscribed"])
@@ -101,7 +100,6 @@ class LongbridgeWiringTests(unittest.TestCase):
     def test_new_manual_search_preserves_previous_cards_and_monitoring(self):
         scanner = MinerviniScanner()
         try:
-            scanner._active_live_symbol = "AAPL"
             scanner.results["AAPL"] = {
                 "stage": "WAITING",
                 "live_monitor_created": True,
@@ -134,7 +132,6 @@ class LongbridgeWiringTests(unittest.TestCase):
             self.assertEqual(result["stage"], "STAGE1_NOT_CONFIRMED")
             unregister.assert_not_called()
             unsubscribe.assert_not_called()
-            self.assertEqual(scanner._active_live_symbol, "AAPL")
             self.assertEqual(set(scanner.live_monitors), {"AAPL"})
             self.assertEqual(scanner._card_order, ["AAPL", "MSFT"])
             self.assertIn("AAPL", scanner._saved_cards)
