@@ -248,7 +248,12 @@ class MinerviniScanner:
             self.market_status = {
                 "market_favorable": False,
                 "regime": "UNKNOWN",
-                "reasons": ["market index data is unavailable"],
+                "breadth_available": False,
+                "distribution_days": None,
+                "above_50": False,
+                "above_200": False,
+                "aligned": False,
+                "reasons": ["market index data is unavailable; stock setup evaluation continues"],
             }
         else:
             self.market_status = check_market_regime(
@@ -350,27 +355,16 @@ class MinerviniScanner:
         if self.index_df is None:
             try:
                 self.load_market_data()
-            except Exception as exc:
-                logger.error(
-                    "خطأ في تحميل بيانات المؤشر أثناء فحص السهم | الموقع: MinerviniScanner.scan_symbol -> load_market_data | الرمز: %s | المؤشر: %s | السبب: %s\n%s",
+            except Exception as market_exc:
+                # Market context is warning-only; an index-data outage must
+                # not block the manually requested stock's own analysis.
+                logger.warning(
+                    "MARKET_FILTER_DATA_UNAVAILABLE | symbol=%s | error=%s",
                     canonical,
-                    self.index_symbol,
-                    exc,
-                    traceback.format_exc(),
+                    market_exc,
                 )
-                result = {
-                    "symbol": canonical,
-                    "stage": "MARKET_DATA_ERROR",
-                    "setup_path": None,
-                    "trend_template": None,
-                    "vcp": None,
-                    "pullback": None,
-                    "market_filter": None,
-                    "live_monitor_created": False,
-                    "reason": str(exc),
-                }
-                self.results[canonical] = result
-                return result
+                self.index_df = None
+                self.refresh_market_filter()
         if self._explicit_breadth_pct:
             self.breadth_pct = self._explicit_breadth_value
             self.breadth_status = {"available": True, "reason": None}
