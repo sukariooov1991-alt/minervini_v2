@@ -398,7 +398,6 @@ class LiveEntryAlertMonitor:
             open_price=open_price,
         )
 
-        effective_kwargs.setdefault("exclude_latest_bar_from_stop", True)
         alert = calculate_entry_alert(
             df=live_df,
             symbol=self.symbol,
