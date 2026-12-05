@@ -22,6 +22,24 @@ def make_frame():
 
 
 class LongbridgeWiringTests(unittest.TestCase):
+    def test_data_error_on_research_stops_existing_live_subscription(self):
+        scanner = MinerviniScanner()
+        monitor = object()
+        scanner.results["AAPL"] = {"symbol": "AAPL", "stage": "WAITING"}
+        scanner.live_monitors["AAPL"] = monitor
+        scanner.longbridge.register_monitor("AAPL", monitor)
+        scanner.longbridge._subscribed_symbols.add("AAPL.US")
+
+        with patch("minervini_v2.scanner.sync_symbol", side_effect=RuntimeError("Yahoo unavailable")):
+            result = scanner.scan_symbol("AAPL")
+
+        self.assertEqual(result["stage"], "DATA_ERROR")
+        self.assertFalse(result["live_monitor_created"])
+        self.assertFalse(result["live_monitor_subscribed"])
+        self.assertNotIn("AAPL", scanner.live_monitors)
+        self.assertNotIn("AAPL.US", scanner.longbridge._subscribed_symbols)
+
+
     def test_scanner_initializes_longbridge_provider(self):
         scanner = MinerviniScanner()
         try:
