@@ -34,6 +34,9 @@ class PullbackReferenceTests(unittest.TestCase):
         self.assertTrue(result.resume_signal)
         self.assertTrue(result.pullback_volume_contraction)
         self.assertTrue(result.resume_volume_expansion)
+        self.assertFalse(hasattr(result, "reclaimed_ma"))
+        self.assertNotIn("atr_contracted", result.to_dict())
+        self.assertNotIn("support_zone_low", result.to_dict())
         self.assertIn(result.reference_ma, {"EMA_21", "SMA_50"})
         self.assertEqual(filter_pullbacks({"TEST": make_pullback_frame()}), ["TEST"])
 
