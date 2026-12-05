@@ -947,14 +947,21 @@ class MinerviniScanner:
             "volume": volume,
             "confirmed": bool(is_ready),
             "status_label": (
-                "تأكيد ✓" if live_monitor_active
-                else "تأكيد — دون سعر حي" if is_ready
+                "جاهز للمراقبة ✓" if is_ready and live_monitor_active
+                else "جاهز للمراقبة — دون سعر حي" if is_ready
+                else "متابعة لحظية" if live_monitor_active
                 else "متابعة"
             ),
             "live_monitor_active": live_monitor_active,
             "live_monitor_error": item.get("live_monitor_error"),
             "market_favorable": market_fav,
-            "market_label": "صاعد ↑" if market_fav else "حذر",
+            "market_warning": not market_fav,
+            "market_regime": market.get("regime", "UNKNOWN"),
+            "market_label": (
+                "صاعد ↑" if market_fav
+                else "غير معروف" if market.get("regime") == "UNKNOWN"
+                else "حذر"
+            ),
             "stage1_ok": bool(stage1.get("passed")),
             "stage1_label": "قاعدة Stage 1 سابقة ✓" if stage1.get("passed") else "Stage 1 غير مؤكد",
             "stage1_base_date": stage1.get("base_date"),
