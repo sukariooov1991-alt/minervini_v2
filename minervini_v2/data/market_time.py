@@ -90,10 +90,6 @@ def holidays_for_year(year: int) -> dict[date, str]:
     }
     if new_year is not None:
         holidays[new_year] = "New Year's Day"
-    if date(year, 1, 1).weekday() == 5:
-        # NYSE observes a Saturday New Year's Day on the prior Friday.
-        # Store that date in this year's calendar for cross-year lookup.
-        holidays[date(year - 1, 12, 31)] = "New Year's Day (observed)"
     if year < 2022:
         holidays.pop(_observed(date(year, 6, 19)), None)
     return holidays
@@ -125,10 +121,7 @@ def early_closes_for_year(year: int) -> dict[date, time]:
 
 
 def is_holiday(value: date) -> bool:
-    return (
-        value in holidays_for_year(value.year)
-        or value in holidays_for_year(value.year + 1)
-    )
+    return value in holidays_for_year(value.year)
 
 
 def is_early_close(value: date) -> bool:
