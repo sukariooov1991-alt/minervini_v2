@@ -184,6 +184,7 @@ def calculate_entry_alert(
     resistance_buffer_atr: float = 0.10,
     min_resistance_distance_pct: float = 0.50,
     tick_size: float = 0.01,
+    market_session: Optional[str] = None,
     vcp_pivot_price: float | None = None,
     vcp_stop_price: float | None = None,
 ) -> EntryAlert:
@@ -246,8 +247,14 @@ def calculate_entry_alert(
         if math.isfinite(average_volume_value) and average_volume_value > 0
         else None
     )
+    regular_session = (
+        market_session is None
+        or str(market_session).upper() == "REGULAR"
+    )
     volume_confirmed = bool(
-        volume_ratio is not None and volume_ratio > breakout_volume_ratio
+        regular_session
+        and volume_ratio is not None
+        and volume_ratio > breakout_volume_ratio
     )
 
     nearest_resistance = _detect_nearest_resistance(
