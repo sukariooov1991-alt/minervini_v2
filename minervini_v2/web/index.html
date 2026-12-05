@@ -1659,6 +1659,14 @@
           });
           const data = await response.json();
           if (!response.ok) throw new Error(data.error || "تعذر تحليل الرمز.");
+          // The server canonicalizes share-class symbols (for example BRK.B
+          // to BRK-B). Persist the canonical form so reconnect snapshots match.
+          activeSearchSymbol = String(data.symbol || symbol).trim().toUpperCase();
+          dismissedSymbols.delete(activeSearchSymbol);
+          try {
+            localStorage.setItem(STORAGE_ACTIVE_SYMBOL_KEY, activeSearchSymbol);
+            localStorage.setItem(STORAGE_DISMISSED_KEY, JSON.stringify(Array.from(dismissedSymbols)));
+          } catch (_) {}
           if (note.parentNode) note.remove();
           if (data.card) {
             upsertCardIncremental(data.card);
