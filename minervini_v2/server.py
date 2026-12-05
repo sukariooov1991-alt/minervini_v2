@@ -29,6 +29,10 @@ logger.propagate = False
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any, Callable, Dict, Set
 
+from dotenv import load_dotenv
+
+load_dotenv()
+
 from minervini_v2.data.market_time import now_et, session_for_time
 from minervini_v2.scanner import MinerviniScanner
 from minervini_v2.ai.gemini_auditor import audit_symbol, is_configured as gemini_is_configured
