@@ -228,7 +228,6 @@ class ScannerAppState:
         self._emitter_thread: threading.Thread | None = None
         self._emitted_symbols: Set[str] = set()
         self._last_card_snapshots: Dict[str, str] = {}
-        self._last_progress_seq: int = 0
         self._last_session: str | None = None
         # Buffer exchange ticks that arrive before the post-scan card snapshot.
         self._latest_live_quotes: Dict[str, Dict[str, Any]] = {}
@@ -241,7 +240,6 @@ class ScannerAppState:
             res = self._orig_eval(symbol, stock_df)
             logger.info("SERVER_SCAN_EVALUATION_EXIT | symbol=%s | stage=%s | setup_path=%s", res.get("symbol", symbol), res.get("stage"), res.get("setup_path"))
             self._publish_symbol_update(res.get("symbol", symbol))
-            self._publish_progress_if_changed()
             return res
 
         def _wrapped_alert(symbol: str, alert_or_result: object):
@@ -346,7 +344,6 @@ class ScannerAppState:
         """
         while not self._emitter_stop.is_set():
             try:
-                self._publish_progress_if_changed()
                 self._publish_session_if_changed()
             except Exception as exc:
                 logger.error(
@@ -355,24 +352,6 @@ class ScannerAppState:
                     traceback.format_exc(),
                 )
             self._emitter_stop.wait(0.35)
-
-    def _publish_progress_if_changed(self) -> None:
-        with self._lock:
-            prog = self.scanner.get_progress()
-            prog["active"] = bool(self._scanning and prog.get("active", True))
-            seq = int(prog.get("seq", 0))
-            if seq != self._last_progress_seq:
-                self._last_progress_seq = seq
-                payload = {
-                    "type": "progress",
-                    "session": self.current_session(),
-                    "scanning": self._scanning,
-                    "progress": prog,
-                }
-            else:
-                payload = None
-        if payload is not None:
-            self.ws_hub.broadcast(payload)
 
     def _publish_session_if_changed(self) -> None:
         """Broadcast market-session transitions even when scan progress is idle."""
@@ -452,8 +431,6 @@ class ScannerAppState:
 
     def status_payload(self) -> Dict[str, Any]:
         with self._lock:
-            prog = self.scanner.get_progress()
-            prog["active"] = bool(self._scanning and prog.get("active", True))
             try:
                 cards = [] if self._scanning else [
                     self._decorate_card_with_ai(card, self.scanner._canonical_symbol(card.get("symbol", "")))
@@ -467,7 +444,6 @@ class ScannerAppState:
             return {
                 "session": self.current_session(),
                 "scanning": self._scanning,
-                "progress": prog,
                 "error": self._last_error,
                 "cards": cards,
             }
@@ -561,7 +537,6 @@ def _handle_ws_upgrade(handler: SimpleHTTPRequestHandler, state: ScannerAppState
         "type": "snapshot",
         "session": snap_data.get("session", state.current_session()),
         "scanning": snap_data.get("scanning", False),
-        "progress": snap_data.get("progress", {}),
         "cards": snap_data.get("cards", []),
     }
     try:
