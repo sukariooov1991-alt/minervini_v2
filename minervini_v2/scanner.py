@@ -341,6 +341,12 @@ class MinerviniScanner:
         self._dismissed_symbols.discard(canonical)
         if self._active_live_symbol and self._active_live_symbol != canonical:
             self.stop_live_monitoring(self._active_live_symbol)
+        # Keep the scanner's visible card set aligned with the manual
+        # single-symbol workflow; historical results remain in logs only.
+        for previous_symbol in list(self._card_order):
+            if previous_symbol != canonical:
+                self._saved_cards.pop(previous_symbol, None)
+                self._card_order.remove(previous_symbol)
         try:
             stock_df = sync_symbol(canonical)
         except Exception as exc:
