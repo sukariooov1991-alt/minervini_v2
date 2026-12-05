@@ -10,45 +10,44 @@ import math
 import pandas as pd
 
 from minervini_v2.data.market_time import session_for_time, next_trading_day
+from .trade_plan import generate_trade_plan
 
 
 @dataclass
 class EntryAlert:
     symbol: str
     updated_at: object
-
     last_price: float
     last_high: float
     last_low: float
     last_close: float
     last_volume: float
-
     pivot_price: float
     breakout_price: float
-
     entry_zone_low: float
     entry_zone_high: float
-
     stop_loss: float
     stop_distance_pct: float
     risk_per_share: float
-
     atr: float
     atr_target_multiple: float
     target: float
+    target_2: float
+    target_3: float
     target_gain_pct: float
     reward_risk: float
-
     nearest_resistance: Optional[float]
     resistance_within_target: bool
     partial_target: Optional[float]
-
     breakout_volume_ratio: Optional[float]
     volume_confirmed: bool
-
     alert_type: str
     alert_message: str
     pivot_source: str
+    valid_plan: bool
+    status: str
+    setup_type: str
+    trailing_stop_sma50: float
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -87,71 +86,11 @@ def _prepare_df(df: pd.DataFrame) -> pd.DataFrame:
     return out
 
 
-def _atr(df: pd.DataFrame, period: int = 14) -> pd.Series:
-    high = df["high"]
-    low = df["low"]
-    close = df["close"]
-    prev_close = close.shift(1)
-
-    true_range = pd.concat([
-        high - low,
-        (high - prev_close).abs(),
-        (low - prev_close).abs(),
-    ], axis=1).max(axis=1)
-
-    return true_range.rolling(period, min_periods=period).mean()
-
-
 def _round_price(price: float, tick: float = 0.01) -> float:
     if tick <= 0:
         return float(price)
 
     return float(round(price / tick) * tick)
-
-
-def _detect_pivot(
-    df: pd.DataFrame,
-    final_contraction_lookback: int = 5,
-    pivot_buffer: float = 0.10,
-    tick_size: float = 0.01,
-) -> tuple[float, str]:
-    high = df["high"]
-
-    prior_highs = high.iloc[
-        -final_contraction_lookback - 1 : -1
-    ]
-
-    if prior_highs.empty:
-        raise ValueError(
-            "Insufficient prior bars to determine the pivot."
-        )
-
-    pivot = float(prior_highs.max())
-    breakout_price = pivot + pivot_buffer
-
-    return _round_price(breakout_price, tick_size), "final_contraction_high"
-
-
-def _detect_stop_loss(
-    df: pd.DataFrame,
-    lookback: int = 10,
-    atr_period: int = 14,
-    stop_buffer_atr: float = 0.25,
-    tick_size: float = 0.01,
-    exclude_latest_bar: bool = True,
-) -> tuple[float, float, str]:
-    stop_data = df.iloc[:-1] if exclude_latest_bar else df
-    if len(stop_data) < max(lookback, atr_period):
-        raise ValueError("Insufficient completed bars to determine stop loss.")
-
-    low = stop_data["low"]
-    atr = _atr(stop_data, period=atr_period)
-    atr_value = float(atr.iloc[-1]) if pd.notna(atr.iloc[-1]) else 0.0
-    recent_low = float(low.iloc[-lookback:].min())
-    buffer = atr_value * stop_buffer_atr
-    structural_stop = _round_price(recent_low - buffer, tick_size)
-
-    return structural_stop, atr_value, "structural_low"
 
 
 def _detect_nearest_resistance(
@@ -197,252 +136,158 @@ def _detect_nearest_resistance(
 def calculate_entry_alert(
     df: pd.DataFrame,
     symbol: str = "SYMBOL",
-    final_contraction_lookback: int = 5,
-    pivot_buffer: float = 0.10,
-    pivot_price: Optional[float] = None,
-    pivot_source_override: Optional[str] = None,
-    entry_zone_pct: float = 5.0,
-    stop_lookback: int = 10,
-    stop_buffer_atr: float = 0.25,
-    max_stop_pct: float = 8.0,
+    setup_type: str = "VCP",
+    max_risk_pct: float = 7.0,
+    buy_zone_pct: float = 5.0,
     atr_period: int = 14,
-    atr_target_multiple: float = 3.0,
     volume_lookback: int = 50,
     breakout_volume_ratio: float = 1.00,
     resistance_lookback: int = 60,
     resistance_buffer_atr: float = 0.10,
     min_resistance_distance_pct: float = 0.50,
-    minimum_reward_risk: float = 1.50,
     tick_size: float = 0.01,
-    exclude_latest_bar_from_stop: bool = True,
 ) -> EntryAlert:
     data = _prepare_df(df)
-
-    needed_bars = max(
-        final_contraction_lookback + 2,
-        stop_lookback + 2,
-        atr_period + 5,
-        volume_lookback + 2,
-        resistance_lookback + 2,
+    plan = generate_trade_plan(
+        data,
+        setup_type=setup_type,
+        max_risk_pct=max_risk_pct,
+        buy_zone_pct=buy_zone_pct,
+        atr_period=atr_period,
     )
+    if "entry" not in plan or "risk_management" not in plan:
+        raise ValueError(plan.get("reason") or "Unable to calculate a trade plan")
 
-    if len(data) < needed_bars:
-        raise ValueError(
-            f"Need at least {needed_bars} bars; received {len(data)}."
-        )
+    entry_data = plan["entry"]
+    risk_data = plan["risk_management"]
+    targets = plan.get("targets") or {}
+    entry_price = float(entry_data["entry_price"])
+    stop_loss = float(risk_data["stop_loss"])
+    risk_per_share = float(risk_data["risk_per_share"])
+    stop_distance_pct = float(risk_data["risk_pct"])
+    atr_value = float(risk_data["atr_14"])
+    trailing_stop_sma50 = float(risk_data["trailing_stop_sma50"])
+    if atr_value <= 0:
+        raise ValueError("ATR is not available or is invalid")
+
+    target_1 = float(targets.get("target_1", entry_price + 1.5 * atr_value))
+    target_2 = float(targets.get("target_2", entry_price + 2.5 * atr_value))
+    target_3 = float(targets.get("target_3", entry_price + 4.0 * atr_value))
 
     last_idx = data.index[-1]
-
-    last_price = float(data["close"].loc[last_idx])
-    last_high = float(data["high"].loc[last_idx])
-    last_low = float(data["low"].loc[last_idx])
-    last_close = float(data["close"].loc[last_idx])
-    last_volume = float(data["volume"].loc[last_idx])
-
-    if pivot_price is not None:
-        pivot_value = float(pivot_price)
-        if not math.isfinite(pivot_value) or pivot_value <= 0:
-            raise ValueError("pivot_price must be a finite positive number")
-        resolved_pivot = _round_price(pivot_value, tick_size)
-        breakout_price = _round_price(resolved_pivot + pivot_buffer, tick_size)
-        pivot_source = pivot_source_override or "vcp_pivot"
-    else:
-        breakout_price, pivot_source = _detect_pivot(
-            data,
-            final_contraction_lookback=final_contraction_lookback,
-            pivot_buffer=pivot_buffer,
-            tick_size=tick_size,
-        )
-        resolved_pivot = _round_price(breakout_price - pivot_buffer, tick_size)
-
-    entry_zone_low = breakout_price
-    entry_zone_high = _round_price(
-        breakout_price * (1 + entry_zone_pct / 100.0),
-        tick_size,
-    )
-
-    structural_stop, atr_value, _ = _detect_stop_loss(
-        data,
-        lookback=stop_lookback,
-        atr_period=atr_period,
-        stop_buffer_atr=stop_buffer_atr,
-        tick_size=tick_size,
-        exclude_latest_bar=exclude_latest_bar_from_stop,
-    )
-
-    max_stop_price = _round_price(
-        breakout_price * (1 - max_stop_pct / 100.0),
-        tick_size,
-    )
-
-    structural_stop_valid = structural_stop < breakout_price
-    structural_stop_within_limit = structural_stop >= max_stop_price
-
-    if structural_stop_valid and structural_stop_within_limit:
-        stop_loss = structural_stop
-    else:
-        stop_loss = max_stop_price
-
-    risk_per_share = breakout_price - stop_loss
-
-    if risk_per_share <= 0:
-        raise ValueError(
-            "Invalid stop calculation: breakout price must be above stop loss."
-        )
-
-    stop_distance_pct = risk_per_share / breakout_price * 100.0
-
-    if atr_value <= 0:
-        raise ValueError("ATR is not available or is invalid.")
-
-    target = _round_price(
-        breakout_price + atr_value * atr_target_multiple,
-        tick_size,
-    )
-
-    target_gain_pct = (
-        (target - breakout_price) / breakout_price * 100.0
-    )
-
-    reward_risk = (
-        (target - breakout_price) / risk_per_share
-    )
-
-    nearest_resistance = _detect_nearest_resistance(
-        df=data,
-        entry_price=breakout_price,
-        target=target,
-        lookback=resistance_lookback,
-        min_distance_pct=min_resistance_distance_pct,
-        tick_size=tick_size,
-    )
-
-    resistance_within_target = bool(
-        nearest_resistance is not None
-        and breakout_price < nearest_resistance < target
-    )
-
-    partial_target: Optional[float] = None
-
-    if resistance_within_target:
-        resistance_buffer = atr_value * resistance_buffer_atr
-        candidate_partial_target = _round_price(
-            nearest_resistance - resistance_buffer,
-            tick_size,
-        )
-
-        if candidate_partial_target > breakout_price:
-            partial_target = candidate_partial_target
+    last_row = data.iloc[-1]
+    last_price = float(last_row["close"])
+    last_high = float(last_row["high"])
+    last_low = float(last_row["low"])
+    last_volume = float(last_row["volume"])
+    entry_zone_low = float(entry_data.get("buy_zone_min", entry_price))
+    entry_zone_high = float(entry_data.get("buy_zone_max", entry_price * (1 + buy_zone_pct / 100.0)))
 
     average_volume = data["volume"].shift(1).rolling(
         volume_lookback,
         min_periods=volume_lookback,
     ).mean()
+    average_volume_value = float(average_volume.iloc[-1])
+    volume_ratio = (
+        last_volume / average_volume_value
+        if math.isfinite(average_volume_value) and average_volume_value > 0
+        else None
+    )
+    volume_confirmed = bool(
+        volume_ratio is not None and volume_ratio > breakout_volume_ratio
+    )
 
-    average_volume_value = float(average_volume.loc[last_idx])
-
-    breakout_volume_ratio_value: Optional[float] = None
-    volume_confirmed = False
-
-    if average_volume_value > 0:
-        breakout_volume_ratio_value = (
-            last_volume / average_volume_value
+    nearest_resistance = _detect_nearest_resistance(
+        df=data,
+        entry_price=entry_price,
+        target=target_3,
+        lookback=resistance_lookback,
+        min_distance_pct=min_resistance_distance_pct,
+        tick_size=tick_size,
+    )
+    resistance_within_target = bool(
+        nearest_resistance is not None
+        and entry_price < nearest_resistance < target_3
+    )
+    partial_target = None
+    if resistance_within_target:
+        candidate = _round_price(
+            nearest_resistance - atr_value * resistance_buffer_atr,
+            tick_size,
         )
-        volume_confirmed = bool(
-            breakout_volume_ratio_value > breakout_volume_ratio
-        )
+        if candidate > entry_price:
+            partial_target = candidate
+
+    reward_risk = (
+        (target_1 - entry_price) / risk_per_share
+        if risk_per_share > 0 else 0.0
+    )
+    target_gain_pct = (target_1 - entry_price) / entry_price * 100.0
+    status = str(plan.get("status") or "Invalid_Plan")
+    valid_plan = bool(plan.get("valid_plan"))
 
     if last_price <= stop_loss:
         alert_type = "STOP_LOSS_REACHED"
-        alert_message = (
-            f"Price reached stop-loss reference {stop_loss:.2f}."
-        )
-
-    elif last_price >= target:
-        alert_type = "TARGET_REACHED"
-        alert_message = (
-            f"Price reached ATR target {target:.2f}."
-        )
-
-    elif last_price < entry_zone_low:
-        if last_price >= entry_zone_low * 0.98:
-            alert_type = "APPROACHING_BREAKOUT"
-            alert_message = (
-                f"Price is approaching breakout level {breakout_price:.2f}."
-            )
-        else:
-            alert_type = "BELOW_BREAKOUT"
-            alert_message = (
-                f"Price is below breakout level {breakout_price:.2f}."
-            )
-
-    elif last_price <= entry_zone_high:
-        if volume_confirmed:
-            alert_type = "BREAKOUT_VOLUME_CONFIRMED"
-            alert_message = (
-                f"Price crossed {breakout_price:.2f} with volume expansion. "
-                f"Entry zone: {entry_zone_low:.2f}-{entry_zone_high:.2f}."
-            )
-        else:
-            alert_type = "BREAKOUT_VOLUME_NOT_CONFIRMED"
-            alert_message = (
-                f"Price crossed {breakout_price:.2f}, but volume has not "
-                "expanded enough."
-            )
-
+        alert_message = f"Price reached the reference stop loss {stop_loss:.2f}."
+    elif last_price >= target_1:
+        alert_type = "TARGET_1_REACHED"
+        alert_message = f"Price reached the first ATR target {target_1:.2f}."
+    elif not valid_plan:
+        alert_type = "INVALID_PLAN"
+        alert_message = str(plan.get("reason") or "Trade plan exceeds the maximum risk.")
+    elif status == "Waiting_Trigger":
+        alert_type = "WAITING_TRIGGER"
+        alert_message = f"Waiting for price to reach the entry trigger {entry_price:.2f}."
+    elif status == "In_Buy_Zone":
+        alert_type = "IN_BUY_ZONE"
+        alert_message = f"Price is within the buy zone {entry_zone_low:.2f}-{entry_zone_high:.2f}."
     else:
         alert_type = "EXTENDED_ABOVE_ENTRY_ZONE"
-        alert_message = (
-            f"Price is above entry zone "
-            f"{entry_zone_low:.2f}-{entry_zone_high:.2f}."
-        )
-
-    if not structural_stop_valid:
-        alert_message += " Structural stop is invalid."
-    elif not structural_stop_within_limit:
-        alert_message += (
-            " Structural stop is wider than the maximum allowed risk; "
-            "alert quality is weak."
-        )
-
-    if reward_risk < minimum_reward_risk:
-        alert_message += (
-            " ATR target does not offer acceptable reward relative to risk."
-        )
+        alert_message = f"Price is above the buy zone {entry_zone_low:.2f}-{entry_zone_high:.2f}."
 
     if resistance_within_target:
-        alert_message += (
-            f" Nearby resistance at {nearest_resistance:.2f} may slow the move."
-        )
+        alert_message += f" Nearby resistance at {nearest_resistance:.2f} may slow the move."
 
+    normalized_setup = str(setup_type).strip().upper()
+    pivot_source = (
+        "VCP_PRIOR_10_BAR_HIGH"
+        if normalized_setup == "VCP"
+        else "PULLBACK_PREVIOUS_DAY_HIGH"
+    )
     return EntryAlert(
         symbol=symbol,
         updated_at=last_idx,
         last_price=last_price,
         last_high=last_high,
         last_low=last_low,
-        last_close=last_close,
+        last_close=last_price,
         last_volume=last_volume,
-        pivot_price=resolved_pivot,
-        breakout_price=breakout_price,
-        entry_zone_low=entry_zone_low,
-        entry_zone_high=entry_zone_high,
-        stop_loss=stop_loss,
-        stop_distance_pct=float(stop_distance_pct),
-        risk_per_share=float(risk_per_share),
+        pivot_price=_round_price(entry_price, tick_size),
+        breakout_price=_round_price(entry_price, tick_size),
+        entry_zone_low=_round_price(entry_zone_low, tick_size),
+        entry_zone_high=_round_price(entry_zone_high, tick_size),
+        stop_loss=_round_price(stop_loss, tick_size),
+        stop_distance_pct=stop_distance_pct,
+        risk_per_share=risk_per_share,
         atr=atr_value,
-        atr_target_multiple=atr_target_multiple,
-        target=target,
-        target_gain_pct=float(target_gain_pct),
-        reward_risk=float(reward_risk),
+        atr_target_multiple=1.5,
+        target=_round_price(target_1, tick_size),
+        target_2=_round_price(target_2, tick_size),
+        target_3=_round_price(target_3, tick_size),
+        target_gain_pct=target_gain_pct,
+        reward_risk=reward_risk,
         nearest_resistance=nearest_resistance,
         resistance_within_target=resistance_within_target,
         partial_target=partial_target,
-        breakout_volume_ratio=breakout_volume_ratio_value,
+        breakout_volume_ratio=volume_ratio,
         volume_confirmed=volume_confirmed,
         alert_type=alert_type,
         alert_message=alert_message,
         pivot_source=pivot_source,
+        valid_plan=valid_plan,
+        status=status,
+        setup_type=normalized_setup,
+        trailing_stop_sma50=trailing_stop_sma50,
     )
 
 
