@@ -47,6 +47,15 @@ class PullbackReferenceTests(unittest.TestCase):
         self.assertFalse(result.resume_volume_expansion)
         self.assertEqual(filter_pullbacks({"TEST": make_pullback_frame(1300.0)}), [])
 
+    def test_extended_session_does_not_confirm_pullback_resume(self):
+        result = detect_pullback(
+            make_pullback_frame(),
+            allow_resume=False,
+        )
+        self.assertTrue(result.pullback_active)
+        self.assertFalse(result.resume_signal)
+        self.assertIn("deferred until the regular US session", result.resume_reason)
+
     def test_invalid_custom_lookback_windows_are_rejected(self):
         frame = make_pullback_frame()
         with self.assertRaises(ValueError):
