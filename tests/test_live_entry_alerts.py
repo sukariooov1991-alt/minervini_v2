@@ -35,6 +35,41 @@ class LiveEntryAlertMonitorTests(unittest.TestCase):
         self.assertGreater(alert.target_3, alert.target_2)
         self.assertGreater(alert.trailing_stop_sma50, 0)
 
+    def test_after_hours_tick_preserves_completed_regular_session_extremes(self):
+        index = pd.date_range(end="2026-03-25", periods=60, freq="B")
+        frame = pd.DataFrame(
+            {
+                "open": [99.8] * 60,
+                "high": [100.5] * 60,
+                "low": [99.5] * 60,
+                "close": [100.0] * 60,
+                "volume": [1000.0] * 60,
+            },
+            index=index,
+        )
+        frame.iloc[-1, frame.columns.get_loc("open")] = 100.0
+        frame.iloc[-1, frame.columns.get_loc("high")] = 110.0
+        frame.iloc[-1, frame.columns.get_loc("low")] = 95.0
+        frame.iloc[-1, frame.columns.get_loc("close")] = 108.0
+        frame.iloc[-1, frame.columns.get_loc("volume")] = 500000.0
+
+        monitor = LiveEntryAlertMonitor(frame, "TEST", setup_type="VCP")
+        monitor.update_live(
+            timestamp="2026-03-25T21:00:00Z",
+            price=109.0,
+            high=109.5,
+            low=108.5,
+            volume=510000,
+            open_price=100.0,
+        )
+
+        daily_bar = monitor.current_df.loc[pd.Timestamp("2026-03-25")]
+        self.assertEqual(float(daily_bar["open"]), 100.0)
+        self.assertEqual(float(daily_bar["high"]), 110.0)
+        self.assertEqual(float(daily_bar["low"]), 95.0)
+        self.assertEqual(float(daily_bar["close"]), 109.0)
+        self.assertEqual(float(daily_bar["volume"]), 510000.0)
+
 
 if __name__ == "__main__":
     unittest.main()
