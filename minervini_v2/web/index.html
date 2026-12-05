@@ -920,10 +920,7 @@
         savedCards.forEach((item) => {
           if (!item || !item.symbol) return;
           const symbol = String(item.symbol).toUpperCase();
-          if (
-            symbol === activeSearchSymbol
-            && !dismissedSymbols.has(symbol)
-          ) {
+          if (!dismissedSymbols.has(symbol)) {
             // A localStorage card is only a saved snapshot. Do not claim
             // Longbridge is still subscribed until the server confirms it.
             upsertCardIncremental({
@@ -1458,7 +1455,7 @@
       function upsertCardIncremental(item, isLiveQuote = false) {
         if (!item || typeof item !== "object") return;
         const symbol = String(item.symbol || "AAPL").toUpperCase();
-        if (dismissedSymbols.has(symbol) || !activeSearchSymbol || symbol !== activeSearchSymbol) return;
+        if (dismissedSymbols.has(symbol)) return;
 
         cardsArea.querySelectorAll(".empty-state").forEach((node) => node.remove());
         const nextItem = { ...item };
@@ -1535,7 +1532,7 @@
           if (msg.session) setMarketStatus(msg.session);
         } else if (msg.type === "snapshot") {
           if (Array.isArray(msg.cards)) {
-            applyCardsSnapshot(msg.cards.filter((item) => activeSearchSymbol && String(item.symbol || "").toUpperCase() === activeSearchSymbol), false);
+            applyCardsSnapshot(msg.cards, false);
           }
         } else if (msg.type === "card_removed") {
           if (msg.symbol) {
@@ -1641,7 +1638,6 @@
         if (!symbol) return;
         activeSearchSymbol = symbol;
         dismissedSymbols.delete(symbol);
-        clearDisplayedCards(true);
         try {
           localStorage.setItem(STORAGE_ACTIVE_SYMBOL_KEY, activeSearchSymbol);
           localStorage.setItem(STORAGE_DISMISSED_KEY, JSON.stringify(Array.from(dismissedSymbols)));
