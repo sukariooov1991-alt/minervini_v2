@@ -595,41 +595,6 @@ class MinerviniScanner:
                 cards.append(card)
         return cards
 
-    def _reconcile_saved_cards(self) -> None:
-        """Reconcile confirmed eligibility without deleting cards on transient failures."""
-        eligible = set(self.get_watchlist_symbols())
-        transient_failures = {
-            symbol
-            for symbol, result in self.results.items()
-            if result.get("stage") in {
-                "DATA_ERROR", "MARKET_DATA_ERROR", "ANALYSIS_ERROR"
-            }
-            and symbol in self._saved_cards
-        }
-        keep = eligible | transient_failures
-        for symbol in list(self._saved_cards):
-            if symbol not in keep:
-                self._saved_cards.pop(symbol, None)
-        self._card_order = [
-            symbol for symbol in self._card_order
-            if symbol in keep
-        ]
-
-    def get_qualified_symbols(self) -> list[str]:
-        return self.get_watchlist_symbols()
-
-    def get_watchlist_symbols(self) -> list[str]:
-        return [
-            symbol for symbol, result in self.results.items()
-            if result.get("stage") in {"WAITING", "READY_FOR_LIVE_MONITORING"}
-        ]
-
-    def get_active_monitors(self) -> Dict[str, object]:
-        return self.live_monitors.copy()
-
-    def get_results(self) -> Dict[str, Dict[str, Any]]:
-        return {symbol: result.copy() for symbol, result in self.results.items()}
-
     def close(self) -> None:
         self.longbridge.close()
         self.live_monitors.clear()
