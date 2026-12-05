@@ -1,11 +1,11 @@
 import unittest
 
-from minervini_v2.data.yahoo_provider import YahooFinanceProvider
+from minervini_v2.data.yahoo_provider import _yahoo_symbol
 
 
 class YahooSymbolNormalizationTests(unittest.TestCase):
     def test_class_b_share_symbols_use_yahoo_dash_notation(self):
-        self.assertEqual(YahooFinanceProvider._yahoo_symbol("BRK.B"), "BRK-B")
+        self.assertEqual(_yahoo_symbol("BRK.B"), "BRK-B")
         self.assertEqual(YahooFinanceProvider._yahoo_symbol("BF.B"), "BF-B")
         self.assertEqual(YahooFinanceProvider._yahoo_symbol("brk.b"), "BRK-B")
 
