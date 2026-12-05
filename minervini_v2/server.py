@@ -478,10 +478,10 @@ class ScannerAppState:
 
             with self._lock:
                 # A slow Gemini response must not resurrect a card after the
-                # user has moved to a different manually searched symbol.
+                # user has explicitly dismissed that symbol.
                 if symbol not in self.scanner._card_order:
                     logger.info(
-                        "SYMBOL_SERVICES_RESULT_IGNORED_INACTIVE_SYMBOL | symbol=%s",
+                        "SYMBOL_SERVICES_RESULT_IGNORED_DISMISSED_SYMBOL | symbol=%s",
                         symbol,
                     )
                     return
