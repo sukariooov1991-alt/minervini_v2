@@ -671,10 +671,9 @@ def create_handler(state: ScannerAppState) -> Callable[..., SimpleHTTPRequestHan
                         state._emitted_symbols.clear()
                     result = state.scanner.scan_symbol(canonical)
 
-                    # A manually searched, qualified symbol must immediately
-                    # enter the same Longbridge monitoring path as other
-                    # eligible candidates. WAITING symbols are monitored too,
-                    # so VCP/Pullback can be detected from subsequent quotes.
+                    # Only strategy-qualified symbols are subscribed to
+                    # Longbridge. Diagnostic-only cards remain visible but are
+                    # not represented as eligible trading candidates.
                     if result.get("stage") in {"WAITING", "READY_FOR_LIVE_MONITORING"}:
                         try:
                             state.scanner.start_live_monitoring(canonical, subscribe=True)
@@ -684,9 +683,10 @@ def create_handler(state: ScannerAppState) -> Callable[..., SimpleHTTPRequestHan
                                 "تعذر بدء مراقبة Longbridge بعد البحث اليدوي | الرمز: %s",
                                 canonical,
                             )
-                        finally:
-                            state._publish_symbol_update(canonical)
 
+                    # Publish every search result, including failed gates and
+                    # provider/analysis errors, so the user can see diagnostics.
+                    state._publish_symbol_update(canonical)
                     card = state.scanner.build_card_for_symbol(canonical, include_waiting=True)
                     if card is not None:
                         state._start_symbol_services(canonical)
