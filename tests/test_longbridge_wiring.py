@@ -65,7 +65,7 @@ class LongbridgeWiringTests(unittest.TestCase):
             finally:
                 scanner.close()
 
-    def test_switching_symbols_unsubscribes_the_previous_symbol(self):
+    def test_monitoring_multiple_symbols_keeps_all_subscriptions_active(self):
         scanner = MinerviniScanner()
         try:
             for symbol in ("AAPL", "MSFT"):
@@ -89,16 +89,16 @@ class LongbridgeWiringTests(unittest.TestCase):
                 self.assertTrue(scanner.start_live_monitoring("AAPL"))
                 self.assertTrue(scanner.start_live_monitoring("MSFT"))
 
-            unsubscribe.assert_called_once_with("AAPL")
-            unregister.assert_called_once_with("AAPL")
+            unsubscribe.assert_not_called()
+            unregister.assert_not_called()
             self.assertEqual(scanner._active_live_symbol, "MSFT")
-            self.assertEqual(set(scanner.live_monitors), {"MSFT"})
-            self.assertFalse(scanner.results["AAPL"]["live_monitor_subscribed"])
+            self.assertEqual(set(scanner.live_monitors), {"AAPL", "MSFT"})
+            self.assertTrue(scanner.results["AAPL"]["live_monitor_subscribed"])
             self.assertTrue(scanner.results["MSFT"]["live_monitor_subscribed"])
         finally:
             scanner.close()
 
-    def test_new_manual_search_stops_previous_symbol_before_evaluation(self):
+    def test_new_manual_search_preserves_previous_cards_and_monitoring(self):
         scanner = MinerviniScanner()
         try:
             scanner._active_live_symbol = "AAPL"
@@ -110,6 +110,7 @@ class LongbridgeWiringTests(unittest.TestCase):
             scanner.live_monitors["AAPL"] = object()
             scanner._card_order = ["AAPL"]
             scanner._saved_cards["AAPL"] = {"symbol": "AAPL"}
+            scanner._stock_data["AAPL"] = make_frame()
             scanner.index_df = make_frame()
 
             def evaluate_new_symbol(symbol, frame):
@@ -131,17 +132,17 @@ class LongbridgeWiringTests(unittest.TestCase):
                 result = scanner.scan_symbol("MSFT")
 
             self.assertEqual(result["stage"], "STAGE1_NOT_CONFIRMED")
-            unregister.assert_called_once_with("AAPL")
-            unsubscribe.assert_called_once_with("AAPL")
-            self.assertIsNone(scanner._active_live_symbol)
-            self.assertEqual(scanner.live_monitors, {})
-            self.assertEqual(scanner._card_order, ["MSFT"])
-            self.assertNotIn("AAPL", scanner._saved_cards)
-            self.assertEqual(set(scanner.results), {"MSFT"})
-            self.assertNotIn("AAPL", scanner._stock_data)
+            unregister.assert_not_called()
+            unsubscribe.assert_not_called()
+            self.assertEqual(scanner._active_live_symbol, "AAPL")
+            self.assertEqual(set(scanner.live_monitors), {"AAPL"})
+            self.assertEqual(scanner._card_order, ["AAPL", "MSFT"])
+            self.assertIn("AAPL", scanner._saved_cards)
+            self.assertEqual(set(scanner.results), {"AAPL", "MSFT"})
+            self.assertIn("AAPL", scanner._stock_data)
             self.assertEqual(
                 [card["symbol"] for card in scanner.to_ui_cards()],
-                ["MSFT"],
+                ["AAPL", "MSFT"],
             )
         finally:
             scanner.close()
