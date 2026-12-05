@@ -120,9 +120,10 @@ class LongbridgeQuoteDispatchTests(unittest.TestCase):
             ),
         )
 
-        self.assertEqual(len(volumes), 1)
-        self.assertEqual(volumes[0][0], "AAPL")
-        self.assertEqual(volumes[0][1]["volume"], 1250.0)
+        self.assertEqual(len(volumes), 2)
+        self.assertEqual(volumes[0][1]["volume"], 1000.0)
+        self.assertEqual(volumes[1][0], "AAPL")
+        self.assertEqual(volumes[1][1]["volume"], 1250.0)
         self.assertEqual(len(monitor.updates), 2)
         self.assertEqual(monitor.updates[-1]["price"], 100.5)
         self.assertEqual(monitor.updates[-1]["volume"], 1250.0)
