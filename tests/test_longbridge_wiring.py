@@ -98,6 +98,42 @@ class LongbridgeWiringTests(unittest.TestCase):
         finally:
             scanner.close()
 
+    def test_new_manual_search_stops_previous_symbol_before_evaluation(self):
+        scanner = MinerviniScanner()
+        try:
+            scanner._active_live_symbol = "AAPL"
+            scanner.results["AAPL"] = {
+                "stage": "WAITING",
+                "live_monitor_created": True,
+                "live_monitor_subscribed": True,
+            }
+            scanner.live_monitors["AAPL"] = object()
+            scanner._card_order = ["AAPL"]
+            scanner._saved_cards["AAPL"] = {"symbol": "AAPL"}
+            scanner.index_df = make_frame()
+
+            with (
+                patch("minervini_v2.scanner.sync_symbol", return_value=make_frame()),
+                patch.object(scanner.longbridge, "unregister_monitor") as unregister,
+                patch.object(scanner.longbridge, "unsubscribe") as unsubscribe,
+                patch.object(
+                    scanner,
+                    "_evaluate_loaded_symbol",
+                    return_value={"symbol": "MSFT", "stage": "STAGE1_NOT_CONFIRMED"},
+                ),
+            ):
+                result = scanner.scan_symbol("MSFT")
+
+            self.assertEqual(result["stage"], "STAGE1_NOT_CONFIRMED")
+            unregister.assert_called_once_with("AAPL")
+            unsubscribe.assert_called_once_with("AAPL")
+            self.assertIsNone(scanner._active_live_symbol)
+            self.assertEqual(scanner.live_monitors, {})
+            self.assertEqual(scanner._card_order, [])
+            self.assertNotIn("AAPL", scanner._saved_cards)
+        finally:
+            scanner.close()
+
     def test_waiting_reevaluation_preserves_subscription_state(self):
         scanner = MinerviniScanner()
         try:
