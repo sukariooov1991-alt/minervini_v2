@@ -1,7 +1,24 @@
 import unittest
 
+import pandas as pd
+from unittest.mock import patch
+
 from minervini_v2.server import ScannerAppState
-from minervini_v2.scanner import MinerviniScanner
+from minervini_v2.scanner import MinerviniScanner, _WaitingCandidateMonitor
+
+
+def make_frame():
+    index = pd.date_range("2026-01-01", periods=60, freq="B")
+    return pd.DataFrame(
+        {
+            "open": [99.8] * 60,
+            "high": [100.5] * 60,
+            "low": [99.5] * 60,
+            "close": [100.0] * 60,
+            "volume": [1000.0] * 60,
+        },
+        index=index,
+    )
 
 
 class LongbridgeWiringTests(unittest.TestCase):
@@ -22,6 +39,75 @@ class LongbridgeWiringTests(unittest.TestCase):
             self.assertIs(state.scanner.longbridge.on_quote.__self__, state)
         finally:
             state.close()
+
+    def test_monitor_marks_subscription_only_when_longbridge_accepts_it(self):
+        for accepted, expected in ((["AAPL"], True), ([], False)):
+            scanner = MinerviniScanner()
+            try:
+                scanner.results["AAPL"] = {
+                    "stage": "WAITING",
+                    "stage1": {"passed": True},
+                    "trend_template": {"passed": True},
+                }
+                scanner._stock_data["AAPL"] = make_frame()
+                with (
+                    patch.object(scanner.longbridge, "register_monitor"),
+                    patch.object(scanner.longbridge, "subscribe", return_value=accepted),
+                ):
+                    self.assertEqual(
+                        scanner.start_live_monitoring("AAPL", subscribe=True),
+                        expected,
+                    )
+                result = scanner.results["AAPL"]
+                self.assertTrue(result["live_monitor_created"])
+                self.assertEqual(result["live_monitor_subscribed"], expected)
+                self.assertEqual(bool(result.get("live_monitor_error")), not expected)
+            finally:
+                scanner.close()
+
+    def test_waiting_reevaluation_preserves_subscription_state(self):
+        scanner = MinerviniScanner()
+        try:
+            scanner.results["AAPL"] = {
+                "stage": "WAITING",
+                "stage1": {"passed": True},
+                "trend_template": {"passed": True},
+                "live_monitor_created": True,
+                "live_monitor_subscribed": True,
+            }
+            scanner._stock_data["AAPL"] = make_frame()
+            monitor = _WaitingCandidateMonitor(scanner, "AAPL", make_frame())
+
+            class DummyAlert:
+                def to_dict(self):
+                    return {"last_price": 100.25}
+
+            reevaluated = {
+                "symbol": "AAPL",
+                "stage": "WAITING",
+                "stage1": {"passed": True},
+                "trend_template": {"passed": True},
+                "setup_path": None,
+                "setup_candidates": [],
+                "entry_preview": None,
+                "reason": "waiting",
+            }
+            with (
+                patch("minervini_v2.scanner.evaluate_stock", return_value=reevaluated),
+                patch("minervini_v2.scanner.calculate_entry_alert", return_value=DummyAlert()),
+            ):
+                result = monitor.update_live(
+                    timestamp="2026-03-25T15:00:00Z",
+                    price=100.25,
+                    high=100.5,
+                    low=99.8,
+                    volume=1200,
+                    open_price=100.0,
+                )
+            self.assertTrue(result["live_monitor_created"])
+            self.assertTrue(result["live_monitor_subscribed"])
+        finally:
+            scanner.close()
 
 
 if __name__ == "__main__":
