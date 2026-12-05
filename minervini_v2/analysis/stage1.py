@@ -1,7 +1,7 @@
 """
 Historical Stage 1 base detector.
 
-Stage 1 is treated as a prior accumulation/base phase that must occur
+Stage 1 is treated as a prior sideways/base phase that must occur
 before the current Stage 2 Trend Template confirmation. The detector
 searches backward for a qualifying base instead of requiring a flat
 200-day average and a fully established Stage 2 uptrend on the same bar.
@@ -114,8 +114,6 @@ def find_prior_stage1_base(
     low = data["low"]
     volume = data["volume"]
 
-    sma50 = close.rolling(50, min_periods=50).mean()
-    sma150 = close.rolling(150, min_periods=150).mean()
     sma200 = close.rolling(200, min_periods=200).mean()
 
     sma200_64 = sma200.shift(64)
