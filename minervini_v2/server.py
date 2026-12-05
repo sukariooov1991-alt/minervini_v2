@@ -230,7 +230,6 @@ class ScannerAppState:
         self._last_card_snapshots: Dict[str, str] = {}
         self._last_progress_seq: int = 0
         self._last_session: str | None = None
-        self._post_scan_thread: threading.Thread | None = None
         # Buffer exchange ticks that arrive before the post-scan card snapshot.
         self._latest_live_quotes: Dict[str, Dict[str, Any]] = {}
 
@@ -473,64 +472,50 @@ class ScannerAppState:
                 "cards": cards,
             }
 
-    def _start_post_scan_services(self) -> None:
-        """Run optional AI audits and Telegram alerts outside the scan worker."""
+    def _start_symbol_services(self, symbol: str) -> None:
+        """Run optional Gemini review and Telegram notification for one manual search."""
         if not (gemini_is_configured() or telegram_is_configured()):
             return
-        worker = self._post_scan_thread
-        if worker is not None and worker.is_alive():
-            logger.warning("تأجيل خدمات ما بعد الفحص: مراجعة الدورة السابقة لا تزال تعمل")
-            return
-        self._post_scan_thread = threading.Thread(
-            target=self._run_post_scan_services,
-            name="post-scan-ai-telegram",
+        threading.Thread(
+            target=self._run_symbol_services,
+            args=(symbol,),
+            name=f"symbol-services-{symbol}",
             daemon=True,
-        )
-        self._post_scan_thread.start()
+        ).start()
 
-    def _run_post_scan_services(self) -> None:
-        """Audit eligible candidates and notify Telegram without blocking scans."""
+    def _run_symbol_services(self, symbol: str) -> None:
         try:
-            symbols = list(self.scanner.get_watchlist_symbols())
-            logger.info(
-                "بدء خدمات ما بعد الفحص | Gemini=%s | Telegram=%s | الأسهم المؤهلة=%d",
-                gemini_is_configured(),
-                telegram_is_configured(),
-                len(symbols),
-            )
-            for symbol in symbols:
-                with self._lock:
-                    source_result = self.scanner.results.get(symbol)
-                    source_frame = self.scanner._stock_data.get(symbol)
-                    if source_result is None:
-                        continue
-                    result_snapshot = dict(source_result)
-                    frame_snapshot = source_frame.copy() if source_frame is not None else None
+            with self._lock:
+                source_result = self.scanner.results.get(symbol)
+                source_frame = self.scanner._stock_data.get(symbol)
+                if source_result is None:
+                    return
+                result_snapshot = dict(source_result)
+                frame_snapshot = source_frame.copy() if source_frame is not None else None
 
-                if gemini_is_configured() and frame_snapshot is not None:
-                    audit = audit_symbol(symbol, frame_snapshot, result_snapshot)
-                else:
-                    audit = {
-                        "status": "NOT_CONFIGURED" if not gemini_is_configured() else "NO_CANDLE_DATA",
-                        "summary": (
-                            "Gemini API key is not configured."
-                            if not gemini_is_configured()
-                            else "Historical candle data was unavailable for this audit."
-                        ),
-                    }
+            if gemini_is_configured() and frame_snapshot is not None:
+                audit = audit_symbol(symbol, frame_snapshot, result_snapshot)
+            else:
+                audit = {
+                    "status": "NOT_CONFIGURED" if not gemini_is_configured() else "NO_CANDLE_DATA",
+                    "summary": (
+                        "Gemini API key is not configured."
+                        if not gemini_is_configured()
+                        else "Historical candle data was unavailable for this audit."
+                    ),
+                }
 
-                with self._lock:
-                    current_result = self.scanner.results.get(symbol)
-                    if current_result is not None:
-                        current_result["gemini_audit"] = audit
+            with self._lock:
+                current_result = self.scanner.results.get(symbol)
+                if current_result is not None:
+                    current_result["gemini_audit"] = audit
 
-                if telegram_is_configured():
-                    send_candidate_notification(symbol, result_snapshot, audit)
+            if telegram_is_configured():
+                send_candidate_notification(symbol, result_snapshot, audit)
 
-                self._publish_symbol_update(symbol)
-            logger.info("انتهت خدمات ما بعد الفحص | عدد الأسهم التي تمت مراجعتها=%d", len(symbols))
+            self._publish_symbol_update(symbol)
         except Exception as exc:
-            logger.exception("تعذر إكمال خدمات ما بعد الفحص: %s", exc)
+            logger.exception("تعذر إكمال مراجعة السهم %s أو إرسال تنبيهه: %s", symbol, exc)
 
     def close(self) -> None:
         self._emitter_stop.set()
