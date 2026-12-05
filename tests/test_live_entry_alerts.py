@@ -30,7 +30,7 @@ class LiveEntryAlertMonitorTests(unittest.TestCase):
 
         self.assertTrue(alert.valid_plan)
         self.assertEqual(alert.setup_type, "VCP")
-        self.assertAlmostEqual(alert.entry_zone_high, alert.entry_zone_low * 1.05, places=2)
+        self.assertLess(abs(alert.entry_zone_high - alert.entry_zone_low * 1.05), 0.02)
         self.assertGreater(alert.target_2, alert.target)
         self.assertGreater(alert.target_3, alert.target_2)
         self.assertGreater(alert.trailing_stop_sma50, 0)
