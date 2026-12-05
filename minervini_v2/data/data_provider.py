@@ -3,8 +3,6 @@ Historical data provider router.
 """
 
 import warnings
-from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
-from typing import Iterable
 import pandas as pd
 
 from .yahoo_provider import fetch_yahoo
@@ -135,84 +133,6 @@ def fetch_ohlcv(
     if completed.empty:
         raise ValueError(f"No completed daily candles available for {symbol!r}")
     return completed
-
-
-def fetch_many(
-    symbols: Iterable[str],
-    period: str = "2y",
-    interval: str = "1d",
-    auto_adjust: bool = False,
-    skip_errors: bool = True,
-    max_workers: int = 4,
-    stop_callback=None,
-    progress_callback=None,
-) -> dict:
-    output: dict = {}
-    symbol_list = list(symbols)
-
-    if not symbol_list:
-        return output
-
-    def _task(sym: str):
-        return sym, fetch_ohlcv(
-            sym,
-            period=period,
-            interval=interval,
-            auto_adjust=auto_adjust,
-        )
-
-    pool = ThreadPoolExecutor(
-        max_workers=max(1, min(max_workers, len(symbol_list)))
-    )
-    futures = {pool.submit(_task, sym): sym for sym in symbol_list}
-    pending = set(futures)
-    completed = 0
-    stopped = False
-
-    try:
-        while pending:
-            if stop_callback is not None and stop_callback():
-                stopped = True
-                for future in pending:
-                    future.cancel()
-                break
-
-            done, pending = wait(
-                pending,
-                timeout=0.25,
-                return_when=FIRST_COMPLETED,
-            )
-
-            for future in done:
-                sym = futures[future]
-                completed += 1
-                try:
-                    _, df = future.result()
-                    output[sym] = df
-                except Exception as exc:
-                    if not skip_errors:
-                        for other in pending:
-                            other.cancel()
-                        raise
-                    warnings.warn(
-                        f"Skipping {sym!r}: {exc}",
-                        stacklevel=2,
-                    )
-
-                if progress_callback is not None:
-                    progress_callback(
-                        completed,
-                        len(symbol_list),
-                        sym,
-                        len(output),
-                    )
-    finally:
-        # Do not keep the scan worker waiting for in-flight Yahoo requests.
-        # Queued futures are cancelled; running requests finish in their own
-        # worker threads, and their results are ignored after this function returns.
-        pool.shutdown(wait=not stopped, cancel_futures=stopped)
-
-    return {sym: output[sym] for sym in symbol_list if sym in output}
 
 
 def fetch_index(
