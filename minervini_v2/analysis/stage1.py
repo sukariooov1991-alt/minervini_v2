@@ -102,7 +102,7 @@ def find_prior_stage1_base(
             "reason": (
                 f"At least {minimum_bars} bars are required to inspect the full "
                 f"{lookback_bars}-bar prior Stage 1 lookback; "
-                f"a prior Stage 1 base; received {len(data)}."
+                f"received {len(data)}."
             ),
             "lookback_bars": lookback_bars,
             "base_date": None,
