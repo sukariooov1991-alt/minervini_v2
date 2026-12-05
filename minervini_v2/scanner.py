@@ -567,6 +567,12 @@ class MinerviniScanner:
             "entry_zone_low": alert_data.get("entry_zone_low"),
             "entry_zone_high": alert_data.get("entry_zone_high"),
             "target": alert_data.get("target"),
+            "target_2": alert_data.get("target_2"),
+            "target_3": alert_data.get("target_3"),
+            "valid_plan": alert_data.get("valid_plan"),
+            "plan_status": alert_data.get("status"),
+            "risk_pct": alert_data.get("stop_distance_pct"),
+            "trailing_stop_sma50": alert_data.get("trailing_stop_sma50"),
         }
         if stage in {"WAITING", "READY_FOR_LIVE_MONITORING"}:
             self._saved_cards[canonical] = dict(card_payload)
