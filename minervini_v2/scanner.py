@@ -278,6 +278,8 @@ class MinerviniScanner:
     def dismiss_card(self, symbol: str) -> None:
         canonical = self._canonical_symbol(symbol)
         self._dismissed_symbols.add(canonical)
+        if self._active_live_symbol == canonical:
+            self.stop_live_monitoring(canonical)
         self._saved_cards.pop(canonical, None)
         if canonical in self._card_order:
             self._card_order.remove(canonical)
