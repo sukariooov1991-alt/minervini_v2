@@ -60,6 +60,7 @@ class TradePlanReferenceTests(unittest.TestCase):
     def test_buy_zone_and_status(self):
         frame = make_frame()
         frame.iloc[-1, frame.columns.get_loc("Close")] = 100.7
+        frame.iloc[-1, frame.columns.get_loc("High")] = 101.0
         plan = generate_trade_plan(frame, setup_type="VCP")
         self.assertEqual(plan["status"], "In_Buy_Zone")
         self.assertAlmostEqual(
