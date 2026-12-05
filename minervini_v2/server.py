@@ -477,6 +477,14 @@ class ScannerAppState:
                 }
 
             with self._lock:
+                # A slow Gemini response must not resurrect a card after the
+                # user has moved to a different manually searched symbol.
+                if symbol not in self.scanner._card_order:
+                    logger.info(
+                        "SYMBOL_SERVICES_RESULT_IGNORED_INACTIVE_SYMBOL | symbol=%s",
+                        symbol,
+                    )
+                    return
                 current_result = self.scanner.results.get(symbol)
                 if current_result is not None:
                     current_result["gemini_audit"] = audit
