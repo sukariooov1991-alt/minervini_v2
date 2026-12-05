@@ -69,6 +69,11 @@ def _easter_sunday(year: int) -> date:
 
 def holidays_for_year(year: int) -> dict[date, str]:
     new_year = date(year, 1, 1)
+    if new_year.weekday() == 5:
+        # NYSE observes a Saturday New Year's Day on the prior Friday.
+        # Store that date in the new year's calendar so is_holiday() can
+        # resolve the cross-year observation for December 31.
+        holidays[date(year - 1, 12, 31)] = "New Year's Day (observed)"
     if new_year.weekday() == 6:
         new_year += timedelta(days=1)
     elif new_year.weekday() == 5:
