@@ -21,12 +21,12 @@ def make_frame():
 
 
 class TradePlanReferenceTests(unittest.TestCase):
-    def test_vcp_uses_ten_prior_bars_and_three_atr_targets(self):
+    def test_vcp_uses_detected_pivot_and_three_atr_targets(self):
         frame = make_frame()
         frame.iloc[-1, frame.columns.get_loc("High")] = 200.0
         frame.iloc[-1, frame.columns.get_loc("Low")] = 50.0
 
-        plan = generate_trade_plan(frame, setup_type="VCP")
+        plan = generate_trade_plan(frame, setup_type="VCP", vcp_pivot_price=100.5, vcp_stop_price=99.5)
         self.assertTrue(plan["valid_plan"])
         self.assertAlmostEqual(plan["entry"]["entry_price"], 100.5)
         self.assertAlmostEqual(
@@ -53,9 +53,9 @@ class TradePlanReferenceTests(unittest.TestCase):
 
     def test_unsorted_dated_candles_are_normalized_before_calculation(self):
         frame = make_frame()
-        expected = generate_trade_plan(frame, setup_type="VCP")
+        expected = generate_trade_plan(frame, setup_type="VCP", vcp_pivot_price=100.5, vcp_stop_price=99.5)
         shuffled = frame.sample(frac=1, random_state=42)
-        actual = generate_trade_plan(shuffled, setup_type="VCP")
+        actual = generate_trade_plan(shuffled, setup_type="VCP", vcp_pivot_price=100.5, vcp_stop_price=99.5)
 
         self.assertEqual(actual["entry"], expected["entry"])
         self.assertEqual(actual["risk_management"], expected["risk_management"])
@@ -75,7 +75,7 @@ class TradePlanReferenceTests(unittest.TestCase):
         frame = make_frame()
         frame.iloc[-12:-2, frame.columns.get_loc("Low")] = 90.0
 
-        plan = generate_trade_plan(frame, setup_type="VCP")
+        plan = generate_trade_plan(frame, setup_type="VCP", vcp_pivot_price=100.5, vcp_stop_price=90.0)
         self.assertFalse(plan["valid_plan"])
         self.assertIn("exceeds the maximum", plan["reason"])
 
@@ -83,7 +83,7 @@ class TradePlanReferenceTests(unittest.TestCase):
         frame = make_frame()
         frame.iloc[-1, frame.columns.get_loc("Close")] = 100.7
         frame.iloc[-1, frame.columns.get_loc("High")] = 101.0
-        plan = generate_trade_plan(frame, setup_type="VCP")
+        plan = generate_trade_plan(frame, setup_type="VCP", vcp_pivot_price=100.5, vcp_stop_price=99.5)
         self.assertEqual(plan["status"], "In_Buy_Zone")
         self.assertAlmostEqual(
             plan["entry"]["buy_zone_max"],
