@@ -106,11 +106,10 @@ def generate_trade_plan(
                 return {**invalid, "reason": "VCP pivot and stop must be positive finite prices"}
             stop_loss = final_contraction_low * 0.98
         else:
-            prior_bars = data.iloc[:-1].tail(10)
-            if len(prior_bars) < 10:
-                return {**invalid, "reason": "VCP requires 10 prior bars when no detected pivot is supplied"}
-            entry_price = float(prior_bars["high"].max())
-            stop_loss = float(prior_bars["low"].min()) * 0.98
+            return {
+                **invalid,
+                "reason": "A detected VCP pivot and final-contraction low are required; a fixed ten-bar high is not a VCP pivot.",
+            }
     elif normalized_setup == "PULLBACK":
         entry_price = float(previous["high"])
         stop_loss = min(float(current["low"]), float(previous["low"])) * 0.98
