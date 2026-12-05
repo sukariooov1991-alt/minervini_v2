@@ -1111,11 +1111,13 @@
         criteriaRow.className = "criteria-row";
 
         const cMarket = createCriterionBox("حالة السوق", "Market Status", "market");
+        const cStage1 = createCriterionBox("Stage 1", "Prior Stage 1 Base", "stage1");
         const cTrend = createCriterionBox("Trend Template", "Trend Template", "trend");
         const cVcp = createCriterionBox("VCP", "VCP", "vcp");
         const cPullback = createCriterionBox("Pullback", "Pullback", "pullback");
 
         criteriaRow.appendChild(cMarket.box);
+        criteriaRow.appendChild(cStage1.box);
         criteriaRow.appendChild(cTrend.box);
         criteriaRow.appendChild(cVcp.box);
         criteriaRow.appendChild(cPullback.box);
@@ -1171,6 +1173,7 @@
           vVal,
           statusPill,
           cMarketBadge: cMarket.badge,
+          cStage1Badge: cStage1.badge,
           cTrendBadge: cTrend.badge,
           cVcpBadge: cVcp.badge,
           cPullbackBadge: cPullback.badge,
@@ -1222,6 +1225,12 @@
         const mBadgeTxt = item.market_label || (marketFavorable ? "صاعد ↑" : "حذر");
         if (refs.cMarketBadge.className !== mBadgeCls) refs.cMarketBadge.className = mBadgeCls;
         if (refs.cMarketBadge.textContent !== mBadgeTxt) refs.cMarketBadge.textContent = mBadgeTxt;
+
+        const stage1Ok = item.stage1_ok === true;
+        const stage1BadgeCls = `mini-badge ${stage1Ok ? "ok" : "no"}`;
+        const stage1BadgeTxt = item.stage1_label || (stage1Ok ? "قاعدة سابقة ✓" : "غير مؤكد");
+        if (refs.cStage1Badge.className !== stage1BadgeCls) refs.cStage1Badge.className = stage1BadgeCls;
+        if (refs.cStage1Badge.textContent !== stage1BadgeTxt) refs.cStage1Badge.textContent = stage1BadgeTxt;
 
         const trendOk = item.trend_ok !== false;
         const tBadgeCls = `mini-badge ${trendOk ? "ok" : "no"}`;
