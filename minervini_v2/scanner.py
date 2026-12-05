@@ -620,14 +620,17 @@ class MinerviniScanner:
             "stage1_ok": bool(stage1.get("passed")),
             "stage1_label": "قاعدة Stage 1 سابقة ✓" if stage1.get("passed") else ("بيانات غير كافية" if stage1.get("status") == "INSUFFICIENT_DATA" else "Stage 1 غير مثبت"),
             "stage1_reason": stage1.get("reason"),
+            "stage1_conditions": stage1.get("conditions") or {},
             "stage1_base_date": stage1.get("base_date"),
             "stage1_bars_ago": stage1.get("bars_ago"),
             "trend_ok": trend_ok,
             "trend_label": "متوافق ✓" if trend_ok else f"{trend.get('score_text') or 'غير مكتمل'}",
             "trend_reason": trend.get("reason"),
+            "trend_criteria": trend.get("criteria") or {},
             "vcp_ok": vcp_ok,
             "vcp_label": "اختراق مؤكد ✓" if vcp_ok else (vcp.get("pattern_state") or ("تعذر التقييم" if vcp.get("diagnostic_error") else "لم يتحقق")),
             "vcp_reason": vcp.get("reason"),
+            "vcp_conditions": vcp.get("conditions") or {},
             "pullback_ok": pullback_ok,
             "pullback_label": (
                 "إشارة ارتداد مؤكدة ✓" if pullback_ok
@@ -636,6 +639,18 @@ class MinerviniScanner:
                 else "لم يتحقق"
             ),
             "pullback_reason": pullback.get("resume_reason"),
+            "pullback_diagnostics": {
+                key: pullback.get(key)
+                for key in (
+                    "pullback_active",
+                    "near_ma",
+                    "support_tested",
+                    "pullback_volume_contraction",
+                    "resume_volume_expansion",
+                    "resume_signal",
+                )
+                if key in pullback
+            },
             "ready_for_entry": False,
             "ready_title": (
                 "جاهز للمراقبة اللحظية" if is_ready
