@@ -1145,7 +1145,7 @@
         const targetText = targetValues.some(value => value != null)
           ? targetValues.map((value, index) => value != null
               ? `T${index + 1} ${formatPrice(value)}`
-              : `T${index + 1} —`).join("\\n")
+              : `T${index + 1} —`).join("\n")
           : "—";
 
         if (refs.stopVal.textContent !== stopText) refs.stopVal.textContent = stopText;
