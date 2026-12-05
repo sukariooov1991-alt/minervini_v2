@@ -112,6 +112,12 @@ class LongbridgeWiringTests(unittest.TestCase):
             scanner._saved_cards["AAPL"] = {"symbol": "AAPL"}
             scanner.index_df = make_frame()
 
+            def evaluate_new_symbol(symbol, frame):
+                result = {"symbol": symbol, "stage": "STAGE1_NOT_CONFIRMED"}
+                scanner.results[symbol] = result
+                scanner._record_card_order_if_eligible(symbol, result)
+                return result
+
             with (
                 patch("minervini_v2.scanner.sync_symbol", return_value=make_frame()),
                 patch.object(scanner.longbridge, "unregister_monitor") as unregister,
@@ -119,7 +125,7 @@ class LongbridgeWiringTests(unittest.TestCase):
                 patch.object(
                     scanner,
                     "_evaluate_loaded_symbol",
-                    return_value={"symbol": "MSFT", "stage": "STAGE1_NOT_CONFIRMED"},
+                    side_effect=evaluate_new_symbol,
                 ),
             ):
                 result = scanner.scan_symbol("MSFT")
