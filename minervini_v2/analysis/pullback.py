@@ -21,7 +21,6 @@ class PullbackResult:
     reference_ma: Optional[str]
     ma_distance_pct: Optional[float]
     near_ma: bool
-    reclaimed_ma: bool
 
     pullback_high: Optional[float]
     pullback_depth_pct: Optional[float]
@@ -30,12 +29,8 @@ class PullbackResult:
     pullback_volume_contraction: bool
     pullback_volume_ratio: Optional[float]
 
-    support_zone_low: Optional[float]
-    support_zone_high: Optional[float]
     support_tested: bool
 
-    atr_contracted: bool
-    atr_ratio: Optional[float]
 
     resume_close: Optional[float]
     resume_gain_pct: Optional[float]
@@ -221,17 +216,12 @@ def detect_pullback(
         reference_ma=reference_ma,
         ma_distance_pct=ma_distance_pct,
         near_ma=near_ma,
-        reclaimed_ma=False,
         pullback_high=pullback_high,
         pullback_depth_pct=float(pullback_depth_pct),
         pullback_bars=bars_from_high,
         pullback_volume_contraction=bool(low_volume),
         pullback_volume_ratio=pullback_volume_ratio,
-        support_zone_low=None,
-        support_zone_high=None,
         support_tested=support,
-        atr_contracted=False,
-        atr_ratio=None,
         resume_close=current_close if resume_signal else None,
         resume_gain_pct=float(resume_gain_pct),
         resume_volume_ratio=resume_volume_ratio,
