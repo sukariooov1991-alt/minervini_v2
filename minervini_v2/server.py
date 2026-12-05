@@ -909,6 +909,21 @@ def create_handler(state: ScannerAppState) -> Callable[..., SimpleHTTPRequestHan
                         return
                     canonical = state.scanner._canonical_symbol(symbol)
                     result = state.scanner.scan_symbol(canonical)
+
+                    # A manually searched, qualified symbol must immediately
+                    # enter the same Longbridge monitoring path as other
+                    # eligible candidates. WAITING symbols are monitored too,
+                    # so VCP/Pullback can be detected from subsequent quotes.
+                    if result.get("stage") in {"WAITING", "READY_FOR_LIVE_MONITORING"}:
+                        try:
+                            state.scanner.start_live_monitoring(canonical, subscribe=True)
+                        except Exception as monitor_exc:
+                            result["live_monitor_error"] = str(monitor_exc)
+                            logger.exception(
+                                "تعذر بدء مراقبة Longbridge بعد البحث اليدوي | الرمز: %s",
+                                canonical,
+                            )
+
                     card = state.scanner.build_card_for_symbol(canonical, include_waiting=True)
                     message = None
                     if card is None:
