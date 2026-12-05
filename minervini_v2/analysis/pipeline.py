@@ -10,10 +10,68 @@ import pandas as pd
 logger = logging.getLogger("minervini_v2.scanner")
 
 from .trend_template import check_trend_template
+from .stage1 import find_prior_stage1_base
 from .vcp import analyze_vcp, vcp_path_passed
 from .pullback import detect_pullback, pullback_path_passed
 from .market_filter import check_market_regime
-from .entry_alerts import LiveEntryAlertMonitor
+from .entry_alerts import LiveEntryAlertMonitor, calculate_entry_alert
+
+
+def _setup_entry_candidates(
+    symbol: str,
+    stock_df: pd.DataFrame,
+    vcp: Dict[str, Any],
+    pullback,
+) -> list[Dict[str, Any]]:
+    """Build entry previews for every confirmed setup path."""
+    candidates: list[Dict[str, Any]] = []
+
+    if vcp_path_passed(vcp):
+        pivot = (vcp.get("pivot") or {}).get("price")
+        kwargs = {}
+        if pivot is not None:
+            kwargs = {
+                "pivot_price": pivot,
+                "pivot_source_override": "vcp_pivot",
+            }
+        candidates.append({"path": "VCP_PATH", "kwargs": kwargs})
+
+    if pullback_path_passed(pullback):
+        pullback_data = pullback.to_dict()
+        pivot = pullback_data.get("pullback_high")
+        kwargs = {}
+        if pivot is not None:
+            kwargs = {
+                "pivot_price": pivot,
+                "pivot_source_override": "pullback_high",
+            }
+        candidates.append({"path": "PULLBACK_PATH", "kwargs": kwargs})
+
+    for candidate in candidates:
+        try:
+            alert = calculate_entry_alert(
+                df=stock_df,
+                symbol=symbol,
+                **candidate["kwargs"],
+            )
+            candidate["entry_preview"] = alert.to_dict()
+            candidate["plan_valid"] = bool(
+                alert.stop_distance_pct <= 8.0
+                and alert.reward_risk >= 1.5
+            )
+            candidate["rank"] = (
+                int(candidate["plan_valid"]),
+                int(alert.volume_confirmed),
+                float(alert.reward_risk),
+                -float(alert.stop_distance_pct),
+            )
+        except (ValueError, KeyError, TypeError) as exc:
+            candidate["entry_preview"] = None
+            candidate["plan_valid"] = False
+            candidate["rank"] = (0, 0, 0.0, 0.0)
+            candidate["entry_preview_error"] = str(exc)
+
+    return candidates
 
 
 def evaluate_stock(
@@ -22,15 +80,19 @@ def evaluate_stock(
     index_df: pd.DataFrame,
     breadth_pct: float = None,
     trend_template_override: Optional[Dict[str, Any]] = None,
+    stage1_override: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     result = {
         "symbol": symbol,
         "stage": "UNKNOWN",
+        "stage1": None,
         "trend_template": None,
         "vcp": None,
         "pullback": None,
         "market_filter": None,
         "setup_path": None,
+        "setup_candidates": [],
+        "entry_preview": None,
         "live_monitor_created": False,
         "reason": None,
     }
@@ -40,82 +102,120 @@ def evaluate_stock(
     print(f"[SCAN-DIAG] STOCK_START symbol={symbol} bars={len(stock_df)}", flush=True)
 
     stage_started = time.perf_counter()
-    logger.info("بدء مرحلة حالة السوق | الرمز: %s", symbol)
-    print(f"[SCAN-DIAG] MARKET_START symbol={symbol}", flush=True)
-    market = check_market_regime(
-        index_df,
-        breadth_pct=breadth_pct,
-    )
+    market = check_market_regime(index_df, breadth_pct=breadth_pct)
     result["market_filter"] = market
-    logger.info("انتهت مرحلة حالة السوق | الرمز: %s | المدة: %.3f ثانية", symbol, time.perf_counter() - stage_started)
-    print(f"[SCAN-DIAG] MARKET_DONE symbol={symbol} seconds={time.perf_counter() - stage_started:.3f}", flush=True)
+    logger.info(
+        "انتهت مرحلة حالة السوق | الرمز: %s | المدة: %.3f ثانية",
+        symbol, time.perf_counter() - stage_started,
+    )
 
-    # A candidate that passed the initial daily Trend Template check remains
-    # eligible while its intraday setup is monitored. Rechecking the template
-    # against every live tick can remove it on a temporary price fluctuation.
+    # The initial daily qualification is retained during intraday monitoring.
+    # A live quote must not make a previously qualified Stage 1/Stage 2 stock
+    # disappear merely because an unfinished daily candle changes its values.
     stage_started = time.perf_counter()
-    logger.info("بدء مرحلة Trend Template | الرمز: %s", symbol)
-    print(f"[SCAN-DIAG] TREND_START symbol={symbol}", flush=True)
+    stage1 = (
+        dict(stage1_override)
+        if stage1_override is not None
+        else find_prior_stage1_base(stock_df)
+    )
+    result["stage1"] = stage1
+
     trend = (
         dict(trend_template_override)
         if trend_template_override is not None
         else check_trend_template(stock_df)
     )
     result["trend_template"] = trend
-    logger.info("انتهت مرحلة Trend Template | الرمز: %s | النتيجة: %s | المدة: %.3f ثانية", symbol, trend.get("passed", False), time.perf_counter() - stage_started)
-    print(f"[SCAN-DIAG] TREND_DONE symbol={symbol} passed={trend.get('passed', False)} seconds={time.perf_counter() - stage_started:.3f}", flush=True)
 
     if not trend.get("passed", False):
         result["stage"] = "TREND_TEMPLATE_FAILED"
         result["reason"] = (
-            f"Trend Template score is {trend.get('score')}/7; "
-            "7/7 is required."
+            f"Stage 2 Trend Template score is "
+            f"{trend.get('score')}/{trend.get('total_criteria', 7)}; "
+            "all criteria are required."
         )
-        logger.info("انتهى تحليل السهم | الرمز: %s | المرحلة: TREND_TEMPLATE_FAILED | المدة الكلية: %.3f ثانية", symbol, time.perf_counter() - started_at)
         return result
 
+    if not stage1.get("passed", False):
+        result["stage"] = "STAGE1_NOT_CONFIRMED"
+        result["reason"] = stage1.get(
+            "reason",
+            "No qualifying prior Stage 1 base was found.",
+        )
+        return result
+
+    logger.info(
+        "DAILY_QUALIFICATION_PASSED | symbol=%s | stage1_base_date=%s | stage1_bars_ago=%s | stage2_score=%s",
+        symbol,
+        stage1.get("base_date"),
+        stage1.get("bars_ago"),
+        trend.get("score_text"),
+    )
     result["stage"] = "WAITING"
 
     stage_started = time.perf_counter()
-    logger.info("بدء تحليل VCP | الرمز: %s", symbol)
-    print(f"[SCAN-DIAG] VCP_START symbol={symbol}", flush=True)
     vcp = analyze_vcp(stock_df)
-    logger.info("انتهى تحليل VCP | الرمز: %s | المدة: %.3f ثانية", symbol, time.perf_counter() - stage_started)
-    print(f"[SCAN-DIAG] VCP_DONE symbol={symbol} seconds={time.perf_counter() - stage_started:.3f}", flush=True)
     result["vcp"] = vcp
 
-    stage_started = time.perf_counter()
-    logger.info("بدء تحليل Pullback | الرمز: %s", symbol)
-    print(f"[SCAN-DIAG] PULLBACK_START symbol={symbol}", flush=True)
     pullback = detect_pullback(stock_df)
-    logger.info("انتهى تحليل Pullback | الرمز: %s | المدة: %.3f ثانية", symbol, time.perf_counter() - stage_started)
-    print(f"[SCAN-DIAG] PULLBACK_DONE symbol={symbol} seconds={time.perf_counter() - stage_started:.3f}", flush=True)
     result["pullback"] = pullback.to_dict()
 
-    vcp_ok = vcp_path_passed(vcp)
-    pullback_ok = pullback_path_passed(pullback)
+    candidates = _setup_entry_candidates(
+        symbol=symbol,
+        stock_df=stock_df,
+        vcp=vcp,
+        pullback=pullback,
+    )
+    result["setup_candidates"] = [
+        {
+            "path": item["path"],
+            "plan_valid": item.get("plan_valid", False),
+            "entry_preview": item.get("entry_preview"),
+            "entry_preview_error": item.get("entry_preview_error"),
+        }
+        for item in candidates
+    ]
 
-    if vcp_ok:
-        result["setup_path"] = "VCP_PATH"
-    elif pullback_ok:
-        result["setup_path"] = "PULLBACK_PATH"
-    else:
+    if not candidates:
         result["stage"] = "WAITING"
-        result["reason"] = "Trend Template passed; waiting for VCP or Pullback confirmation."
-        logger.info("انتهى تحليل السهم | الرمز: %s | المرحلة: WAITING | المدة الكلية: %.3f ثانية", symbol, time.perf_counter() - started_at)
+        result["reason"] = (
+            "Stage 1 base and Stage 2 Trend Template passed; "
+            "waiting for either VCP or Pullback confirmation."
+        )
+        logger.info(
+            "انتهى تحليل السهم | الرمز: %s | المرحلة: WAITING | المدة الكلية: %.3f ثانية",
+            symbol, time.perf_counter() - started_at,
+        )
         return result
 
-    # Market regime is contextual risk information, not an additional
-    # setup-confirmation gate. Once either VCP or Pullback passes, the
-    # candidate is ready for live entry monitoring; market caution remains
-    # visible separately on the card.
+    # When both paths are available, prefer a valid plan, then confirmed
+    # volume, then higher reward/risk and tighter stop distance.
+    selected = max(
+        candidates,
+        key=lambda item: item.get("rank", (0, 0, 0.0, 0.0)),
+    )
+    result["setup_path"] = selected["path"]
+    result["entry_preview"] = selected.get("entry_preview")
     result["stage"] = "READY_FOR_LIVE_MONITORING"
-    if not market.get("market_favorable", False):
-        result["reason"] = (
-            "Setup confirmed; general market conditions are cautious."
-        )
 
-    logger.info("انتهى تحليل السهم | الرمز: %s | المرحلة: %s | المدة الكلية: %.3f ثانية", symbol, result["stage"], time.perf_counter() - started_at)
+    if not market.get("market_favorable", False):
+        result["market_warning"] = True
+        result["reason"] = (
+            "Setup confirmed; general market conditions are cautious. "
+            "Market conditions are a warning, not an eligibility gate."
+        )
+    else:
+        result["market_warning"] = False
+        result["reason"] = None
+
+    logger.info(
+        "انتهى تحليل السهم | الرمز: %s | المرحلة: %s | المسار: %s | عدد المسارات: %d | مدة التحليل: %.3f ثانية",
+        symbol,
+        result["stage"],
+        result["setup_path"],
+        len(candidates),
+        time.perf_counter() - started_at,
+    )
     return result
 
 
