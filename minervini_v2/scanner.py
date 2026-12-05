@@ -446,9 +446,19 @@ class MinerviniScanner:
         if not subscribe:
             return False
 
-        accepted = self.longbridge.subscribe(canonical)
+        # Synchronize all currently eligible monitors through one shared
+        # QuoteContext. subscribe_many sends only newly pending symbols, so
+        # already-subscribed cards are never subscribed twice.
+        accepted = set(self.longbridge.subscribe_many(self.live_monitors.keys()))
+        for monitored_symbol in self.live_monitors:
+            monitored_result = self.results.get(monitored_symbol)
+            if monitored_result is None:
+                continue
+            is_subscribed = monitored_symbol in accepted
+            monitored_result["live_monitor_subscribed"] = is_subscribed
+            if is_subscribed:
+                monitored_result.pop("live_monitor_error", None)
         subscribed = canonical in accepted
-        result["live_monitor_subscribed"] = subscribed
         if not subscribed:
             result["live_monitor_error"] = (
                 "Longbridge did not accept the symbol subscription."
