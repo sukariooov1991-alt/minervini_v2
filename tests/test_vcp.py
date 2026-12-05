@@ -43,6 +43,8 @@ class VCPReferenceTests(unittest.TestCase):
         self.assertTrue(result["is_vcp"])
         self.assertTrue(result["breakout_triggered_today"])
         self.assertTrue(all(result["conditions"].values()))
+        self.assertNotIn("swings", result)
+        self.assertNotIn("contraction_count", result)
         self.assertTrue(vcp_path_passed(result))
         self.assertAlmostEqual(result["contractions_pct"]["60_bar"], 22.2222, places=3)
         self.assertAlmostEqual(result["contractions_pct"]["25_bar"], 10.5263, places=3)
