@@ -68,9 +68,10 @@ class _WaitingCandidateMonitor:
         self.base_df = self.historical_df.copy()
         initial_result = scanner.results.get(self.symbol) or {}
         self.trend_template = dict(initial_result.get("trend_template") or {})
-        if not self.trend_template.get("passed"):
+        self.stage1 = dict(initial_result.get("stage1") or {})
+        if not self.trend_template.get("passed") or not self.stage1.get("passed"):
             raise ValueError(
-                f"{self.symbol} must pass the initial Trend Template before live monitoring"
+                f"{self.symbol} must pass the prior Stage 1 base and Stage 2 Trend Template before live monitoring"
             )
         self.current_session_date = None
         self.current_df = self.base_df
@@ -142,6 +143,7 @@ class _WaitingCandidateMonitor:
             index_df=self.scanner.index_df,
             breadth_pct=self.scanner.breadth_pct,
             trend_template_override=self.trend_template,
+            stage1_override=self.stage1,
         )
         result["market_filter"] = dict(self.scanner.market_status)
         self.scanner.results[self.symbol] = result
@@ -862,13 +864,14 @@ class MinerviniScanner:
                 "data_stale": True,
             })
             return stale_card
-        if stage == "TREND_TEMPLATE_FAILED":
+        if stage in {"TREND_TEMPLATE_FAILED", "STAGE1_NOT_CONFIRMED"}:
             return None
         if not include_waiting and stage != "READY_FOR_LIVE_MONITORING":
             return None
 
         df = self._stock_data.get(canonical)
         latest_alert = item.get("latest_alert") or {}
+        stage1 = item.get("stage1") or {}
         trend = item.get("trend_template") or {}
         vcp = item.get("vcp") or {}
         pullback = item.get("pullback") or {}
@@ -948,6 +951,10 @@ class MinerviniScanner:
             "live_monitor_error": item.get("live_monitor_error"),
             "market_favorable": market_fav,
             "market_label": "صاعد ↑" if market_fav else "حذر",
+            "stage1_ok": bool(stage1.get("passed")),
+            "stage1_label": "قاعدة Stage 1 سابقة ✓" if stage1.get("passed") else "Stage 1 غير مؤكد",
+            "stage1_base_date": stage1.get("base_date"),
+            "stage1_bars_ago": stage1.get("bars_ago"),
             "trend_ok": trend_ok,
             "trend_label": "متوافق ✓" if trend_ok else f"{trend.get('score_text') or 'غير مكتمل'}",
             "vcp_ok": vcp_ok,
