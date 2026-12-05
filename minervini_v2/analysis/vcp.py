@@ -134,9 +134,11 @@ def _empty_result(frame: pd.DataFrame, reason: str) -> dict[str, Any]:
     }
 
 
-def analyze_vcp(data: Any) -> dict[str, Any]:
+def analyze_vcp(data: Any, allow_breakout: bool = True) -> dict[str, Any]:
     """
-    Apply the supplied VCP formula exactly:
+    Apply the supplied VCP formula exactly. Set allow_breakout=False outside
+    the regular US session so extended-hours quotes can update price plans
+    without confirming a daily breakout.
     - Compare prior 60-, 25-, and 10-bar high-low ranges.
     - Require r60 > r25 > r10 and r10 <= 10%.
     - Require prior 10-bar average volume < 85% of prior 50-bar average,
@@ -195,7 +197,11 @@ def analyze_vcp(data: Any) -> dict[str, Any]:
         volume_50 > 0
         and current_volume > BREAKOUT_VOLUME_MULTIPLE * volume_50
     )
-    breakout = bool(breakout_close_above and breakout_volume_expanding)
+    breakout = bool(
+        allow_breakout
+        and breakout_close_above
+        and breakout_volume_expanding
+    )
 
     conditions = {
         "contract": contract,
@@ -271,7 +277,8 @@ def analyze_vcp(data: Any) -> dict[str, Any]:
             "date": str(pivot_index),
         },
         "breakout": {
-            "evaluated": True,
+            "evaluated": bool(allow_breakout),
+            "session_eligible": bool(allow_breakout),
             "close_above_pivot": breakout_close_above,
             "volume_expanding_vs_reference": breakout_volume_expanding,
             "volume_multiple": BREAKOUT_VOLUME_MULTIPLE,
