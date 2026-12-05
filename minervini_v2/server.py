@@ -221,7 +221,7 @@ class ScannerAppState:
     def __init__(self) -> None:
         self.scanner = MinerviniScanner()
         self.ws_hub = WebSocketHub()
-        self._lock = threading.Lock()
+        self._lock = threading.RLock()
         self._emitter_stop = threading.Event()
         self._emitter_thread: threading.Thread | None = None
         self._emitted_symbols: Set[str] = set()
@@ -522,35 +522,36 @@ def _handle_ws_upgrade(handler: SimpleHTTPRequestHandler, state: ScannerAppState
     conn = handler.connection
     conn.sendall(response_headers)
 
-    snap_data = state.status_payload()
-    init_msg = {
-        "type": "snapshot",
-        "session": snap_data.get("session", state.current_session()),
-        "cards": snap_data.get("cards", []),
-    }
     try:
-        initial_frames = [
-            WebSocketHub._encode_text_frame(
-                json.dumps(init_msg, ensure_ascii=False, default=str)
+        # Hold the state lock while building and registering the initial
+        # snapshot. Updates that race with the handshake are then queued
+        # after the snapshot instead of being lost between snapshot/register.
+        with state._lock:
+            snap_data = state.status_payload()
+            init_msg = {
+                "type": "snapshot",
+                "session": snap_data.get("session", state.current_session()),
+                "cards": snap_data.get("cards", []),
+            }
+            initial_frames = [
+                WebSocketHub._encode_text_frame(
+                    json.dumps(init_msg, ensure_ascii=False, default=str)
+                )
+            ]
+            quote_messages = state._latest_live_quote_messages(
+                card.get("symbol") for card in init_msg["cards"] if card.get("symbol")
             )
-        ]
-        # A browser reload loses its in-memory quote cache. Queue the latest
-        # server-held exchange ticks immediately after its snapshot so prices
-        # are restored on reconnect without waiting for another market tick.
-        quote_messages = state._latest_live_quote_messages(
-            card.get("symbol") for card in init_msg["cards"] if card.get("symbol")
-        )
-        initial_frames.extend(
-            WebSocketHub._encode_text_frame(
-                json.dumps(message, ensure_ascii=False, default=str)
+            initial_frames.extend(
+                WebSocketHub._encode_text_frame(
+                    json.dumps(message, ensure_ascii=False, default=str)
+                )
+                for message in quote_messages
             )
-            for message in quote_messages
-        )
-        logger.info(
-            "BROWSER_WS_INITIAL_LIVE_QUOTES_QUEUED | count=%d",
-            len(quote_messages),
-        )
-        state.ws_hub.register(conn, initial_frames=initial_frames)
+            logger.info(
+                "BROWSER_WS_INITIAL_LIVE_QUOTES_QUEUED | count=%d",
+                len(quote_messages),
+            )
+            state.ws_hub.register(conn, initial_frames=initial_frames)
         while not state._emitter_stop.is_set():
             hdr = _recv_exact(conn, 2)
             if hdr is None:
