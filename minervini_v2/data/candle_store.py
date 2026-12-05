@@ -96,7 +96,7 @@ def _load_raw(symbol: str, store_dir: str) -> pd.DataFrame:
         raise ValueError(f"Stored data for {symbol!r} is missing columns: {missing}")
 
     # A syntactically readable CSV is not necessarily trustworthy. Validate
-    # every cached OHLCV row before allowing a current 300-bar cache to bypass
+    # every cached OHLCV row before allowing a current 600-bar cache to bypass
     # Yahoo refresh; malformed rows are removed so sync_symbol can refill the
     # rolling window from the provider.
     for column in REQUIRED_COLUMNS:
@@ -190,7 +190,7 @@ def sync_symbol(
 
     First run (or an undersized cache): fetch the full history.
     Same session: return the cache without a provider request.
-    New session(s): fetch only a short recent period and roll the 300-row
+    New session(s): fetch only a short recent period and roll the 600-row
     window forward. A long outage triggers a full refresh to repair gaps.
     """
     started_at = time.perf_counter()
