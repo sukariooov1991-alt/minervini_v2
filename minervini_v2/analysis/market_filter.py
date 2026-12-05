@@ -1,5 +1,16 @@
 """
 General Market Health Filter.
+
+Implements the user's supplied reference:
+- 50-day SMA rising versus six sessions earlier.
+- 200-day SMA rising versus twenty-two sessions earlier.
+- Distribution days: lower close with higher volume in the latest 25 sessions.
+- Bullish: close above both averages, both averages rising, and <= 2
+  distribution days.
+- Bearish: close below both averages, or >= 5 distribution days.
+- Otherwise sideways.
+- Follow-through day is reported independently and does not change regime.
+- Market state is diagnostic/warning-only; it never gates a stock card.
 """
 
 import pandas as pd
@@ -7,74 +18,29 @@ import pandas as pd
 
 def _prepare_df(df: pd.DataFrame) -> pd.DataFrame:
     out = df.copy()
-
-    if isinstance(out.index, pd.DatetimeIndex) and not out.index.is_monotonic_increasing:
+    if isinstance(out.index, pd.DatetimeIndex):
         out = out.sort_index()
-
+        out = out[~out.index.duplicated(keep="last")]
     return out.reset_index(drop=True)
 
 
-def count_distribution_days(
-    index_df: pd.DataFrame,
-    lookback: int = 25,
-    drop_threshold_pct: float = -0.2,
-    rally_invalidation_pct: float = 5.0,
-) -> int:
+def count_distribution_days(index_df: pd.DataFrame, lookback: int = 25) -> int:
     if index_df is None or not {"close", "volume"}.issubset(index_df.columns):
         return 0
-
     if len(index_df) < lookback + 1:
         return 0
 
-    recent = _prepare_df(index_df).tail(lookback + 1).copy()
-
+    recent = _prepare_df(index_df).tail(lookback + 1)
     close = pd.to_numeric(recent["close"], errors="coerce")
-    high = pd.to_numeric(recent["high"], errors="coerce") if "high" in recent.columns else close
     volume = pd.to_numeric(recent["volume"], errors="coerce")
-
-    pct_change = close.pct_change() * 100.0
-    volume_higher = volume > volume.shift(1)
-
-    distribution_mask = (
-        (pct_change <= drop_threshold_pct)
-        & volume_higher
-    )
-
-    distribution_mask.iloc[0] = False
-
-    valid_count = 0
-
-    for position in range(1, len(recent)):
-        if not bool(distribution_mask.iloc[position]):
-            continue
-
-        distribution_close = float(close.iloc[position])
-
-        if not pd.notna(distribution_close):
-            continue
-
-        # IBD distribution days expire after a 5% intraday rally
-        # from the distribution day's close.
-        future_highs = high.iloc[position + 1:]
-        threshold = distribution_close * (
-            1.0 + rally_invalidation_pct / 100.0
-        )
-
-        if future_highs.notna().any() and (future_highs >= threshold).any():
-            continue
-
-        valid_count += 1
-
-    return valid_count
+    distribution = (close < close.shift(1)) & (volume > volume.shift(1))
+    return int(distribution.fillna(False).iloc[1:].sum())
 
 
 def check_market_regime(
     index_df: pd.DataFrame,
     breadth_pct: float = None,
     min_breadth_pct: float = 25.0,
-    max_distribution_days: int = 5,
-    drop_threshold_pct: float = -0.2,
-    rally_invalidation_pct: float = 5.0,
 ) -> dict:
     result = {
         "market_favorable": False,
@@ -82,114 +48,124 @@ def check_market_regime(
         "above_sma200": False,
         "above_sma50": False,
         "sma50_above_sma200": False,
+        "sma50_rising_6d": False,
+        "sma200_rising_22d": False,
         "distribution_days": 0,
+        "follow_through_day_today": False,
         "breadth_ok": None,
         "breadth_available": False,
         "breadth_pct": None,
+        "conditions": {},
         "reasons": [],
     }
 
+    required = {"open", "high", "low", "close", "volume"}
     if (
         index_df is None
-        or not {"close", "volume"}.issubset(index_df.columns)
-        or len(index_df) < 200
+        or not required.issubset(index_df.columns)
+        or len(index_df) < 260
     ):
         result["reasons"].append(
-            "requires at least 200 bars of index close and volume"
+            "requires at least 260 completed OHLCV index bars"
         )
         return result
 
-    clean_df = _prepare_df(index_df)
-
-    for column in ("close", "volume"):
-        clean_df[column] = pd.to_numeric(
-            clean_df[column],
-            errors="coerce",
-        )
-
-    clean_df = clean_df.dropna(subset=["close", "volume"])
-
-    if len(clean_df) < 200:
-        result["reasons"].append("insufficient valid close values")
+    clean = _prepare_df(index_df)
+    for column in required:
+        clean[column] = pd.to_numeric(clean[column], errors="coerce")
+    clean = clean.dropna(subset=list(required))
+    if len(clean) < 260:
+        result["reasons"].append("insufficient valid OHLCV index bars")
         return result
 
-    close = clean_df["close"].reset_index(drop=True)
+    close = clean["close"].reset_index(drop=True)
+    volume = clean["volume"].reset_index(drop=True)
+    sma50 = close.rolling(50, min_periods=50).mean()
+    sma200 = close.rolling(200, min_periods=200).mean()
 
-    sma50 = float(close.rolling(50).mean().iloc[-1])
-    sma200 = float(close.rolling(200).mean().iloc[-1])
     price = float(close.iloc[-1])
+    current_sma50 = float(sma50.iloc[-1])
+    current_sma200 = float(sma200.iloc[-1])
+    sma50_prior = float(sma50.iloc[-7])
+    sma200_prior = float(sma200.iloc[-23])
 
-    above_200 = price > sma200
-    above_50 = price > sma50
-    aligned = sma50 > sma200
+    above_50 = price > current_sma50
+    above_200 = price > current_sma200
+    sma50_rising = current_sma50 > sma50_prior
+    sma200_rising = current_sma200 > sma200_prior
+    distribution_days = count_distribution_days(clean, lookback=25)
 
-    distribution_days = count_distribution_days(
-        clean_df,
-        drop_threshold_pct=drop_threshold_pct,
-        rally_invalidation_pct=rally_invalidation_pct,
+    previous_close = float(close.iloc[-2])
+    current_volume = float(volume.iloc[-1])
+    previous_volume = float(volume.iloc[-2])
+    ftd_today = bool(
+        price >= previous_close * 1.015
+        and current_volume > previous_volume
     )
 
     breadth_available = breadth_pct is not None and pd.notna(breadth_pct)
     breadth_ok = (
         float(breadth_pct) >= min_breadth_pct
-        if breadth_available
-        else None
+        if breadth_available else None
     )
 
-    if not above_200:
-        result["reasons"].append("index is below 200-day SMA")
+    bullish = bool(
+        above_50
+        and above_200
+        and sma50_rising
+        and sma200_rising
+        and distribution_days <= 2
+    )
+    bearish = bool(
+        (not above_50 and not above_200)
+        or distribution_days >= 5
+    )
+    regime = "BULLISH" if bullish else "BEARISH" if bearish else "SIDEWAYS"
 
+    reasons = []
     if not above_50:
-        result["reasons"].append("index is below 50-day SMA")
-
-    if not aligned:
-        result["reasons"].append("50-day SMA is below 200-day SMA")
-
-    if distribution_days > max_distribution_days:
-        result["reasons"].append(
-            f"high distribution days ({distribution_days} > {max_distribution_days})"
-        )
-
-    if breadth_available and breadth_ok is False:
-        result["reasons"].append(
-            f"weak market breadth ({float(breadth_pct):.1f}% < {min_breadth_pct}%)"
+        reasons.append("index is below 50-day SMA")
+    if not above_200:
+        reasons.append("index is below 200-day SMA")
+    if not sma50_rising:
+        reasons.append("50-day SMA is not rising versus six sessions earlier")
+    if not sma200_rising:
+        reasons.append("200-day SMA is not rising versus twenty-two sessions earlier")
+    if distribution_days > 2:
+        reasons.append(f"{distribution_days} distribution days exceed the bullish limit of 2")
+    if breadth_available and not breadth_ok:
+        reasons.append(
+            f"market breadth is weak ({float(breadth_pct):.1f}% < {min_breadth_pct}%)"
         )
     elif not breadth_available:
-        result["reasons"].append("market breadth unavailable; market context is incomplete")
-
-    favorable = bool(
-        above_200
-        and above_50
-        and aligned
-        and distribution_days <= max_distribution_days
-        and breadth_ok is True
-    )
-
-    if favorable and aligned:
-        regime = "CONFIRMED_UPTREND"
-    elif (
-        not breadth_available
-        and above_200
-        and above_50
-        and aligned
-        and distribution_days <= max_distribution_days
-    ):
-        regime = "UPTREND_BREADTH_UNAVAILABLE"
-    elif above_200 and distribution_days <= max_distribution_days + 1:
-        regime = "UPTREND_UNDER_PRESSURE"
-    else:
-        regime = "CORRECTION_OR_DOWNTREND"
+        reasons.append("market breadth unavailable in manual single-symbol mode")
+    if ftd_today:
+        reasons.append("follow-through day detected today")
 
     result.update({
-        "market_favorable": favorable,
+        "market_favorable": bullish,
         "regime": regime,
         "above_sma200": above_200,
         "above_sma50": above_50,
-        "sma50_above_sma200": aligned,
+        "sma50_above_sma200": current_sma50 > current_sma200,
+        "sma50_rising_6d": sma50_rising,
+        "sma200_rising_22d": sma200_rising,
         "distribution_days": distribution_days,
+        "follow_through_day_today": ftd_today,
         "breadth_ok": breadth_ok,
         "breadth_available": bool(breadth_available),
         "breadth_pct": float(breadth_pct) if breadth_available else None,
+        "conditions": {
+            "close_above_sma50": above_50,
+            "close_above_sma200": above_200,
+            "sma50_rising_6d": sma50_rising,
+            "sma200_rising_22d": sma200_rising,
+            "distribution_days_within_bullish_limit": distribution_days <= 2,
+            "ftd_today": ftd_today,
+        },
+        "reasons": reasons,
     })
-
     return result
+
+
+__all__ = ["count_distribution_days", "check_market_regime"]
