@@ -929,7 +929,11 @@ class MinerviniScanner:
         market_fav = bool(market.get("market_favorable"))
         trend_ok = bool(trend.get("passed"))
         vcp_ok = item.get("setup_path") == "VCP_PATH" or (vcp.get("pattern_state") in {"VCP_READY", "VCP_BREAKOUT"})
-        pullback_ok = item.get("setup_path") == "PULLBACK_PATH" or bool(pullback.get("pullback_active"))
+        pullback_confirmed = (
+            item.get("setup_path") == "PULLBACK_PATH"
+            or bool(pullback.get("resume_signal"))
+        )
+        pullback_ok = pullback_confirmed
         is_ready = stage == "READY_FOR_LIVE_MONITORING"
         live_monitor_active = bool(item.get("live_monitor_created"))
 
@@ -960,7 +964,11 @@ class MinerviniScanner:
             "vcp_ok": vcp_ok,
             "vcp_label": "متوافق ✓" if vcp_ok else "انتظار",
             "pullback_ok": pullback_ok,
-            "pullback_label": "متوافق ✓" if pullback_ok else "انتظار",
+            "pullback_label": (
+                "متوافق ✓" if pullback_ok
+                else "قيد التكوين" if pullback.get("pullback_active")
+                else "انتظار"
+            ),
             "ready_for_entry": False,
             "ready_title": "جاهز للمراقبة اللحظية" if is_ready else "قيد المتابعة",
             "ready_subtitle": (
