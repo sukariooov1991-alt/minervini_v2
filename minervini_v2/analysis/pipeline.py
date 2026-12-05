@@ -114,6 +114,34 @@ def evaluate_stock(
     )
     result["trend_template"] = trend
 
+    # Run setup detectors for every manually searched symbol, even when the
+    # Stage 1 / Trend Template gates fail. This is diagnostic-only information:
+    # it does not promote an unqualified stock or make it eligible for live monitoring.
+    try:
+        vcp = analyze_vcp(stock_df)
+    except (ValueError, KeyError, TypeError) as exc:
+        vcp = {
+            "is_vcp": False,
+            "pattern_state": "INSUFFICIENT_DATA_OR_INVALID",
+            "conditions": {},
+            "reason": str(exc),
+            "diagnostic_error": str(exc),
+        }
+    result["vcp"] = vcp
+
+    try:
+        pullback_result = detect_pullback(stock_df)
+        pullback = pullback_result
+        result["pullback"] = pullback_result.to_dict()
+    except (ValueError, KeyError, TypeError) as exc:
+        pullback = {
+            "pullback_active": False,
+            "resume_signal": False,
+            "resume_reason": str(exc),
+            "diagnostic_error": str(exc),
+        }
+        result["pullback"] = pullback
+
     if not trend.get("passed", False):
         result["stage"] = "TREND_TEMPLATE_FAILED"
         result["reason"] = (
@@ -121,6 +149,7 @@ def evaluate_stock(
             f"{trend.get('score')}/{trend.get('total_criteria', 7)}; "
             "all criteria are required."
         )
+        result["diagnostic_only"] = True
         return result
 
     if not stage1.get("passed", False):
@@ -129,6 +158,7 @@ def evaluate_stock(
             "reason",
             "No qualifying prior Stage 1 base was found.",
         )
+        result["diagnostic_only"] = True
         return result
 
     logger.info(
@@ -139,12 +169,6 @@ def evaluate_stock(
         trend.get("score_text"),
     )
     result["stage"] = "WAITING"
-
-    vcp = analyze_vcp(stock_df)
-    result["vcp"] = vcp
-
-    pullback = detect_pullback(stock_df)
-    result["pullback"] = pullback.to_dict()
 
     candidates = _setup_entry_candidates(
         symbol=symbol,
