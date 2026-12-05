@@ -1,0 +1,40 @@
+import unittest
+
+import pandas as pd
+
+from minervini_v2.analysis.entry_alerts import LiveEntryAlertMonitor
+
+
+class LiveEntryAlertMonitorTests(unittest.TestCase):
+    def test_live_tick_recalculates_reference_plan_and_three_targets(self):
+        index = pd.date_range("2026-01-01", periods=60, freq="B")
+        frame = pd.DataFrame(
+            {
+                "open": [99.8] * 60,
+                "high": [100.5] * 60,
+                "low": [99.5] * 60,
+                "close": [100.0] * 60,
+                "volume": [1000.0] * 60,
+            },
+            index=index,
+        )
+        monitor = LiveEntryAlertMonitor(frame, "TEST", setup_type="VCP")
+        alert = monitor.update_live(
+            timestamp="2026-12-05T15:00:00Z",
+            price=100.6,
+            high=101.0,
+            low=99.8,
+            volume=1800,
+            open_price=100.0,
+        )
+
+        self.assertTrue(alert.valid_plan)
+        self.assertEqual(alert.setup_type, "VCP")
+        self.assertAlmostEqual(alert.entry_zone_high, alert.entry_zone_low * 1.05, places=2)
+        self.assertGreater(alert.target_2, alert.target)
+        self.assertGreater(alert.target_3, alert.target_2)
+        self.assertGreater(alert.trailing_stop_sma50, 0)
+
+
+if __name__ == "__main__":
+    unittest.main()
