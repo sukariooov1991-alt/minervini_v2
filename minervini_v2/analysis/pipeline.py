@@ -78,6 +78,7 @@ def evaluate_stock(
     breadth_pct: float = None,
     trend_template_override: Optional[Dict[str, Any]] = None,
     stage1_override: Optional[Dict[str, Any]] = None,
+    market_session: Optional[str] = None,
 ) -> Dict[str, Any]:
     result = {
         "symbol": symbol,
@@ -127,7 +128,8 @@ def evaluate_stock(
     # Stage 1 / Trend Template gates fail. This is diagnostic-only information:
     # it does not promote an unqualified stock or make it eligible for live monitoring.
     try:
-        vcp = analyze_vcp(stock_df)
+        regular_session = market_session is None or str(market_session).upper() == "REGULAR"
+        vcp = analyze_vcp(stock_df, allow_breakout=regular_session)
     except (ValueError, KeyError, TypeError) as exc:
         vcp = {
             "is_vcp": False,
@@ -139,7 +141,11 @@ def evaluate_stock(
     result["vcp"] = vcp
 
     try:
-        pullback_result = detect_pullback(stock_df)
+        regular_session = market_session is None or str(market_session).upper() == "REGULAR"
+        pullback_result = detect_pullback(
+            stock_df,
+            allow_resume=regular_session,
+        )
         pullback = pullback_result
         result["pullback"] = pullback_result.to_dict()
     except (ValueError, KeyError, TypeError) as exc:
