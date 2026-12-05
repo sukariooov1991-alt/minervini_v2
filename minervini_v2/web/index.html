@@ -594,6 +594,8 @@
 
     .trade-val.target {
       color: var(--accent-green-text);
+      white-space: pre-line;
+      font-size: 0.66rem;
     }
 
     .empty-state {
@@ -722,7 +724,7 @@
       const LIVE_QUOTE_FIELDS = [
         "price", "last_price", "change", "change_pct", "change_text",
         "volume", "last_volume", "stop_loss", "entry_zone_low",
-        "entry_zone_high", "entry_zone", "target"
+        "entry_zone_high", "entry_zone", "target", "target_2", "target_3"
       ];
       const dismissedSymbols = new Set();
 
@@ -979,7 +981,7 @@
 
         const mStop = createTradeMetric("🛡 وقف الخسارة", "stop");
         const mZone = createTradeMetric("🎯 نطاق الشراء", "zone", "");
-        const mTarget = createTradeMetric("🏆 السعر المستهدف", "target", "");
+        const mTarget = createTradeMetric("🎯 أهداف ATR", "target", "");
 
         footer.appendChild(mStop.col);
         footer.appendChild(mZone.col);
@@ -1139,7 +1141,12 @@
         const zoneText = (item.entry_zone_low != null && item.entry_zone_high != null)
           ? `${formatPrice(item.entry_zone_low)}–${formatPrice(item.entry_zone_high)}`
           : (item.entry_zone || "—");
-        const targetText = item.target != null ? formatPrice(item.target) : "—";
+        const targetValues = [item.target, item.target_2, item.target_3];
+        const targetText = targetValues.some(value => value != null)
+          ? targetValues.map((value, index) => value != null
+              ? `T${index + 1} ${formatPrice(value)}`
+              : `T${index + 1} —`).join("\\n")
+          : "—";
 
         if (refs.stopVal.textContent !== stopText) refs.stopVal.textContent = stopText;
         if (refs.zoneVal.textContent !== zoneText) refs.zoneVal.textContent = zoneText;
