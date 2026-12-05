@@ -184,6 +184,8 @@ def calculate_entry_alert(
     resistance_buffer_atr: float = 0.10,
     min_resistance_distance_pct: float = 0.50,
     tick_size: float = 0.01,
+    vcp_pivot_price: float | None = None,
+    vcp_stop_price: float | None = None,
 ) -> EntryAlert:
     if volume_lookback < 1 or resistance_lookback < 1:
         raise ValueError("Volume and resistance lookbacks must be positive")
@@ -200,6 +202,8 @@ def calculate_entry_alert(
         max_risk_pct=max_risk_pct,
         buy_zone_pct=buy_zone_pct,
         atr_period=atr_period,
+        vcp_pivot_price=vcp_pivot_price,
+        vcp_stop_price=vcp_stop_price,
     )
     if "entry" not in plan or "risk_management" not in plan:
         raise ValueError(plan.get("reason") or "Unable to calculate a trade plan")
@@ -299,7 +303,9 @@ def calculate_entry_alert(
 
     normalized_setup = str(setup_type).strip().upper()
     pivot_source = (
-        "VCP_PRIOR_10_BAR_HIGH"
+        "VCP_FINAL_CONTRACTION_PIVOT"
+        if normalized_setup == "VCP" and vcp_pivot_price is not None
+        else "VCP_PRIOR_10_BAR_HIGH"
         if normalized_setup == "VCP"
         else "PULLBACK_PREVIOUS_DAY_HIGH"
     )
