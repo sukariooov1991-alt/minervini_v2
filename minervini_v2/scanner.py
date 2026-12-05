@@ -683,13 +683,3 @@ class MinerviniScanner:
     def close(self) -> None:
         self.longbridge.close()
         self.live_monitors.clear()
-
-
-if __name__ == "__main__":
-    scanner = MinerviniScanner()
-    try:
-        results = scanner.scan_all()
-        for symbol, result in results.items():
-            print(symbol, result["stage"], result["setup_path"])
-    finally:
-        scanner.close()
