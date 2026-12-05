@@ -1,395 +1,207 @@
 """
-Automatic VCP scanner based on Mark Minervini's VCP concepts.
+VCP detector implementing the user's original range-contraction and breakout rules.
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass, asdict
-from statistics import mean
-from typing import Any, Dict, List, Sequence
-import math
+from typing import Any
+
+import pandas as pd
 
 
-VERSION = "2.0.2"
+VERSION = "3.0.0"
 
 
-@dataclass
-class Bar:
-    date: Any
-    open: float
-    high: float
-    low: float
-    close: float
-    volume: float
+def _prepare_ohlcv(data: Any) -> pd.DataFrame:
+    if not isinstance(data, pd.DataFrame):
+        raise TypeError("data must be a pandas DataFrame")
 
+    aliases = {
+        str(column).strip().lower().replace(" ", "_"): column
+        for column in data.columns
+    }
+    required = ("open", "high", "low", "close", "volume")
+    missing = [column for column in required if column not in aliases]
+    if missing:
+        raise ValueError(f"Missing OHLCV columns: {missing}")
 
-@dataclass
-class Swing:
-    index: int
-    kind: str
-    price: float
-    date: Any
+    frame = data[[aliases[column] for column in required]].copy()
+    frame.columns = list(required)
 
+    if isinstance(frame.index, pd.DatetimeIndex):
+        frame = frame.sort_index()
+        frame = frame[~frame.index.duplicated(keep="last")]
 
-def _number(value: Any, name: str, row_index: int) -> float:
-    try:
-        result = float(value)
-    except (TypeError, ValueError):
-        raise ValueError(f"Row {row_index}: {name} must be numeric") from None
+    for column in required:
+        frame[column] = pd.to_numeric(frame[column], errors="coerce")
+    frame = frame.dropna(subset=list(required))
 
-    if not math.isfinite(result):
-        raise ValueError(f"Row {row_index}: {name} must be finite")
-
-    return result
-
-
-def _load_bars(data: Any) -> List[Bar]:
-    if (
-        hasattr(data, "index")
-        and hasattr(data.index, "dtype")
-        and str(data.index.dtype).startswith("datetime64")
-    ):
-        data = data.copy()
-        data["date"] = data.index
-
-    rows = (
-        data.to_dict("records")
-        if hasattr(data, "to_dict") and hasattr(data, "columns")
-        else list(data)
-    )
-
-    if len(rows) < 10:
-        raise ValueError("At least 10 chronological OHLCV bars are required")
-
-    bars: List[Bar] = []
-
-    for i, row in enumerate(rows):
-        if not isinstance(row, dict):
-            if hasattr(row, "_asdict"):
-                row = row._asdict()
-            else:
-                raise TypeError("Each OHLCV row must be dict-like")
-
-        missing = [
-            key
-            for key in ("date", "open", "high", "low", "close", "volume")
-            if key not in row
-        ]
-
-        if missing:
-            raise ValueError(f"Row {i} missing: {', '.join(missing)}")
-
-        o = _number(row["open"], "open", i)
-        h = _number(row["high"], "high", i)
-        l = _number(row["low"], "low", i)
-        c = _number(row["close"], "close", i)
-        v = _number(row["volume"], "volume", i)
-
-        if min(o, h, l, c) <= 0 or v < 0:
-            raise ValueError(
-                f"Row {i}: prices must be positive and volume non-negative"
-            )
-
-        if h < max(o, c, l) or l > min(o, c, h):
-            raise ValueError(f"Row {i}: invalid OHLC relationship")
-
-        bars.append(Bar(row["date"], o, h, l, c, v))
-
-    dates = [bar.date for bar in bars]
-
-    try:
-        if len(dates) != len(set(dates)):
-            raise ValueError("Duplicate trading dates are not allowed")
-
-        if any(
-            bars[i].date > bars[i + 1].date
-            for i in range(len(bars) - 1)
-        ):
-            raise ValueError("OHLCV rows must be sorted oldest to newest")
-    except TypeError as exc:
+    if len(frame) < 65:
         raise ValueError(
-            "Dates must be comparable and consistently typed"
-        ) from exc
-
-    return bars
-
-
-def _raw_pivots(
-    bars: Sequence[Bar],
-    left: int,
-    right: int,
-) -> List[Swing]:
-    points: List[Swing] = []
-
-    for i in range(left, len(bars) - right):
-        before = list(range(i - left, i))
-        after = list(range(i + 1, i + right + 1))
-
-        is_high = all(bars[i].high >= bars[j].high for j in before + after)
-        is_low = all(bars[i].low <= bars[j].low for j in before + after)
-
-        strict_high = any(bars[i].high > bars[j].high for j in before + after)
-        strict_low = any(bars[i].low < bars[j].low for j in before + after)
-
-        if is_high and strict_high:
-            points.append(Swing(i, "H", bars[i].high, bars[i].date))
-        elif is_low and strict_low:
-            points.append(Swing(i, "L", bars[i].low, bars[i].date))
-
-    return points
+            f"At least 65 daily OHLCV bars are required; received {len(frame)}."
+        )
+    if (frame[["open", "high", "low", "close"]] <= 0).any().any():
+        raise ValueError("OHLC prices must be positive")
+    if (frame["volume"] < 0).any():
+        raise ValueError("Volume must be non-negative")
+    if (
+        (frame["high"] < frame[["open", "close", "low"]].max(axis=1))
+        | (frame["low"] > frame[["open", "close", "high"]].min(axis=1))
+    ).any():
+        raise ValueError("Invalid OHLC relationship")
+    return frame
 
 
-def _alternating_swings(
-    bars: Sequence[Bar],
-    left: int,
-    right: int,
-) -> List[Swing]:
-    raw = _raw_pivots(bars, left, right)
-    result: List[Swing] = []
-
-    for point in raw:
-        if not result:
-            result.append(point)
-            continue
-
-        previous = result[-1]
-
-        if point.kind != previous.kind:
-            result.append(point)
-        elif point.kind == "H" and point.price > previous.price:
-            result[-1] = point
-        elif point.kind == "L" and point.price < previous.price:
-            result[-1] = point
-
-    return result
+def _range_pct(window: pd.DataFrame) -> float:
+    floor = float(window["low"].min())
+    if floor <= 0:
+        raise ValueError("Contraction range has a non-positive low")
+    return (
+        float(window["high"].max()) - floor
+    ) / floor
 
 
-def _build_contractions(
-    swings: Sequence[Swing],
-    bars: Sequence[Bar],
-    max_first_contraction_pct: float = 35.0,
-) -> List[Dict[str, Any]]:
-    contractions = []
+def analyze_vcp(data: Any) -> dict[str, Any]:
+    """
+    Apply the supplied VCP reference:
+    - prior 60/25/10-bar ranges must contract successively;
+    - the 10-bar range must be <= 10%;
+    - prior 10-bar average volume < 85% of prior 50-bar volume average;
+    - prior 5-bar average volume < 80% of prior 50-bar volume average;
+    - close must be within -2.5% to +3.5% of the prior 10-bar pivot
+      and above SMA50;
+    - breakout requires close > pivot and current volume > 1.4 * prior V50.
+    """
+    frame = _prepare_ohlcv(data)
+    prior = frame.iloc[:-1]
+    latest = frame.iloc[-1]
 
-    for i in range(len(swings) - 1):
-        high, low = swings[i], swings[i + 1]
+    window_60 = prior.tail(60)
+    window_25 = prior.tail(25)
+    window_10 = prior.tail(10)
+    window_5 = prior.tail(5)
+    if len(window_60) != 60 or len(window_25) != 25 or len(window_10) != 10 or len(window_5) != 5:
+        raise ValueError("Insufficient prior bars for VCP contraction windows")
 
-        if high.kind != "H" or low.kind != "L":
-            continue
+    r60 = _range_pct(window_60)
+    r25 = _range_pct(window_25)
+    r10 = _range_pct(window_10)
+    contraction = bool(r60 > r25 > r10 and r10 <= 0.10)
 
-        if low.index <= high.index or high.price <= 0:
-            continue
+    volume_50 = float(prior["volume"].tail(50).mean())
+    average_volume_10 = float(window_10["volume"].mean())
+    average_volume_5 = float(window_5["volume"].mean())
+    dry_up_10 = bool(volume_50 > 0 and average_volume_10 < 0.85 * volume_50)
+    dry_up_5 = bool(volume_50 > 0 and average_volume_5 < 0.80 * volume_50)
+    dry_up = bool(dry_up_10 and dry_up_5)
 
-        depth = (high.price - low.price) / high.price * 100.0
+    pivot_position = window_10["high"].to_numpy().argmax()
+    pivot_index = frame.index.get_loc(window_10.index[pivot_position])
+    pivot_date = window_10.index[pivot_position]
+    pivot = float(window_10["high"].iloc[pivot_position])
 
-        if depth <= 0 or depth > max_first_contraction_pct:
-            continue
+    close = float(latest["close"])
+    current_volume = float(latest["volume"])
+    distance_from_pivot = (pivot - close) / pivot
+    near_pivot = bool(-0.025 <= distance_from_pivot <= 0.035)
 
-        volumes = [
-            bar.volume
-            for bar in bars[high.index:low.index + 1]
-        ]
+    sma50 = frame["close"].rolling(50, min_periods=50).mean()
+    sma50_value = float(sma50.iloc[-1])
+    above_sma50 = bool(close > sma50_value)
 
-        contractions.append({
-            "number": len(contractions) + 1,
-            "high_index": high.index,
-            "low_index": low.index,
-            "high_date": high.date,
-            "low_date": low.date,
-            "high_price": high.price,
-            "low_price": low.price,
-            "depth_pct": depth,
-            "average_volume": mean(volumes) if volumes else None,
-            "lowest_volume": min(volumes) if volumes else None,
-        })
-
-    return contractions
-
-
-def _volume_average(
-    bars: Sequence[Bar],
-    end_exclusive: int,
-    window: int,
-) -> float | None:
-    start = max(0, end_exclusive - window)
-    values = [bar.volume for bar in bars[start:end_exclusive]]
-    return mean(values) if values else None
-
-
-def analyze_vcp(
-    data: Any,
-    *,
-    swing_window: int = 3,
-    volume_average_window: int = 50,
-    lookback_bars: int = 120,
-    max_first_contraction_pct: float = 35.0,
-    max_final_contraction_pct: float = 15.0,
-) -> Dict[str, Any]:
-    bars = _load_bars(data)
-    if lookback_bars > 0 and len(bars) > lookback_bars:
-        bars = bars[-lookback_bars:]
-    n = len(bars)
-
-    if swing_window < 1:
-        raise ValueError("swing_window must be >= 1")
-
-    if volume_average_window < 1:
-        raise ValueError("volume_average_window must be >= 1")
-
-    swings = _alternating_swings(bars, swing_window, swing_window)
-    contractions = _build_contractions(
-        swings,
-        bars,
-        max_first_contraction_pct=max_first_contraction_pct,
+    breakout_close_above = bool(close > pivot)
+    breakout_volume_expanding = bool(
+        volume_50 > 0 and current_volume > 1.4 * volume_50
     )
+    breakout = bool(breakout_close_above and breakout_volume_expanding)
 
-    depth_checks = [
-        contractions[i]["depth_pct"] < contractions[i - 1]["depth_pct"]
-        for i in range(1, len(contractions))
-    ]
+    conditions = {
+        "contract": contraction,
+        "dry": dry_up,
+        "near": near_pivot,
+        "above": above_sma50,
+        "breakout": breakout,
+    }
+    is_vcp = all(conditions.values())
 
-    progressively_tighter = all(depth_checks) if depth_checks else None
-
-    volume_checks = [
-        contractions[i]["average_volume"] < contractions[i - 1]["average_volume"]
-        for i in range(1, len(contractions))
-        if contractions[i]["average_volume"] is not None
-        and contractions[i - 1]["average_volume"] not in (None, 0)
-    ]
-
-    volume_generally_contracting = (
-        all(volume_checks)
-        if len(volume_checks) == max(0, len(contractions) - 1)
-        and len(contractions) >= 2
-        else None
-    )
-
-    last_contraction = contractions[-1] if contractions else None
-    final_contraction_tight = bool(
-        last_contraction is not None
-        and last_contraction["depth_pct"] <= max_final_contraction_pct
-    )
-
-    pivot = None
-    pivot_index = None
-    pivot_date = None
-
-    if last_contraction:
-        right_side_start = last_contraction["low_index"] + 1
-        prior_right_side = range(right_side_start, n - 1)
-        if right_side_start < n - 1:
-            candidate_index = max(
-                prior_right_side,
-                key=lambda index: bars[index].high,
-            )
-            candidate_high = bars[candidate_index].high
-            if candidate_high <= last_contraction["high_price"]:
-                pivot_index = candidate_index
-                pivot = candidate_high
-                pivot_date = bars[candidate_index].date
-            else:
-                pivot_index = last_contraction["high_index"]
-                pivot = last_contraction["high_price"]
-                pivot_date = last_contraction["high_date"]
-        else:
-            pivot_index = last_contraction["high_index"]
-            pivot = last_contraction["high_price"]
-            pivot_date = last_contraction["high_date"]
-
-    breakout_reference = _volume_average(
-        bars,
-        n - 1,
-        volume_average_window,
-    )
-
-    breakout_evaluated = (
-        pivot is not None
-        and pivot_index is not None
-        and n - 1 > pivot_index
-    )
-
-    breakout_close_above = (
-        bars[-1].close > pivot
-        if breakout_evaluated
-        else None
-    )
-
-    breakout_volume_expanding = (
-        bars[-1].volume > breakout_reference
-        if breakout_evaluated and breakout_reference not in (None, 0)
-        else None
-    )
-
-    breakout_confirmed = bool(
-        breakout_close_above
-        and breakout_volume_expanding
-    )
-
-    count = len(contractions)
-
-    final_contraction_volume = (
-        last_contraction["average_volume"] if last_contraction else None
-    )
-    final_contraction_volume_dryup = bool(
-        final_contraction_volume is not None
-        and breakout_reference is not None
-        and breakout_reference > 0
-        and final_contraction_volume < breakout_reference
-    )
-
-    if breakout_confirmed and count >= 2 and progressively_tighter and final_contraction_tight:
+    if is_vcp:
         state = "VCP_BREAKOUT"
-    elif (
-        count >= 2
-        and progressively_tighter
-        and final_contraction_tight
-        and pivot is not None
-        and final_contraction_volume_dryup
-    ):
+    elif contraction and dry_up and near_pivot and above_sma50:
         state = "VCP_READY"
-    elif count >= 2 and progressively_tighter:
+    elif contraction and dry_up:
         state = "VCP_FORMING"
-    elif count > 0:
-        state = "POSSIBLE_VCP_REQUIRES_MORE_CONTRACTION"
     else:
         state = "NO_VCP_DETECTED"
 
+    depth_checks = [bool(r60 > r25), bool(r25 > r10)]
+    volume_checks = [dry_up_10, dry_up_5]
+    contractions_pct = {
+        "60_bar": round(r60 * 100.0, 4),
+        "25_bar": round(r25 * 100.0, 4),
+        "10_bar": round(r10 * 100.0, 4),
+    }
+
+    reason = (
+        "All five VCP reference conditions passed, including breakout."
+        if is_vcp
+        else "VCP reference conditions not all satisfied: "
+        + ", ".join(key for key, passed in conditions.items() if not passed)
+    )
+
     return {
         "version": VERSION,
+        "is_vcp": bool(is_vcp),
         "pattern_state": state,
-        "contraction_count": count,
-        "swings": [asdict(swing) for swing in swings],
-        "contractions": contractions,
+        "breakout_triggered_today": breakout,
+        "close": close,
+        "pivot_resistance": pivot,
+        "contractions_pct": contractions_pct,
+        "contraction_count": 3 if contraction else 0,
+        "swings": [],
+        "contractions": [
+            {"window": 60, "depth_pct": contractions_pct["60_bar"]},
+            {"window": 25, "depth_pct": contractions_pct["25_bar"]},
+            {"window": 10, "depth_pct": contractions_pct["10_bar"]},
+        ],
+        "conditions": conditions,
         "price_contraction": {
-            "successive_depths_decrease": progressively_tighter,
+            "successive_depths_decrease": all(depth_checks),
             "depth_decrease_checks": depth_checks,
-            "final_contraction_tight": final_contraction_tight,
+            "final_contraction_tight": bool(r10 <= 0.10),
         },
         "volume_contraction": {
-            "average_volume_decreases_each_contraction": (
-                volume_generally_contracting
-            ),
+            "average_volume_decreases_each_contraction": dry_up,
             "volume_decrease_checks": volume_checks,
-            "final_contraction_average_volume": final_contraction_volume,
-            "reference_50_bar_average_volume": breakout_reference,
-            "final_contraction_below_50_bar_average": final_contraction_volume_dryup,
+            "final_contraction_average_volume": average_volume_10,
+            "final_five_bar_average_volume": average_volume_5,
+            "reference_50_bar_average_volume": volume_50,
+            "final_contraction_below_50_bar_average": dry_up,
         },
         "pivot": {
             "price": pivot,
-            "bar_index": pivot_index,
-            "date": pivot_date,
+            "bar_index": int(pivot_index),
+            "date": str(pivot_date),
         },
         "breakout": {
-            "evaluated": breakout_evaluated,
+            "evaluated": True,
             "close_above_pivot": breakout_close_above,
             "volume_expanding_vs_reference": breakout_volume_expanding,
-            "confirmed": breakout_confirmed,
+            "confirmed": breakout,
         },
+        "metrics": {
+            "sma50": sma50_value,
+            "distance_from_pivot_pct": round(distance_from_pivot * 100.0, 4),
+            "volume_50_prior": volume_50,
+            "average_volume_10_prior": average_volume_10,
+            "average_volume_5_prior": average_volume_5,
+        },
+        "reason": reason,
     }
 
 
-def vcp_path_passed(vcp_result: Dict[str, Any]) -> bool:
-    return vcp_result["pattern_state"] in {
-        "VCP_READY",
-        "VCP_BREAKOUT",
-    }
+def vcp_path_passed(vcp_result: dict[str, Any]) -> bool:
+    """A VCP path passes only when all five source conditions pass."""
+    return bool(vcp_result.get("is_vcp"))
+
+
+__all__ = ["analyze_vcp", "vcp_path_passed"]
