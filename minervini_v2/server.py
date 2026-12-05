@@ -710,6 +710,8 @@ def create_handler(state: ScannerAppState) -> Callable[..., SimpleHTTPRequestHan
                             )
 
                     card = state.scanner.build_card_for_symbol(canonical, include_waiting=True)
+                    if card is not None:
+                        state._start_symbol_services(canonical)
                     message = None
                     if card is None:
                         message = result.get("reason") or (
