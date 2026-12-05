@@ -481,7 +481,11 @@ class ScannerAppState:
                 if current_result is not None:
                     current_result["gemini_audit"] = audit
 
-            if telegram_is_configured():
+            if (
+                telegram_is_configured()
+                and result_snapshot.get("stage")
+                in {"WAITING", "READY_FOR_LIVE_MONITORING"}
+            ):
                 send_candidate_notification(symbol, result_snapshot, audit)
 
             self._publish_symbol_update(symbol)
