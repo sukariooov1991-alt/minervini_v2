@@ -277,7 +277,7 @@ class MinerviniScanner:
     def dismiss_card(self, symbol: str) -> None:
         canonical = self._canonical_symbol(symbol)
         self._dismissed_symbols.add(canonical)
-        if self._active_live_symbol == canonical:
+        if canonical in self.live_monitors:
             self.stop_live_monitoring(canonical)
         self._saved_cards.pop(canonical, None)
         if canonical in self._card_order:
@@ -318,7 +318,7 @@ class MinerviniScanner:
         self._record_card_order_if_eligible(canonical, result)
         if (
             result.get("stage") not in {"WAITING", "READY_FOR_LIVE_MONITORING"}
-            and self._active_live_symbol == canonical
+            and canonical in self.live_monitors
         ):
             self.stop_live_monitoring(canonical)
         trend = result.get("trend_template") or {}
@@ -338,27 +338,6 @@ class MinerviniScanner:
         # A fresh manual search is an explicit request to show this symbol
         # again, even if the user dismissed its previous card.
         self._dismissed_symbols.discard(canonical)
-        if self._active_live_symbol and self._active_live_symbol != canonical:
-            self.stop_live_monitoring(self._active_live_symbol)
-        # Keep exactly one manually searched symbol in runtime state.
-        # Historical results belong in logs, not in the API snapshot/card cache.
-        previous_symbols = (
-            set(self.results)
-            | set(self._stock_data)
-            | set(self.live_monitors)
-            | set(self._saved_cards)
-            | set(self._card_order)
-        )
-        for previous_symbol in previous_symbols:
-            if previous_symbol == canonical:
-                continue
-            if previous_symbol in self.live_monitors:
-                self.stop_live_monitoring(previous_symbol)
-            self.results.pop(previous_symbol, None)
-            self._stock_data.pop(previous_symbol, None)
-            self._saved_cards.pop(previous_symbol, None)
-            if previous_symbol in self._card_order:
-                self._card_order.remove(previous_symbol)
         try:
             stock_df = sync_symbol(canonical)
         except Exception as exc:
@@ -425,8 +404,6 @@ class MinerviniScanner:
 
     def start_live_monitoring(self, symbol: str, subscribe: bool = True) -> bool:
         canonical = self._canonical_symbol(symbol)
-        if self._active_live_symbol and self._active_live_symbol != canonical:
-            self.stop_live_monitoring(self._active_live_symbol)
         result = self.results.get(canonical)
         if result is None:
             raise ValueError(f"{canonical} has not been scanned")
