@@ -37,7 +37,19 @@ from minervini_v2.data.market_time import session_for_time, next_trading_day
 
 def _build_entry_kwargs(result: Dict[str, Any]) -> Dict[str, Any]:
     setup_path = result.get("setup_path")
-    if setup_path == "VCP_PATH":
+    if setup_path == "VCP_PATH" or result.get("preview_setup_type") == "VCP":
+        vcp = result.get("vcp") or {}
+        contractions = vcp.get("contractions") or []
+        final_contraction_low = (
+            contractions[-1].get("low_price") if contractions else None
+        )
+        pivot_price = (vcp.get("pivot") or {}).get("price")
+        if pivot_price is not None and final_contraction_low is not None:
+            return {
+                "setup_type": "VCP",
+                "vcp_pivot_price": pivot_price,
+                "vcp_stop_price": final_contraction_low,
+            }
         return {"setup_type": "VCP"}
     if setup_path == "PULLBACK_PATH":
         return {"setup_type": "PULLBACK"}
