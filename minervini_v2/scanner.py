@@ -76,6 +76,8 @@ class _WaitingCandidateMonitor:
                 f"{self.symbol} must pass the prior Stage 1 base and Stage 2 Trend Template before live monitoring"
             )
         self.current_session_date = None
+        self.current_session = None
+        self.last_regular_df = self.base_df.copy()
         self.current_df = self.base_df
 
     @staticmethod
@@ -116,11 +118,27 @@ class _WaitingCandidateMonitor:
             raise ValueError("Live candidate high cannot be lower than low")
 
         session_date = self._session_date(timestamp)
-        if self.current_session_date is not None and session_date != self.current_session_date:
-            self.base_df = self.current_df.copy()
-            self.historical_df = self.base_df.copy()
+        market_session = str(kwargs.get("session") or "REGULAR").upper()
+        reset_base = (
+            self.current_session_date is not None
+            and (
+                session_date != self.current_session_date
+                or (
+                    market_session == "REGULAR"
+                    and self.current_session != "REGULAR"
+                )
+                or (
+                    market_session == "AFTER_HOURS"
+                    and self.current_session == "REGULAR"
+                )
+            )
+        )
+        if reset_base:
+            self.base_df = self.last_regular_df.copy()
+            self.historical_df = self.last_regular_df.copy()
 
         self.current_session_date = session_date
+        self.current_session = market_session
         open_value = float(open_price) if open_price is not None else float(price)
         high_value = max(float(high), float(price), open_value)
         low_value = min(float(low), float(price), open_value)
@@ -134,6 +152,8 @@ class _WaitingCandidateMonitor:
             float(volume),
         )
         self.current_df = combined
+        if market_session == "REGULAR":
+            self.last_regular_df = combined.copy()
 
         logger.info("LIVE_MONITOR_REEVALUATION_START | symbol=%s | price=%.6f | high=%.6f | low=%.6f | volume=%.0f | quote_time=%s | bars=%d", self.symbol, float(price), float(high), float(low), float(volume), timestamp, len(combined))
         previous_result = self.scanner.results.get(self.symbol) or {}
@@ -144,6 +164,7 @@ class _WaitingCandidateMonitor:
             breadth_pct=self.scanner.breadth_pct,
             trend_template_override=self.trend_template,
             stage1_override=self.stage1,
+            market_session=market_session,
         )
         result["market_filter"] = dict(self.scanner.market_status)
         # Re-evaluation must not erase the subscription state established
@@ -177,6 +198,7 @@ class _WaitingCandidateMonitor:
                 low=low_value,
                 volume=volume,
                 open_price=open_value,
+                session=market_session,
             )
             result["latest_alert"] = alert.to_dict() if hasattr(alert, "to_dict") else alert
             logger.info("LIVE_ENTRY_MODEL_RECALCULATED | symbol=%s | last_price=%s | stop_loss=%s | entry_low=%s | entry_high=%s | target=%s", self.symbol, (result.get("latest_alert") or {}).get("last_price"), (result.get("latest_alert") or {}).get("stop_loss"), (result.get("latest_alert") or {}).get("entry_zone_low"), (result.get("latest_alert") or {}).get("entry_zone_high"), (result.get("latest_alert") or {}).get("target"))
