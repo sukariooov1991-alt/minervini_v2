@@ -138,16 +138,7 @@ All moving averages are simple rolling means of daily closes. Report each
 criterion as true/false and report the numeric SMA/price/52-week levels. If
 there are fewer than 252 valid candles, say INSUFFICIENT_DATA.
 
-VCP review: inspect the last 120 bars and compare with the supplied scanner
-VCP result. The scanner algorithm uses swing pivots with 3 bars on each side,
-alternating highs/lows, contraction depth = (swing high - following swing low)
- / swing high * 100, first contraction max 35%, final contraction max 15%,
-progressively smaller depths, and generally contracting average volume.
-Breakout is confirmed only when close is above pivot AND latest volume is
-above the 50-bar average reference. Do not label a breakout confirmed unless
-both conditions hold. The successive-contraction volume comparison is
-reported, but VCP readiness is gated by the final contraction's average
-volume being below the 50-bar reference, not by every successive comparison.
+VCP review: independently recompute the user's original VCP conditions. Set prior = all bars except the latest bar; use prior.tail(60), prior.tail(25), prior.tail(10), and prior.tail(5). For each 60/25/10 window calculate range = (maximum High - minimum Low) / minimum Low. The contraction condition is r60 > r25 > r10 and r10 <= 10%. Calculate v50 as the mean Volume of the prior 50 bars, a10 as the mean Volume of prior.tail(10), and a5 as the mean Volume of prior.tail(5). Volume dry-up requires a10 < 0.85*v50 AND a5 < 0.80*v50. Pivot is the maximum High of prior.tail(10). Calculate dist = (pivot - latest Close) / pivot; near-pivot requires -2.5% <= dist <= +3.5%. Latest Close must be strictly above SMA50. Breakout requires latest Close > pivot AND latest Volume > 1.4*v50. is_vcp is the AND of all five conditions: contract, dry, near, above, breakout. Do not use swing-pivot sequencing or alternative contraction thresholds. A VCP path is confirmed only when all five pass, including breakout.
 
 PULLBACK review: independently recompute the user's five reference conditions from the daily OHLCV series:
 1. Pullback depth = (highest High in the latest 20 bars - latest Low) / highest High * 100; it must be between 3% and 12%, inclusive.
