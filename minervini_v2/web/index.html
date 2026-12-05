@@ -1495,15 +1495,6 @@
         persistCardsState();
       }
 
-      function clearDisplayedCards(clearLiveQuotes = false) {
-        cardsArea.innerHTML = "";
-        cardOrder.length = 0;
-        cardsBySymbol.clear();
-        cardDomBySymbol.clear();
-        // Clear cached live quotes only when explicitly requested.
-        if (clearLiveQuotes) liveQuoteCards.clear();
-      }
-
       function applyCardsSnapshot(items, resetMissing) {
         const list = Array.isArray(items) ? items : [];
         if (resetMissing) {
