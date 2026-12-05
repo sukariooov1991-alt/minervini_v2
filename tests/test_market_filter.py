@@ -53,11 +53,12 @@ class MarketFilterTests(unittest.TestCase):
 
     def test_bearish_when_five_or_more_distribution_days(self):
         frame = rising_market_frame(280)
-        for offset in range(1, 6):
+        for offset in range(5, 0, -1):
             frame.loc[frame.index[-offset], "close"] = (
                 frame["close"].iloc[-offset - 1] * 0.997
             )
-            frame.loc[frame.index[-offset], "volume"] = 2000.0
+        for position, offset in enumerate(range(-5, 0)):
+            frame.loc[frame.index[offset], "volume"] = 2000.0 + position * 1000.0
 
         result = check_market_regime(frame)
         self.assertEqual(result["distribution_days"], 5)
