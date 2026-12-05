@@ -130,7 +130,9 @@ def generate_trade_plan(
                 "stop_loss": round(stop_loss, 4),
                 "risk_per_share": round(risk_per_share, 4),
                 "risk_pct": round(risk_pct, 2),
-                "atr_14": round(atr_value, 4),
+                "atr": round(atr_value, 4),
+                "atr_period": atr_period,
+                "atr_14": round(atr_value, 4) if atr_period == 14 else None,
                 "trailing_stop_sma50": round(trailing_stop_sma50, 4),
             },
             "reason": (
@@ -163,7 +165,9 @@ def generate_trade_plan(
             "stop_loss": round(stop_loss, 4),
             "risk_per_share": round(risk_per_share, 4),
             "risk_pct": round(risk_pct, 2),
-            "atr_14": round(atr_value, 4),
+            "atr": round(atr_value, 4),
+            "atr_period": atr_period,
+            "atr_14": round(atr_value, 4) if atr_period == 14 else None,
             "trailing_stop_sma50": round(trailing_stop_sma50, 4),
         },
         "targets": {
