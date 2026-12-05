@@ -87,6 +87,8 @@ class VCPReferenceTests(unittest.TestCase):
 
     def test_pivot_proximity_uses_the_supplied_asymmetric_bounds(self):
         frame = make_vcp_frame()
+        frame.iloc[-1, frame.columns.get_loc("open")] = 113.5
+        frame.iloc[-1, frame.columns.get_loc("low")] = 113.0
         frame.iloc[-1, frame.columns.get_loc("close")] = 114.0
         result = analyze_vcp(frame)
         self.assertTrue(result["conditions"]["near"])
