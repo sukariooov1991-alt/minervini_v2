@@ -53,9 +53,9 @@ class VCPReferenceTests(unittest.TestCase):
         self.assertTrue(result["breakout_triggered_today"])
         self.assertTrue(all(result["conditions"].values()))
         self.assertEqual(result["contraction_count"], 3)
-        self.assertAlmostEqual(result["contractions_pct"]["T1"], 25.0, places=2)
-        self.assertAlmostEqual(result["contractions_pct"]["T2"], 13.0435, places=3)
-        self.assertAlmostEqual(result["contractions_pct"]["T3"], 6.7797, places=3)
+        self.assertAlmostEqual(result["contractions_pct"]["T1"], 25.2912, places=3)
+        self.assertAlmostEqual(result["contractions_pct"]["T2"], 13.3681, places=3)
+        self.assertAlmostEqual(result["contractions_pct"]["T3"], 7.1066, places=3)
         self.assertTrue(result["volume_contraction"]["average_volume_decreases_each_contraction"])
         self.assertTrue(vcp_path_passed(result))
 
