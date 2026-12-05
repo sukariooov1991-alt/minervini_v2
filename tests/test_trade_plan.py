@@ -39,6 +39,16 @@ class TradePlanReferenceTests(unittest.TestCase):
         self.assertAlmostEqual(plan["targets"]["target_2"], round(entry + 2.5 * atr, 4), places=3)
         self.assertAlmostEqual(plan["targets"]["target_3"], round(entry + 4.0 * atr, 4), places=3)
 
+    def test_unsorted_dated_candles_are_normalized_before_calculation(self):
+        frame = make_frame()
+        expected = generate_trade_plan(frame, setup_type="VCP")
+        shuffled = frame.sample(frac=1, random_state=42)
+        actual = generate_trade_plan(shuffled, setup_type="VCP")
+
+        self.assertEqual(actual["entry"], expected["entry"])
+        self.assertEqual(actual["risk_management"], expected["risk_management"])
+        self.assertEqual(actual["targets"], expected["targets"])
+
     def test_pullback_uses_previous_high_and_two_day_low_stop(self):
         frame = make_frame()
         frame.iloc[-2, frame.columns.get_loc("High")] = 103.0
