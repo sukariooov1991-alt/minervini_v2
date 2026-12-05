@@ -167,6 +167,14 @@ def check_market_regime(
 
     if favorable and aligned:
         regime = "CONFIRMED_UPTREND"
+    elif (
+        not breadth_available
+        and above_200
+        and above_50
+        and aligned
+        and distribution_days <= max_distribution_days
+    ):
+        regime = "UPTREND_BREADTH_UNAVAILABLE"
     elif above_200 and distribution_days <= max_distribution_days + 1:
         regime = "UPTREND_UNDER_PRESSURE"
     else:
