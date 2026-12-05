@@ -131,6 +131,12 @@ class LongbridgeWiringTests(unittest.TestCase):
             self.assertEqual(scanner.live_monitors, {})
             self.assertEqual(scanner._card_order, [])
             self.assertNotIn("AAPL", scanner._saved_cards)
+            self.assertEqual(set(scanner.results), {"MSFT"})
+            self.assertNotIn("AAPL", scanner._stock_data)
+            self.assertEqual(
+                [card["symbol"] for card in scanner.to_ui_cards()],
+                ["MSFT"],
+            )
         finally:
             scanner.close()
 
