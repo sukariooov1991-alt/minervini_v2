@@ -84,8 +84,8 @@ def find_prior_stage1_base(
     - Quiet volume.
     - At least two accumulation days.
 
-    Volume baselines use prior sessions only to avoid including the
-    evaluated day's volume in its own reference average.
+    Volume baselines follow the supplied source calculation and include
+    the evaluated session in both the 50-day and 250-day averages.
     """
     if lookback_bars < 1:
         raise ValueError("lookback_bars must be >= 1")
