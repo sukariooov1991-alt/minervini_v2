@@ -402,7 +402,6 @@ class MinerviniScanner:
         canonical = self._canonical_symbol(symbol)
         if self._active_live_symbol and self._active_live_symbol != canonical:
             self.stop_live_monitoring(self._active_live_symbol)
-        self._active_live_symbol = canonical
         result = self.results.get(canonical)
         if result is None:
             raise ValueError(f"{canonical} has not been scanned")
@@ -422,6 +421,7 @@ class MinerviniScanner:
                 raise ValueError(f"{canonical} is not eligible for live monitoring")
 
         self.longbridge.register_monitor(canonical, monitor)
+        self._active_live_symbol = canonical
         result["live_monitor_created"] = True
         result["live_monitor_subscribed"] = False
         if not subscribe:
