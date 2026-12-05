@@ -1,7 +1,7 @@
 """
 Persistent rolling window of completed daily candles.
 
-Each symbol is stored independently as CSV. A current 300-candle cache is
+Each symbol is stored independently as CSV. A current 600-candle cache is
 read without contacting the provider. When a new completed trading session is
 available, only a short recent period is fetched, merged, de-duplicated, and
 atomically saved as the latest WINDOW_SIZE candles.
@@ -29,7 +29,7 @@ from .market_time import (
 
 logger = logging.getLogger("minervini_v2.data.candle_store")
 
-WINDOW_SIZE = 300
+WINDOW_SIZE = 600
 CACHE_VERSION = "2-split-adjusted-raw-prices"
 _CACHE_VERSION_LOCK = threading.Lock()
 _CACHE_VERSION_CHECKED: set[str] = set()
@@ -186,7 +186,7 @@ def sync_symbol(
     store_dir: str = DEFAULT_STORE_DIR,
 ) -> pd.DataFrame:
     """
-    Return exactly the latest 300 completed candles when available.
+    Return the latest 600 completed candles when available.
 
     First run (or an undersized cache): fetch the full history.
     Same session: return the cache without a provider request.
@@ -295,8 +295,8 @@ def sync_symbol(
             stacklevel=2,
         )
 
-    # Keep the persisted rolling window fixed at 300 whenever the symbol has
-    # at least 300 completed sessions (newly listed symbols may have fewer).
+    # Keep the persisted rolling window fixed at 600 whenever the symbol has
+    # at least 600 completed sessions (newly listed symbols may have fewer).
     _save_raw(symbol, merged, store_dir)
     logger.info("CANDLE_SYNC_COMPLETE | symbol=%s | rows=%d | latest=%s | source=Yahoo_Finance | elapsed_seconds=%.3f", symbol, len(merged), merged.index.max(), time.perf_counter() - started_at)
     return merged
