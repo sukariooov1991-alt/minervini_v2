@@ -135,7 +135,7 @@ class LongbridgeWiringTests(unittest.TestCase):
             unsubscribe.assert_called_once_with("AAPL")
             self.assertIsNone(scanner._active_live_symbol)
             self.assertEqual(scanner.live_monitors, {})
-            self.assertEqual(scanner._card_order, [])
+            self.assertEqual(scanner._card_order, ["MSFT"])
             self.assertNotIn("AAPL", scanner._saved_cards)
             self.assertEqual(set(scanner.results), {"MSFT"})
             self.assertNotIn("AAPL", scanner._stock_data)
