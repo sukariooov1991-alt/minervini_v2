@@ -22,6 +22,8 @@ jobs:
         run: ruff check --select F401,F811,F821,F841 minervini_v2
       - name: Compile Python source
         run: python -m compileall -q minervini_v2
+      - name: Run regression tests
+        run: python -m unittest discover -s tests -v
       - name: Check browser JavaScript syntax
         run: |
           python - <<'PY'
