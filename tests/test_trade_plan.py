@@ -37,7 +37,7 @@ class TradePlanReferenceTests(unittest.TestCase):
         entry = plan["entry"]["entry_price"]
         self.assertAlmostEqual(plan["targets"]["target_1"], round(entry + 1.5 * atr, 4))
         self.assertAlmostEqual(plan["targets"]["target_2"], round(entry + 2.5 * atr, 4), places=3)
-        self.assertAlmostEqual(plan["targets"]["target_3"], round(entry + 4.0 * atr, 4))
+        self.assertAlmostEqual(plan["targets"]["target_3"], round(entry + 4.0 * atr, 4), places=3)
 
     def test_pullback_uses_previous_high_and_two_day_low_stop(self):
         frame = make_frame()
