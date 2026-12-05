@@ -465,7 +465,10 @@ def detect_pullback(
 
 
 def pullback_path_passed(result: PullbackResult) -> bool:
-    return result.pullback_active
+    # A controlled pullback is only a forming setup. The path is confirmed
+    # after the resume trigger (bullish close, higher high, volume expansion,
+    # and reclaim/support response) has also completed.
+    return result.resume_signal
 
 
 def filter_pullbacks(
