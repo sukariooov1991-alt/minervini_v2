@@ -795,13 +795,7 @@
       const searchForm = document.getElementById("symbolSearchForm");
       const searchInput = document.getElementById("symbolSearchInput");
       const searchBtn = document.getElementById("symbolSearchBtn");
-      const startScanBtn = null;
       let activeSearchSymbol = null;
-      const progressBox = document.getElementById("progressBox");
-      const progressMessage = document.getElementById("progressMessage");
-      const progressSymbol = document.getElementById("progressSymbol");
-      const progressCounter = document.getElementById("progressCounter");
-      const progressFill = document.getElementById("progressFill");
       const cardsArea = document.getElementById("cardsArea");
 
       const SESSION_LABELS = {
@@ -813,13 +807,9 @@
         CLOSED: { label: "السوق مغلق", state: "closed" }
       };
 
-      let scanAbortController = null;
-      let pollTimerId = null;
       let wsReconnectTimerId = null;
       let wsHeartbeatTimerId = null;
       let wsSocket = null;
-      let isScanning = false;
-      let isStopping = false;
       const STORAGE_CARDS_KEY = "minervini_saved_cards_v1";
       const STORAGE_DISMISSED_KEY = "minervini_dismissed_symbols_v1";
       const cardOrder = [];
@@ -872,46 +862,6 @@
           localStorage.setItem(STORAGE_CARDS_KEY, JSON.stringify(list));
           localStorage.setItem(STORAGE_DISMISSED_KEY, JSON.stringify(Array.from(dismissedSymbols)));
         } catch (_) {}
-      }
-
-      function renderProgress(prog, fallbackRunning) {
-        if (!progressBox) return;
-        const p = prog && typeof prog === "object" ? prog : {};
-        const running = Boolean(fallbackRunning || p.active);
-        const phase = p.phase || (running ? "analyzing" : "idle");
-        const scanned = Number.isFinite(Number(p.scanned_count)) ? Number(p.scanned_count) : 0;
-        const total = Number.isFinite(Number(p.total_count)) && Number(p.total_count) > 0 ? Number(p.total_count) : 553;
-        const pct = Number.isFinite(Number(p.percent))
-          ? Math.max(0, Math.min(100, Number(p.percent)))
-          : Math.round((scanned / total) * 100);
-
-        if (!running && phase === "idle") {
-          progressBox.classList.remove("visible", "running");
-          progressFill.style.width = "0%";
-          return;
-        }
-
-        progressBox.classList.add("visible");
-        progressBox.classList.toggle("running", running);
-        progressMessage.textContent = p.message || (running ? "جاري الفحص" : "اكتمل الفحص");
-
-        if (p.current_symbol) {
-          progressSymbol.style.display = "inline-block";
-          progressSymbol.textContent = String(p.current_symbol);
-        } else {
-          progressSymbol.style.display = "none";
-          progressSymbol.textContent = "";
-        }
-
-        progressCounter.textContent = `${scanned}/${total} (${pct}%)`;
-        progressFill.style.width = `${pct}%`;
-      }
-
-      function clearPollTimer() {
-        if (pollTimerId !== null) {
-          clearTimeout(pollTimerId);
-          pollTimerId = null;
-        }
       }
 
       function setMarketStatus(sessionKeyOrLabel) {
@@ -1365,7 +1315,7 @@
         cardOrder.length = 0;
         cardsBySymbol.clear();
         cardDomBySymbol.clear();
-        // Keep quotes received during a scan until their eligible cards arrive.
+        // Clear cached live quotes only when explicitly requested.
         if (clearLiveQuotes) liveQuoteCards.clear();
       }
 
@@ -1399,29 +1349,10 @@
           if (Array.isArray(msg.cards)) {
             applyCardsSnapshot(msg.cards.filter((item) => activeSearchSymbol && String(item.symbol || "").toUpperCase() === activeSearchSymbol), false);
           }
-          renderProgress(msg.progress, Boolean(msg.scanning));
-          if (typeof msg.scanning === "boolean") {
-            isScanning = msg.scanning;
-            if (startScanBtn) startScanBtn.disabled = isScanning;
-          }
         } else if (msg.type === "card_removed") {
           if (msg.symbol) {
             removeCardElement(msg.symbol, false, false);
           }
-        } else if (msg.type === "scan_started") {
-          // Keep the last completed scan visible until the new scan snapshot arrives.
-          isScanning = true;
-          if (startScanBtn) startScanBtn.disabled = true;
-          renderProgress(
-            msg.progress || { active: true, phase: "market", message: "جاري الفحص", scanned_count: 0, total_count: 553, percent: 2 },
-            true
-          );
-        } else if (msg.type === "progress") {
-          if (typeof msg.scanning === "boolean") {
-            isScanning = msg.scanning;
-            if (startScanBtn) startScanBtn.disabled = isScanning;
-          }
-          renderProgress(msg.progress, isScanning);
         } else if (msg.type === "live_quote") {
           const symbol = String(msg.symbol || "").toUpperCase();
           const current = cardsBySymbol.get(symbol);
@@ -1455,15 +1386,7 @@
             // delayed card_update can never roll the displayed price backwards.
             upsertCardIncremental(msg.card);
           }
-        } else if (msg.type === "scan_finished" || msg.type === "scan_stopped") {
-          isStopping = false;
-          if (Array.isArray(msg.cards)) {
-            applyCardsSnapshot(msg.cards, true);
-          }
-          isScanning = false;
-          if (startScanBtn) startScanBtn.disabled = false;
-          clearPollTimer();
-          renderProgress(msg.progress, false);
+
         }
       }
 
@@ -1511,40 +1434,6 @@
           });
         } catch (_) {
           wsReconnectTimerId = setTimeout(connectWebSocket, 2500);
-        }
-      }
-
-      async function pollScanStatus() {
-        if (!isScanning) return;
-        const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), 12000);
-        try {
-          const response = await fetch("/api/status", { signal: controller.signal });
-          if (response.ok) {
-            const data = await response.json();
-            if (data.session) setMarketStatus(data.session);
-            if (Array.isArray(data.cards)) {
-              const completed = !data.scanning
-                && data.progress
-                && data.progress.phase === "completed";
-              applyCardsSnapshot(data.cards, Boolean(completed));
-            }
-            renderProgress(data.progress, Boolean(data.scanning));
-            if (!data.scanning) {
-              isScanning = false;
-              isStopping = false;
-              if (startScanBtn) startScanBtn.disabled = false;
-              clearPollTimer();
-              return;
-            }
-          }
-        } catch (_) {
-          // يتكرر الاستعلام تلقائياً طالما الفحص نشط
-        } finally {
-          clearTimeout(timer);
-        }
-        if (isScanning) {
-          pollTimerId = setTimeout(pollScanStatus, 1000);
         }
       }
 
@@ -1601,100 +1490,6 @@
         event.preventDefault();
         searchSymbol();
       });
-
-      async function triggerScan() {
-        if (isScanning) return;
-        isStopping = false;
-        isScanning = true;
-        if (startScanBtn) startScanBtn.disabled = true;
-        // Keep the previous completed scan visible until fresh results arrive.
-        // A fresh full scan is a new eligibility cycle: allow previously
-        // dismissed candidates to reappear if they qualify again.
-        dismissedSymbols.clear();
-        try {
-          localStorage.setItem(STORAGE_DISMISSED_KEY, "[]");
-        } catch (_) {}
-        renderProgress(
-          { active: true, phase: "market", message: "جاري الفحص", current_symbol: null, scanned_count: 0, total_count: 553, percent: 2 },
-          true
-        );
-        connectWebSocket();
-        clearPollTimer();
-        scanAbortController = new AbortController();
-        const reqTimeout = setTimeout(() => {
-          if (scanAbortController) scanAbortController.abort();
-        }, 15000);
-
-        try {
-          const response = await fetch("/api/scan", {
-            method: "POST",
-            signal: scanAbortController.signal
-          });
-          if (!response.ok) {
-            throw new Error(`HTTP ${response.status}`);
-          }
-          const data = await response.json();
-          if (data.session) {
-            setMarketStatus(data.session);
-          }
-          if (Array.isArray(data.cards)) {
-            applyCardsSnapshot(data.cards, false);
-          }
-          renderProgress(data.progress, Boolean(data.scanning));
-          if (data.scanning) {
-            pollTimerId = setTimeout(pollScanStatus, 1000);
-            return;
-          }
-        } catch (err) {
-          if (err.name !== "AbortError") {
-            const existingNote = cardsArea.querySelector(".empty-state");
-            if (!existingNote) {
-              const note = document.createElement("div");
-              note.className = "empty-state";
-              note.textContent = "تعذر الاتصال بخدمة الفحص حالياً.";
-              cardsArea.appendChild(note);
-            }
-          }
-        } finally {
-          clearTimeout(reqTimeout);
-          if (!pollTimerId && !isStopping) {
-            isScanning = false;
-            if (startScanBtn) startScanBtn.disabled = false;
-          }
-          scanAbortController = null;
-        }
-      }
-
-      async function stopScan() {
-        if (!isScanning || isStopping) return;
-        isStopping = true;
-        clearPollTimer();
-        isScanning = true;
-        if (startScanBtn) startScanBtn.disabled = true;
-        renderProgress(
-          { active: true, phase: "stopping", message: "جارٍ إيقاف الفحص...", current_symbol: null },
-          true
-        );
-        try {
-          const response = await fetch("/api/scan/stop", { method: "POST" });
-          if (response.ok) {
-            const data = await response.json();
-            renderProgress(data.progress, Boolean(data.scanning));
-            if (!data.scanning) {
-              isScanning = false;
-              isStopping = false;
-              if (startScanBtn) startScanBtn.disabled = false;
-            } else {
-              pollTimerId = setTimeout(pollScanStatus, 1000);
-            }
-          } else {
-            pollTimerId = setTimeout(pollScanStatus, 1000);
-          }
-        } catch (_) {
-          pollTimerId = setTimeout(pollScanStatus, 1000);
-        }
-      }
-
 
       // The server supplies the authoritative session from market_time.py.
       // Cards are loaded only after the user searches for a symbol.
