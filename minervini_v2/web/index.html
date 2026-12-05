@@ -1209,6 +1209,7 @@
           pVal,
           pChg,
           vVal,
+          vBars,
           statusPill,
           cMarketBadge: cMarket.badge,
           cStage1Badge: cStage1.badge,
@@ -1508,6 +1509,61 @@
         list.forEach((item) => upsertCardIncremental(item));
       }
 
+      function updateLivePriceField(symbol, msg) {
+        const price = Number(msg.price);
+        if (!symbol || !Number.isFinite(price) || price <= 0) return;
+        const cached = liveQuoteCards.get(symbol) || {};
+        cached.price = price;
+        cached.last_price = price;
+        cached.live_quote_timestamp = msg.timestamp || null;
+        liveQuoteCards.set(symbol, cached);
+        const item = cardsBySymbol.get(symbol);
+        if (item) {
+          item.price = price;
+          item.last_price = price;
+        }
+        const refs = cardDomBySymbol.get(symbol);
+        if (refs) {
+          const value = formatPrice(price);
+          if (refs.pVal.textContent !== value) refs.pVal.textContent = value;
+        }
+        persistCardsState();
+      }
+
+      function updateLiveVolumeField(symbol, msg) {
+        const volume = Number(msg.volume);
+        if (!symbol || !Number.isFinite(volume) || volume < 0) return;
+        const cached = liveQuoteCards.get(symbol) || {};
+        cached.volume = volume;
+        cached.last_volume = volume;
+        cached.live_quote_timestamp = msg.timestamp || null;
+        liveQuoteCards.set(symbol, cached);
+        const item = cardsBySymbol.get(symbol);
+        if (item) {
+          item.volume = volume;
+          item.last_volume = volume;
+        }
+        const refs = cardDomBySymbol.get(symbol);
+        if (refs) {
+          const value = formatVolume(volume);
+          if (refs.vVal.textContent !== value) refs.vVal.textContent = value;
+          // Mark the live volume display as refreshed without rebuilding the card.
+          refs.vBars.dataset.liveVolume = String(volume);
+        }
+        persistCardsState();
+      }
+
+      function updateLiveRangeField(symbol, field, msg) {
+        const value = Number(msg[field]);
+        if (!symbol || !Number.isFinite(value) || value <= 0) return;
+        const cached = liveQuoteCards.get(symbol) || {};
+        cached[field] = value;
+        cached.live_quote_timestamp = msg.timestamp || null;
+        liveQuoteCards.set(symbol, cached);
+        const item = cardsBySymbol.get(symbol);
+        if (item) item[field] = value;
+      }
+
       function handleWsMessage(rawText) {
         let msg;
         try {
@@ -1529,30 +1585,18 @@
           if (msg.symbol) {
             removeCardElement(msg.symbol, false, false);
           }
-        } else if (msg.type === "live_quote") {
+        } else if (msg.type === "live_price") {
           const symbol = String(msg.symbol || "").toUpperCase();
-          const current = cardsBySymbol.get(symbol);
-          const price = Number(msg.price);
-          if (symbol && Number.isFinite(price) && price > 0) {
-            // Cache every exchange tick, even if its card has not arrived yet.
-            // The next card/snapshot upsert merges these live fields.
-            const liveFields = { price, last_price: price };
-            if (msg.volume != null && Number.isFinite(Number(msg.volume))) {
-              liveFields.volume = Number(msg.volume);
-              liveFields.last_volume = Number(msg.volume);
-            }
-            liveQuoteCards.set(symbol, {
-              ...(liveQuoteCards.get(symbol) || {}),
-              ...liveFields,
-              live_quote_timestamp: msg.timestamp || null
-            });
-            if (current) {
-              upsertCardIncremental({ ...current, ...liveFields }, true);
-              console.info("BROWSER_CARD_PRICE_APPLIED", symbol, price, msg.timestamp || "");
-            } else {
-              console.info("BROWSER_LIVE_QUOTE_BUFFERED", symbol, price, msg.timestamp || "");
-            }
-          }
+          updateLivePriceField(symbol, msg);
+        } else if (msg.type === "live_volume") {
+          const symbol = String(msg.symbol || "").toUpperCase();
+          updateLiveVolumeField(symbol, msg);
+        } else if (msg.type === "live_high") {
+          updateLiveRangeField(String(msg.symbol || "").toUpperCase(), "high", msg);
+        } else if (msg.type === "live_low") {
+          updateLiveRangeField(String(msg.symbol || "").toUpperCase(), "low", msg);
+        } else if (msg.type === "live_open") {
+          updateLiveRangeField(String(msg.symbol || "").toUpperCase(), "open", msg);
         } else if (msg.type === "card_added" || msg.type === "card_update") {
           if (msg.card) {
             // A live card_update contains recalculated setup fields, not a
