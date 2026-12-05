@@ -456,13 +456,7 @@ class LiveEntryAlertMonitor:
         open_price: Optional[float] = None,
         **kwargs,
     ) -> EntryAlert:
-        market_session = kwargs.pop("session", None)
-        effective_kwargs = {
-            **self.default_kwargs,
-            **kwargs,
-            "market_session": market_session,
-        }
-
+        provided_session = kwargs.pop("session", None)
         live_df = self._build_live_df(
             timestamp=timestamp,
             price=price,
@@ -471,6 +465,12 @@ class LiveEntryAlertMonitor:
             volume=volume,
             open_price=open_price,
         )
+        market_session = provided_session or self.current_session
+        effective_kwargs = {
+            **self.default_kwargs,
+            **kwargs,
+            "market_session": market_session,
+        }
 
         alert = calculate_entry_alert(
             df=live_df,
