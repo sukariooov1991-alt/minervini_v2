@@ -133,6 +133,44 @@ def _detect_nearest_resistance(
     return _round_price(min(candidates), tick_size)
 
 
+def _merge_live_bar(
+    base_df: pd.DataFrame,
+    session_date: pd.Timestamp,
+    open_price: float,
+    high: float,
+    low: float,
+    price: float,
+    volume: float,
+) -> pd.DataFrame:
+    """
+    Merge a live quote into the daily bar without discarding a completed
+    Yahoo candle when monitoring starts during the same day's after-hours.
+    """
+    base = base_df
+    if session_date in base.index:
+        historical = base.loc[session_date]
+        if isinstance(historical, pd.DataFrame):
+            historical = historical.iloc[-1]
+        open_price = float(historical["open"])
+        high = max(high, float(historical["high"]), price, open_price)
+        low = min(low, float(historical["low"]), price, open_price)
+        volume = max(volume, float(historical["volume"]))
+        base = base.drop(index=session_date)
+
+    live_row = pd.DataFrame(
+        {
+            "open": [float(open_price)],
+            "high": [float(high)],
+            "low": [float(low)],
+            "close": [float(price)],
+            "volume": [float(volume)],
+        },
+        index=pd.DatetimeIndex([session_date], name="date"),
+    )
+    combined = pd.concat([base, live_row])
+    return combined[~combined.index.duplicated(keep="last")].sort_index()
+
+
 def calculate_entry_alert(
     df: pd.DataFrame,
     symbol: str = "SYMBOL",
@@ -358,19 +396,16 @@ class LiveEntryAlertMonitor:
             self.base_df = self.current_df.copy()
         self.current_session_date = ts
 
-        live_row = pd.DataFrame(
-            {
-                "open": [float(open_price) if open_price is not None else price],
-                "high": [high],
-                "low": [low],
-                "close": [price],
-                "volume": [volume],
-            },
-            index=pd.DatetimeIndex([ts], name="date"),
+        open_value = float(open_price) if open_price is not None else float(price)
+        combined = _merge_live_bar(
+            self.base_df,
+            ts,
+            open_value,
+            float(high),
+            float(low),
+            float(price),
+            float(volume),
         )
-
-        combined = pd.concat([self.base_df, live_row])
-        combined = combined[~combined.index.duplicated(keep="last")].sort_index()
         self.current_df = combined
         return combined
 
