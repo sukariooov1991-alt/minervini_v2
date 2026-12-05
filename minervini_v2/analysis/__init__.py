@@ -36,6 +36,8 @@ from .pipeline import (
     create_live_monitor,
 )
 
+from .trade_plan import generate_trade_plan
+
 
 __all__ = [
     "check_trend_template",
@@ -52,4 +54,5 @@ __all__ = [
     "LiveEntryAlertMonitor",
     "evaluate_stock",
     "create_live_monitor",
+    "generate_trade_plan",
 ]
