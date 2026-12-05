@@ -234,6 +234,32 @@ class LongbridgeLiveProvider:
                 sequence = int(raw_sequence)
             except (TypeError, ValueError):
                 sequence = None
+        previous_timestamp = self._latest_quote_timestamps.get(normalized)
+        # Timestamps are checked even when sequence is present so a delayed
+        # event from a prior session cannot reset the current session state.
+        if previous_timestamp is not None and timestamp < previous_timestamp:
+            logger.warning(
+                "LONGBRIDGE_OUT_OF_ORDER_QUOTE_IGNORED | symbol=%s | timestamp=%s | latest_timestamp=%s",
+                normalized, timestamp.isoformat(), previous_timestamp.isoformat(),
+            )
+            return None
+
+        local_timestamp = timestamp.astimezone(ZoneInfo("America/New_York"))
+        session_date = local_timestamp.date()
+        session = session_for_time(local_timestamp)
+        if session in {"OVERNIGHT", "MAINTENANCE"} and local_timestamp.hour >= 20:
+            session_date = next_trading_day(session_date)
+
+        previous_session_date = self._session_dates.get(normalized)
+        if previous_session_date is not None and previous_session_date != session_date:
+            # Sequence numbers can restart after a new trading session or a
+            # fresh quote stream. Reset the per-session ordering state while
+            # retaining the global timestamp guard above.
+            self._latest_fields[normalized] = {}
+            self._latest_quote_sequences.pop(normalized, None)
+            self._latest_quote_timestamps.pop(normalized, None)
+        self._session_dates[normalized] = session_date
+
         previous_sequence = self._latest_quote_sequences.get(normalized)
         if sequence is not None and previous_sequence is not None and sequence <= previous_sequence:
             logger.warning(
@@ -241,26 +267,9 @@ class LongbridgeLiveProvider:
                 normalized, sequence, previous_sequence,
             )
             return None
-
-        previous_timestamp = self._latest_quote_timestamps.get(normalized)
-        if sequence is None and previous_timestamp is not None and timestamp < previous_timestamp:
-            logger.warning(
-                "LONGBRIDGE_OUT_OF_ORDER_QUOTE_IGNORED | symbol=%s | timestamp=%s | latest_timestamp=%s",
-                normalized, timestamp.isoformat(), previous_timestamp.isoformat(),
-            )
-            return None
         if sequence is not None:
             self._latest_quote_sequences[normalized] = sequence
         self._latest_quote_timestamps[normalized] = timestamp
-
-        local_timestamp = timestamp.astimezone(ZoneInfo("America/New_York"))
-        session_date = local_timestamp.date()
-        session = session_for_time(local_timestamp)
-        if session in {"OVERNIGHT", "MAINTENANCE"} and local_timestamp.hour >= 20:
-            session_date = next_trading_day(session_date)
-        if self._session_dates.get(normalized) != session_date:
-            self._latest_fields[normalized] = {}
-            self._session_dates[normalized] = session_date
         fields = self._latest_fields.setdefault(normalized, {})
         canonical = self._symbol_aliases.get(normalized, self.canonical_symbol(normalized))
         event_meta = {"timestamp": timestamp.isoformat(), "session": session}
