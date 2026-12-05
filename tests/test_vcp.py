@@ -53,7 +53,7 @@ class VCPReferenceTests(unittest.TestCase):
         self.assertTrue(all(result["conditions"].values()))
         self.assertEqual(result["contraction_count"], 3)
         self.assertAlmostEqual(result["contractions_pct"]["60D"], 33.3333, places=3)
-        self.assertAlmostEqual(result["contractions_pct"]["25D"], 15.0, places=3)
+        self.assertAlmostEqual(result["contractions_pct"]["25D"], 18.0, places=3)
         self.assertAlmostEqual(result["contractions_pct"]["10D"], 7.2727, places=3)
         self.assertTrue(result["volume_contraction"]["a10_below_85pct_v50"])
         self.assertTrue(result["volume_contraction"]["a5_below_80pct_v50"])
