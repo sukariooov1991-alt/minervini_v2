@@ -46,6 +46,7 @@ class Stage1ReferenceTests(unittest.TestCase):
         self.assertTrue(result["conditions"]["quiet_volume"])
         self.assertNotIn("accumulation_present", result["conditions"])
         self.assertNotIn("accumulation_days", result)
+        self.assertNotIn("tangled_averages", result["conditions"])
         self.assertLess(result["volume_50"], result["volume_250"])
 
 
