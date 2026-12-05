@@ -36,9 +36,9 @@ def _prepare_ohlcv(data: Any) -> pd.DataFrame:
         frame[column] = pd.to_numeric(frame[column], errors="coerce")
     frame = frame.dropna(subset=list(required))
 
-    if len(frame) < 65:
+    if len(frame) < 61:
         raise ValueError(
-            f"At least 65 daily OHLCV bars are required; received {len(frame)}."
+            f"At least 61 daily OHLCV bars are required; received {len(frame)}."
         )
     if (frame[["open", "high", "low", "close"]] <= 0).any().any():
         raise ValueError("OHLC prices must be positive")
