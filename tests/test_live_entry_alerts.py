@@ -18,7 +18,7 @@ class LiveEntryAlertMonitorTests(unittest.TestCase):
             },
             index=index,
         )
-        monitor = LiveEntryAlertMonitor(frame, "TEST", setup_type="VCP")
+        monitor = LiveEntryAlertMonitor(frame, "TEST", setup_type="VCP", vcp_pivot_price=100.5, vcp_stop_price=99.5)
         alert = monitor.update_live(
             timestamp="2026-12-05T15:00:00Z",
             price=100.6,
@@ -52,7 +52,7 @@ class LiveEntryAlertMonitorTests(unittest.TestCase):
         self.assertFalse(below_threshold.volume_confirmed)
 
         frame.iloc[-1, frame.columns.get_loc("volume")] = 1500.0
-        above_threshold = calculate_entry_alert(frame, "TEST", setup_type="VCP")
+        above_threshold = calculate_entry_alert(frame, "TEST", setup_type="VCP", vcp_pivot_price=100.5, vcp_stop_price=99.5)
         self.assertTrue(above_threshold.volume_confirmed)
 
     def test_after_hours_tick_preserves_completed_regular_session_extremes(self):
