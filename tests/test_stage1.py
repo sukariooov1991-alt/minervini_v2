@@ -6,17 +6,35 @@ from minervini_v2.analysis.stage1 import find_prior_stage1_base
 
 
 class Stage1ReferenceTests(unittest.TestCase):
-    def test_stage1_uses_rolling_volume_averages_including_candidate_day(self):
-        index = pd.date_range("2025-01-01", periods=320, freq="B")
-        volume = [2000.0] * 250 + [1000.0] * 70
-        volume[300] = 1800.0
-        volume[310] = 1800.0
+
+    def test_300_bars_cannot_claim_to_have_checked_252_prior_bars(self):
+        index = pd.date_range("2025-01-01", periods=300, freq="B")
         frame = pd.DataFrame(
             {
-                "open": [99.5] * 320,
-                "high": [100.5] * 320,
-                "low": [99.5] * 320,
-                "close": [100.0] * 320,
+                "open": [99.5] * 300,
+                "high": [100.5] * 300,
+                "low": [99.5] * 300,
+                "close": [100.0] * 300,
+                "volume": [1000.0] * 300,
+            },
+            index=index,
+        )
+        result = find_prior_stage1_base(frame, lookback_bars=252)
+        self.assertFalse(result["passed"])
+        self.assertEqual(result["status"], "INSUFFICIENT_DATA")
+        self.assertIn("502 bars", result["reason"])
+
+    def test_stage1_uses_rolling_volume_averages_including_candidate_day(self):
+        index = pd.date_range("2025-01-01", periods=600, freq="B")
+        volume = [2000.0] * 250 + [1000.0] * 350
+        volume[580] = 1800.0
+        volume[590] = 1800.0
+        frame = pd.DataFrame(
+            {
+                "open": [99.5] * 600,
+                "high": [100.5] * 600,
+                "low": [99.5] * 600,
+                "close": [100.0] * 600,
                 "volume": volume,
             },
             index=index,
