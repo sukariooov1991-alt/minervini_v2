@@ -9,7 +9,7 @@ import pandas as pd
 
 
 def _yahoo_symbol(symbol: str) -> str:
-    value = str(symbol).strip()
+    value = str(symbol).strip().upper()
     if not value:
         raise ValueError("symbol must be a non-empty string")
     if value.upper().endswith(".US"):
