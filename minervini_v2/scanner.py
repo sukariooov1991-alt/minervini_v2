@@ -27,6 +27,7 @@ from minervini_v2.analysis import (
     create_live_monitor,
     calculate_entry_alert,
 )
+from minervini_v2.analysis.entry_alerts import _merge_live_bar
 from minervini_v2.data import (
     sync_symbol,
     LongbridgeLiveProvider,
@@ -108,18 +109,15 @@ class _WaitingCandidateMonitor:
         open_value = float(open_price) if open_price is not None else float(price)
         high_value = max(float(high), float(price), open_value)
         low_value = min(float(low), float(price), open_value)
-        live_row = pd.DataFrame(
-            {
-                "open": [open_value],
-                "high": [high_value],
-                "low": [low_value],
-                "close": [float(price)],
-                "volume": [float(volume)],
-            },
-            index=pd.DatetimeIndex([session_date], name="date"),
+        combined = _merge_live_bar(
+            self.base_df,
+            session_date,
+            open_value,
+            high_value,
+            low_value,
+            float(price),
+            float(volume),
         )
-        combined = pd.concat([self.base_df, live_row])
-        combined = combined[~combined.index.duplicated(keep="last")].sort_index()
         self.current_df = combined
 
         logger.info("LIVE_MONITOR_REEVALUATION_START | symbol=%s | price=%.6f | high=%.6f | low=%.6f | volume=%.0f | quote_time=%s | bars=%d", self.symbol, float(price), float(high), float(low), float(volume), timestamp, len(combined))
