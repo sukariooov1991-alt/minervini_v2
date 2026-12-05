@@ -2,7 +2,6 @@
 Historical data provider router.
 """
 
-import warnings
 import pandas as pd
 
 from .yahoo_provider import fetch_yahoo
