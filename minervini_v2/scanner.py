@@ -286,7 +286,7 @@ class MinerviniScanner:
             result["market_filter"] = dict(self.market_status)
         return dict(self.market_status)
 
-    def _record_card_order_if_eligible(self, canonical: str, result: Dict[str, Any]) -> None:
+    def _record_card_order(self, canonical: str, result: Dict[str, Any]) -> None:
         # Diagnostic mode: every manually searched symbol gets a card, even
         # when it fails a strategy gate or its data/analysis is incomplete.
         if canonical not in self._dismissed_symbols and canonical not in self._card_order:
@@ -333,7 +333,7 @@ class MinerviniScanner:
             }
         result["market_filter"] = dict(self.market_status)
         self.results[canonical] = result
-        self._record_card_order_if_eligible(canonical, result)
+        self._record_card_order(canonical, result)
         if (
             result.get("stage") not in {"WAITING", "READY_FOR_LIVE_MONITORING"}
             and canonical in self.live_monitors
