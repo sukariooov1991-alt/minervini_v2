@@ -91,5 +91,96 @@ class LongbridgeQuoteDispatchTests(unittest.TestCase):
         self.assertEqual(len(raw_quotes), 2)
 
 
+    def test_volume_only_push_is_dispatched_and_recalculates_with_cached_price(self):
+        volumes = []
+        alerts = []
+        monitor = FakeMonitor()
+        provider = LongbridgeLiveProvider(
+            on_alert=lambda symbol, alert: alerts.append((symbol, alert))
+        )
+        provider.on_volume = lambda symbol, payload: volumes.append((symbol, payload))
+        provider.register_monitor("AAPL", monitor)
+
+        provider.dispatch_quote(
+            "AAPL.US",
+            SimpleNamespace(
+                last_done="100.50",
+                timestamp=datetime(2026, 3, 25, 15, 0, tzinfo=timezone.utc),
+                open="100.00",
+                high="101.00",
+                low="99.00",
+                volume=1000,
+            ),
+        )
+        provider.dispatch_quote(
+            "AAPL.US",
+            SimpleNamespace(
+                timestamp=datetime(2026, 3, 25, 15, 1, tzinfo=timezone.utc),
+                volume=1250,
+            ),
+        )
+
+        self.assertEqual(len(volumes), 1)
+        self.assertEqual(volumes[0][0], "AAPL")
+        self.assertEqual(volumes[0][1]["volume"], 1250.0)
+        self.assertEqual(len(monitor.updates), 2)
+        self.assertEqual(monitor.updates[-1]["price"], 100.5)
+        self.assertEqual(monitor.updates[-1]["volume"], 1250.0)
+        self.assertEqual(alerts[-1][0], "AAPL")
+
+    def test_price_and_volume_callbacks_are_independent(self):
+        prices = []
+        volumes = []
+        provider = LongbridgeLiveProvider()
+        provider.on_price = lambda symbol, payload: prices.append((symbol, payload))
+        provider.on_volume = lambda symbol, payload: volumes.append((symbol, payload))
+
+        provider.dispatch_quote(
+            "MSFT.US",
+            SimpleNamespace(
+                last_done="420.25",
+                timestamp=datetime(2026, 3, 25, 15, 0, tzinfo=timezone.utc),
+            ),
+        )
+        provider.dispatch_quote(
+            "MSFT.US",
+            SimpleNamespace(
+                volume=250000,
+                timestamp=datetime(2026, 3, 25, 15, 1, tzinfo=timezone.utc),
+            ),
+        )
+
+        self.assertEqual(len(prices), 1)
+        self.assertEqual(prices[0][1]["price"], 420.25)
+        self.assertEqual(len(volumes), 1)
+        self.assertEqual(volumes[0][1]["volume"], 250000.0)
+
+    def test_subscribe_many_batches_unique_symbols_once(self):
+        class FakeContext:
+            def __init__(self):
+                self.subscribe_calls = []
+
+            def subscribe(self, symbols, sub_types):
+                self.subscribe_calls.append((list(symbols), list(sub_types)))
+
+        provider = LongbridgeLiveProvider()
+        context = FakeContext()
+        provider._context = context
+        provider._sub_type = "Quote"
+        provider.register_monitor("AAPL", FakeMonitor())
+        provider.register_monitor("NVDA", FakeMonitor())
+
+        accepted = provider.subscribe_many(["AAPL", "NVDA", "AAPL"])
+
+        self.assertEqual(set(accepted), {"AAPL", "NVDA"})
+        self.assertEqual(len(context.subscribe_calls), 1)
+        self.assertEqual(
+            context.subscribe_calls[0][0],
+            ["AAPL.US", "NVDA.US"],
+        )
+        provider.subscribe_many(["AAPL", "NVDA"])
+        self.assertEqual(len(context.subscribe_calls), 1)
+
+
 if __name__ == "__main__":
     unittest.main()
