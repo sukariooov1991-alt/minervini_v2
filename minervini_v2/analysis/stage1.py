@@ -131,13 +131,16 @@ def find_prior_stage1_base(
     spread_150 = (sma150 - sma200).abs() / sma200
     tangled_averages = (spread_50 <= 0.04) & (spread_150 <= 0.03)
 
-    prior_volume_50 = volume.shift(1).rolling(50, min_periods=50).mean()
-    prior_volume_250 = volume.shift(1).rolling(250, min_periods=250).mean()
-    quiet_volume = prior_volume_50 < prior_volume_250
+    # Match the supplied Stage 1 reference: Vol_50 includes the
+    # evaluated session, and quiet volume compares it with the trailing
+    # 250-session average at that same session.
+    volume_50 = volume.rolling(50, min_periods=50).mean()
+    volume_250 = volume.rolling(250, min_periods=250).mean()
+    quiet_volume = volume_50 < volume_250
 
     accumulation_day = (
         (close > data["open"])
-        & (volume > 1.7 * prior_volume_50)
+        & (volume > 1.7 * volume_50)
     )
     accumulation_count = accumulation_day.astype(int).rolling(
         65, min_periods=65
@@ -215,8 +218,8 @@ def find_prior_stage1_base(
             2,
         ),
         "accumulation_days": int(accumulation_count.loc[base_index]),
-        "volume_50_prior": _rounded(prior_volume_50, base_index),
-        "volume_250_prior": _rounded(prior_volume_250, base_index),
+        "volume_50": _rounded(volume_50, base_index),
+        "volume_250": _rounded(volume_250, base_index),
         "conditions": base_conditions,
     }
 
