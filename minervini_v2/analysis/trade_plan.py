@@ -27,6 +27,9 @@ def _prepare_trade_data(df: pd.DataFrame) -> pd.DataFrame:
 
     data = df[[aliases[column] for column in _REQUIRED]].copy()
     data.columns = list(_REQUIRED)
+    if isinstance(data.index, pd.DatetimeIndex):
+        data = data.sort_index()
+        data = data[~data.index.duplicated(keep="last")]
     for column in _REQUIRED:
         data[column] = pd.to_numeric(data[column], errors="coerce")
     data = data.dropna(subset=list(_REQUIRED))
