@@ -1645,6 +1645,27 @@
         if (item) item[field] = value;
       }
 
+      function resetLiveQuoteCardsForSession() {
+        // A quote from the previous market session is no longer a live value.
+        // Fall back to the last completed daily candle until this session sends
+        // fresh Longbridge fields.
+        liveQuoteCards.clear();
+        cardsBySymbol.forEach((item, symbol) => {
+          const resetItem = { ...item };
+          LIVE_QUOTE_FIELDS.forEach((key) => { delete resetItem[key]; });
+          if (resetItem.reference_price != null) {
+            resetItem.price = resetItem.reference_price;
+          }
+          if (resetItem.reference_volume != null) {
+            resetItem.volume = resetItem.reference_volume;
+          }
+          cardsBySymbol.set(symbol, resetItem);
+          const refs = cardDomBySymbol.get(symbol);
+          if (refs) updateCardInPlace(refs, resetItem);
+        });
+        persistCardsState();
+      }
+
       function handleWsMessage(rawText) {
         let msg;
         try {
@@ -1658,6 +1679,7 @@
 
         if (msg.type === "market_session") {
           if (msg.session) setMarketStatus(msg.session);
+          resetLiveQuoteCardsForSession();
         } else if (msg.type === "snapshot") {
           if (Array.isArray(msg.cards)) {
             applyCardsSnapshot(msg.cards, false);
