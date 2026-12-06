@@ -804,6 +804,77 @@
       .entry-footer { grid-template-columns: repeat(3, minmax(0, 1fr)); }
     }
 
+  
+    /* Ordered analysis path: Stage 1 → Trend Template → entry models. */
+    .criteria-row {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      padding: 9px;
+      border: 1px solid var(--border-soft);
+      border-radius: 10px;
+      background: #fff;
+    }
+    .criteria-row::before {
+      content: "مراحل التحليل المستمر";
+      display: block;
+      color: var(--text-main);
+      font-size: .76rem;
+      font-weight: 800;
+      padding: 0 1px 3px;
+    }
+    .criterion-box {
+      display: flex;
+      flex-direction: row;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      width: 100%;
+      min-height: 38px;
+      padding: 6px 8px;
+      border: 1px solid var(--border-soft);
+      border-radius: 8px;
+      background: #f8faff;
+    }
+    .criterion-head {
+      align-items: flex-start;
+      text-align: right;
+      gap: 2px;
+      min-width: 0;
+    }
+    .criterion-title {
+      font-size: .7rem;
+      line-height: 1.3;
+      white-space: normal;
+    }
+    .criterion-sub {
+      font-size: .59rem;
+      line-height: 1.25;
+      white-space: normal;
+    }
+    .mini-badge {
+      flex: 0 0 auto;
+      padding: 4px 7px;
+      font-size: .62rem;
+      line-height: 1.2;
+    }
+    .criterion-box[data-kind="market"] {
+      margin-top: 3px;
+      border-style: dashed;
+      background: #fffdf7;
+    }
+    .criterion-box[data-kind="market"] .criterion-title::before {
+      content: "تنبيه: ";
+      color: var(--accent-amber-text);
+    }
+    @media (max-width: 420px) {
+      .criteria-row { display: flex; flex-direction: column; gap: 5px; }
+      .criterion-box { min-height: 36px; padding: 5px 7px; }
+      .criterion-title { font-size: .66rem; }
+      .criterion-sub { font-size: .56rem; }
+      .mini-badge { font-size: .59rem; padding: 4px 6px; }
+    }
+
   </style>
 </head>
 <body>
@@ -974,9 +1045,10 @@
         return wrap;
       }
 
-      function createCriterionBox(title, subtitle) {
+      function createCriterionBox(title, subtitle, kind) {
         const box = document.createElement("div");
         box.className = "criterion-box";
+        if (kind) box.dataset.kind = kind;
 
         const head = document.createElement("div");
         head.className = "criterion-head";
@@ -1118,17 +1190,18 @@
         const criteriaRow = document.createElement("div");
         criteriaRow.className = "criteria-row";
 
-        const cMarket = createCriterionBox("حالة السوق", "Market Status", "market");
-        const cStage1 = createCriterionBox("Stage 1", "Prior Stage 1 Base", "stage1");
-        const cTrend = createCriterionBox("Trend Template", "Trend Template", "trend");
-        const cVcp = createCriterionBox("VCP", "VCP", "vcp");
-        const cPullback = createCriterionBox("Pullback", "Pullback", "pullback");
+        const cStage1 = createCriterionBox("المرحلة الأولى", "تكوين قاعدة Stage 1", "stage1");
+        const cTrend = createCriterionBox("قالب الاتجاه", "شروط المرحلة الثانية — 7 شروط", "trend");
+        const cVcp = createCriterionBox("نموذج الانكماش VCP", "التحقق من نموذج الدخول", "vcp");
+        const cPullback = createCriterionBox("نموذج التراجع Pullback", "التحقق من نموذج الدخول", "pullback");
+        const cMarket = createCriterionBox("حالة السوق", "تنبيه عام — لا يمنع تأهل السهم", "market");
 
-        criteriaRow.appendChild(cMarket.box);
+        criteriaRow.setAttribute("aria-label", "مراحل التحليل المستمر");
         criteriaRow.appendChild(cStage1.box);
         criteriaRow.appendChild(cTrend.box);
         criteriaRow.appendChild(cVcp.box);
         criteriaRow.appendChild(cPullback.box);
+        criteriaRow.appendChild(cMarket.box);
 
         const footer = document.createElement("div");
         footer.className = "entry-footer";
@@ -1148,7 +1221,7 @@
         const diagnosticDetails = document.createElement("details");
         diagnosticDetails.className = "diagnostic-details";
         const diagnosticDetailsLabel = document.createElement("summary");
-        diagnosticDetailsLabel.textContent = "تفاصيل أسباب الفلاتر";
+        diagnosticDetailsLabel.textContent = "تفاصيل كل مرحلة وأسباب النتيجة";
         const diagnosticList = document.createElement("ul");
         diagnosticDetails.appendChild(diagnosticDetailsLabel);
         diagnosticDetails.appendChild(diagnosticList);
@@ -1315,25 +1388,28 @@
 
         const stage1Ok = item.stage1_ok === true;
         const stage1BadgeCls = `mini-badge ${stage1Ok ? "ok" : "no"}`;
-        const stage1BadgeTxt = item.stage1_label || (stage1Ok ? "قاعدة سابقة ✓" : "غير مؤكد");
+        const stage1BadgeTxt = stage1Ok ? "اجتاز ✓" : (item.stage1_label ? translateDiagnosticText(item.stage1_label) : "لم يجتز");
         if (refs.cStage1Badge.className !== stage1BadgeCls) refs.cStage1Badge.className = stage1BadgeCls;
         if (refs.cStage1Badge.textContent !== stage1BadgeTxt) refs.cStage1Badge.textContent = stage1BadgeTxt;
 
-        const trendOk = item.trend_ok !== false;
+        const trendOk = item.trend_ok === true;
+        const trendChecks = Object.values(item.trend_criteria || {});
+        const trendPassedCount = trendChecks.filter(value => value === true).length;
+        const trendTotalCount = trendChecks.length || 7;
         const tBadgeCls = `mini-badge ${trendOk ? "ok" : "no"}`;
-        const tBadgeTxt = item.trend_label || (trendOk ? "متوافق ✓" : "غير مكتمل");
+        const tBadgeTxt = `${trendPassedCount}/${trendTotalCount} — ${trendOk ? "اجتاز ✓" : "لم يجتز"}`;
         if (refs.cTrendBadge.className !== tBadgeCls) refs.cTrendBadge.className = tBadgeCls;
         if (refs.cTrendBadge.textContent !== tBadgeTxt) refs.cTrendBadge.textContent = tBadgeTxt;
 
         const vcpOk = item.vcp_ok === true || item.setup_path === "VCP_PATH";
         const vBadgeCls = `mini-badge ${vcpOk ? "ok" : item.diagnostic_only ? "no" : "wait"}`;
-        const vBadgeTxt = item.vcp_label || (vcpOk ? "متوافق ✓" : "انتظار");
+        const vBadgeTxt = vcpOk ? "اكتمل ✓" : (item.diagnostic_only ? "لم يجتز" : (item.vcp_label ? translateDiagnosticText(item.vcp_label) : "قيد الانتظار"));
         if (refs.cVcpBadge.className !== vBadgeCls) refs.cVcpBadge.className = vBadgeCls;
         if (refs.cVcpBadge.textContent !== vBadgeTxt) refs.cVcpBadge.textContent = vBadgeTxt;
 
         const pullbackOk = item.pullback_ok === true || item.setup_path === "PULLBACK_PATH";
         const pBadgeCls = `mini-badge ${pullbackOk ? "ok" : item.diagnostic_only ? "no" : "wait"}`;
-        const pBadgeTxt = item.pullback_label || (pullbackOk ? "متوافق ✓" : "انتظار");
+        const pBadgeTxt = pullbackOk ? "اكتمل ✓" : (item.diagnostic_only ? "لم يجتز" : (item.pullback_label ? translateDiagnosticText(item.pullback_label) : "قيد الانتظار"));
         if (refs.cPullbackBadge.className !== pBadgeCls) refs.cPullbackBadge.className = pBadgeCls;
         if (refs.cPullbackBadge.textContent !== pBadgeTxt) refs.cPullbackBadge.textContent = pBadgeTxt;
 
