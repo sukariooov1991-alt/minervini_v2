@@ -503,15 +503,6 @@
       text-align: center;
     }
 
-    .criterion-icon {
-      width: 16px;
-      height: 16px;
-      color: var(--accent-blue-text);
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-    }
-
     .criterion-title {
       font-size: 0.69rem;
       font-weight: 700;
@@ -739,7 +730,6 @@
     }
     .criterion-box:nth-child(5) { grid-column: 1 / -1; }
     .criterion-head { gap: 0; }
-    .criterion-icon { display: none; }
     .criterion-title { font-size: .5rem; line-height: 1; }
     .criterion-sub { font-size: .4rem; line-height: 1; }
     .mini-badge { padding: 1px 3px; font-size: .44rem; line-height: 1; gap: 1px; }
@@ -798,8 +788,7 @@
       .delete-btn { width: 21px; height: 21px; }
       .criteria-row { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; }
       .criterion-box { min-height: 31px; padding: 2px; }
-      .criterion-icon { display: none; }
-      .criterion-title { font-size: .47rem; }
+        .criterion-title { font-size: .47rem; }
       .criterion-sub { font-size: .38rem; }
       .mini-badge { font-size: .42rem; padding: 1px 2px; }
       .entry-footer { gap: 3px; padding: 4px; }
@@ -875,10 +864,6 @@
       const LIVE_QUOTE_FIELDS = [
         "price", "last_price", "change", "change_pct", "change_text",
         "volume", "last_volume"
-      ];
-      const LIVE_CARD_FIELDS = [
-        ...LIVE_QUOTE_FIELDS, "stop_loss", "entry_zone_low",
-        "entry_zone_high", "entry_zone", "target", "target_2", "target_3"
       ];
       const dismissedSymbols = new Set();
 
@@ -1453,31 +1438,20 @@
         });
       }
 
-      function upsertCardIncremental(item, isLiveQuote = false) {
+      function upsertCardIncremental(item) {
         if (!item || typeof item !== "object") return;
         const symbol = String(item.symbol || "AAPL").toUpperCase();
         if (dismissedSymbols.has(symbol)) return;
 
         cardsArea.querySelectorAll(".empty-state").forEach((node) => node.remove());
         const nextItem = { ...item };
-        if (isLiveQuote) {
-          const liveFields = {};
-          LIVE_CARD_FIELDS.forEach((key) => {
-            if (Object.prototype.hasOwnProperty.call(item, key)) {
-              liveFields[key] = item[key];
-            }
-          });
-          const previousLive = liveQuoteCards.get(symbol) || {};
-          liveQuoteCards.set(symbol, { ...previousLive, ...liveFields });
+        const latestLive = liveQuoteCards.get(symbol);
+        if (latestLive) {
+          Object.assign(nextItem, latestLive);
         } else {
-          const latestLive = liveQuoteCards.get(symbol);
-          if (latestLive) {
-            Object.assign(nextItem, latestLive);
-          } else {
-            // Keep the last saved technical plan, but never present a persisted
-            // price or volume as a fresh live quote after a page reload.
-            LIVE_QUOTE_FIELDS.forEach((key) => { delete nextItem[key]; });
-          }
+          // Keep the last saved technical plan, but never present a persisted
+          // price or volume as a fresh live quote after a page reload.
+          LIVE_QUOTE_FIELDS.forEach((key) => { delete nextItem[key]; });
         }
         cardsBySymbol.set(symbol, nextItem);
 
