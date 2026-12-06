@@ -1434,7 +1434,7 @@
 
         const vcpOk = item.vcp_ok === true || item.setup_path === "VCP_PATH";
         const vBadgeCls = `mini-badge ${vcpOk ? "ok" : item.diagnostic_only ? "no" : "wait"}`;
-        const vBadgeTxt = vcpOk ? "اكتمل ✓" : (item.diagnostic_only ? "لم يجتز" : (item.vcp_label ? translateDiagnosticText(item.vcp_label) : "قيد الانتظار"));
+        const vBadgeTxt = vcpOk ? "تحقق ✓" : "لم يتحقق";
         if (refs.cVcpBadge.className !== vBadgeCls) refs.cVcpBadge.className = vBadgeCls;
         if (refs.cVcpBadge.textContent !== vBadgeTxt) refs.cVcpBadge.textContent = vBadgeTxt;
 
