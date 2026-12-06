@@ -85,6 +85,30 @@ class DiagnosticVisibilityTests(unittest.TestCase):
         finally:
             scanner.close()
 
+    def test_diagnostic_card_keeps_last_completed_daily_close_and_volume(self):
+        scanner = MinerviniScanner()
+        try:
+            scanner.results["TEST"] = {
+                "symbol": "TEST",
+                "stage": "TREND_TEMPLATE_FAILED",
+                "diagnostic_only": True,
+                "reason": "Trend Template score 3/7",
+                "stage1": {"passed": False, "status": "INSUFFICIENT_DATA", "reason": "Need more bars"},
+                "trend_template": {"passed": False, "score": 3, "total_criteria": 7, "score_text": "3/7"},
+                "vcp": {"is_vcp": False, "pattern_state": "NO_VCP_DETECTED", "reason": "No contraction"},
+                "pullback": {"pullback_active": False, "resume_signal": False, "resume_reason": "No pullback signal"},
+                "market_filter": {"regime": "UNKNOWN", "market_favorable": False},
+            }
+            scanner._stock_data["TEST"] = self.frame
+            card = scanner.build_card_for_symbol("TEST")
+            self.assertEqual(card["reference_price"], 100.0)
+            self.assertEqual(card["reference_volume"], 1000.0)
+            self.assertEqual(card["price"], 100.0)
+            self.assertEqual(card["volume"], 1000.0)
+            self.assertTrue(card["reference_date"])
+        finally:
+            scanner.close()
+
     def test_data_error_also_produces_an_explicit_card(self):
         scanner = MinerviniScanner()
         try:
