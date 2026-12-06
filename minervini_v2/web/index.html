@@ -856,14 +856,6 @@
       font-weight: 800;
       z-index: 1;
     }
-    .criterion-box:not([data-kind="market"])::after {
-      content: "";
-      position: absolute;
-      right: 20px;
-      bottom: -8px;
-      height: 7px;
-      border-right: 2px solid #cbd5e1;
-    }
     .criterion-box[data-kind="market"] {
       margin-top: 1px;
       border-style: dashed;
@@ -902,10 +894,11 @@
     }
     @media (max-width: 420px) {
       .criteria-row { display: flex; flex-direction: column; gap: 5px; }
-      .criterion-box { min-height: 36px; padding: 5px 7px; }
-      .criterion-title { font-size: .66rem; }
-      .criterion-sub { font-size: .56rem; }
-      .mini-badge { font-size: .59rem; padding: 4px 6px; }
+      .criterion-box { min-height: 46px; padding: 6px 9px 6px 9px; }
+      .criterion-head { flex: 1 1 auto; min-width: 0; padding-right: 31px; }
+      .criterion-title { font-size: .72rem; line-height: 1.35; }
+      .criterion-sub { font-size: .6rem; line-height: 1.3; }
+      .mini-badge { font-size: .62rem; padding: 4px 7px; }
     }
 
   </style>
@@ -1382,7 +1375,8 @@
           .replaceAll("Pullback", "التراجع")
           .replaceAll("VCP", "الانكماش السعري");
         // Do not expose raw English internals if a new diagnostic is added later.
-        if (/[A-Za-z]{3,}/.test(text)) return "تفاصيل فنية إضافية: " + text.replace(/[A-Za-z_]{3,}/g, "مصطلح فني");
+        // Hide untranslated internal diagnostics instead of showing a vague technical placeholder.
+        if (/[A-Za-z]{3,}/.test(text)) return "";
         return text;
       }
 
