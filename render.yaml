@@ -7,3 +7,7 @@ services:
     envVars:
       - key: LONGBRIDGE_ENABLE_OVERNIGHT
         value: "true"
+      - key: MINERVINI_USERNAME
+        sync: false
+      - key: MINERVINI_PASSWORD
+        sync: false
