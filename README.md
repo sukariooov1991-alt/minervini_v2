@@ -51,4 +51,11 @@ python -m minervini_v2.server
 ## النشر على Render
 1. ارفع محتويات المستودع إلى GitHub.
 2. أنشئ خدمة **Web Service** على Render واربطها بمستودع GitHub.
-3. سيقرأ Render إعدادات `render.yaml` تلقائياً (`pip install -r requirements.txt` و`python -m minervini_v2.server`).
+3. يستخدم Render ملف `render.yaml` لتشغيل البناء عبر `Dockerfile`، ويثبت الاعتماديات من `requirements.txt` ثم يشغّل `python -m minervini_v2.server`.
+
+### حماية لوحة التحكم
+الخادم يدعم مصادقة HTTP Basic اختيارية. لحماية الموقع العام، أضف متغيرَي البيئة التاليين في Render (من دون وضع كلمات المرور في المستودع):
+- `MINERVINI_USERNAME`: اسم مستخدم تختاره.
+- `MINERVINI_PASSWORD`: كلمة مرور طويلة وفريدة.
+
+يجب ضبط المتغيرين معاً. عند ضبطهما، يطلب المتصفح بيانات الدخول وتُحمى الصفحة وواجهات API ومصافحة WebSocket. إذا لم يكونا مضبوطين، تبقى المصادقة معطلة ويظهر تحذير واضح في سجل الخادم.

@@ -236,10 +236,7 @@ class _WaitingCandidateMonitor:
             return result
 
         if result.get("stage") not in {"WAITING", "READY_FOR_LIVE_MONITORING"}:
-            self.scanner.live_monitors.pop(self.symbol, None)
-            result["live_monitor_created"] = False
-            self.scanner.longbridge.unregister_monitor(self.symbol)
-            self.scanner.longbridge.unsubscribe(self.symbol)
+            self.scanner.stop_live_monitoring(self.symbol)
 
         return result
 

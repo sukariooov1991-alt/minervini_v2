@@ -172,28 +172,39 @@ class LongbridgeLiveProvider:
             symbol for symbol in normalized_symbols
             if symbol in self._subscribed_symbols
         ]
+        failures = []
         if self._context is None:
             self._subscribed_symbols.difference_update(normalized_symbols)
         else:
             logger = logging.getLogger("minervini_v2.longbridge")
+            failures = []
             for offset in range(0, len(pending), 500):
                 batch = pending[offset:offset + 500]
                 try:
                     self._context.unsubscribe(batch, [self._sub_type])
                 except Exception as exc:
-                    logger.warning(
-                        "تعذر إلغاء اشتراكات الأسهم اللحظية | الموقع: LongbridgeLiveProvider.unsubscribe_many | الرموز: %s | السبب: %s",
+                    failures.append((batch, exc))
+                    logger.exception(
+                        "LONGBRIDGE_UNSUBSCRIBE_FAILED | symbols=%s",
                         ",".join(batch),
-                        exc,
                     )
                 else:
                     self._subscribed_symbols.difference_update(batch)
+
         for normalized in normalized_symbols:
             if normalized not in self._subscribed_symbols:
                 self._latest_fields.pop(normalized, None)
                 self._session_dates.pop(normalized, None)
                 self._latest_quote_timestamps.pop(normalized, None)
                 self._latest_quote_sequences.pop(normalized, None)
+
+        if self._context is not None and failures:
+            failed_symbols = [
+                symbol for batch, _exc in failures for symbol in batch
+            ]
+            raise RuntimeError(
+                "Longbridge failed to unsubscribe: " + ", ".join(failed_symbols)
+            ) from failures[0][1]
 
     def _on_quote(self, symbol: str, event: object) -> None:
         logger = logging.getLogger("minervini_v2.longbridge")

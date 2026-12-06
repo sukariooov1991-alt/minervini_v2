@@ -204,6 +204,23 @@ class LongbridgeQuoteDispatchTests(unittest.TestCase):
 
         self.assertEqual(prices, [100.25, 101.0])
 
+    def test_unsubscribe_failure_is_reported_and_subscription_is_retained(self):
+        class FakeContext:
+            def unsubscribe(self, symbols, sub_types):
+                raise RuntimeError("provider unavailable")
+
+        provider = LongbridgeLiveProvider()
+        provider._context = FakeContext()
+        provider._sub_type = "Quote"
+        provider._subscribed_symbols.add("AAPL.US")
+
+        with self.assertRaisesRegex(RuntimeError, "AAPL.US"):
+            provider.unsubscribe("AAPL")
+
+        # Keep local state truthful so the app does not claim that the
+        # provider released a subscription which it failed to cancel.
+        self.assertIn("AAPL.US", provider._subscribed_symbols)
+
     def test_subscribe_many_batches_unique_symbols_once(self):
         class FakeContext:
             def __init__(self):

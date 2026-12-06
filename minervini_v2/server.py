@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import hmac
 import json
 import logging
 import os
@@ -317,7 +318,7 @@ class ScannerAppState:
         with self._lock:
             cached = self._latest_live_quotes.setdefault(canonical, {})
             cached[field] = numeric_value
-            cached["timestamp"] = message["timestamp"]
+            cached.setdefault("field_timestamps", {})[field] = message["timestamp"]
             cached["session"] = message["session"]
         logger.info(
             "SERVER_LIVE_FIELD_FORWARDED | symbol=%s | field=%s | value=%s | timestamp=%s",
@@ -357,7 +358,7 @@ class ScannerAppState:
                         "live": True,
                         "symbol": symbol,
                         field: cached[field],
-                        "timestamp": cached.get("timestamp"),
+                        "timestamp": (cached.get("field_timestamps") or {}).get(field),
                         "session": cached.get("session", self.current_session()),
                     })
         return messages
@@ -388,7 +389,13 @@ class ScannerAppState:
         with self._lock:
             if session == self._last_session:
                 return
+            previous_session = self._last_session
             self._last_session = session
+            if previous_session is not None:
+                # Never replay a quote from a different market session as if
+                # it were current. Cards retain their independent daily-close
+                # reference values as the fallback until fresh ticks arrive.
+                self._latest_live_quotes.clear()
         self.ws_hub.broadcast({"type": "market_session", "session": session})
 
     def _decorate_card_with_ai(self, card: Dict[str, Any], symbol: str) -> Dict[str, Any]:
@@ -657,6 +664,39 @@ def create_handler(state: ScannerAppState) -> Callable[..., SimpleHTTPRequestHan
         def __init__(self, *args, **kwargs):
             super().__init__(*args, directory=WEB_DIR, **kwargs)
 
+        def _authorized(self) -> bool:
+            username = os.environ.get("MINERVINI_USERNAME")
+            password = os.environ.get("MINERVINI_PASSWORD")
+            # Authentication is opt-in so existing deployments remain
+            # available until both credentials are configured in Render.
+            if not username or not password:
+                return True
+
+            header = self.headers.get("Authorization", "")
+            scheme, _, encoded = header.partition(" ")
+            supplied_user = ""
+            supplied_password = ""
+            if scheme.lower() == "basic" and encoded:
+                try:
+                    decoded = base64.b64decode(encoded, validate=True).decode("utf-8")
+                    supplied_user, separator, supplied_password = decoded.partition(":")
+                    if not separator:
+                        supplied_user = supplied_password = ""
+                except (ValueError, UnicodeDecodeError):
+                    supplied_user = supplied_password = ""
+
+            valid_user = hmac.compare_digest(supplied_user, username)
+            valid_password = hmac.compare_digest(supplied_password, password)
+            if valid_user and valid_password:
+                return True
+
+            self.send_response(401)
+            self.send_header("WWW-Authenticate", 'Basic realm="Minervini Scanner", charset="UTF-8"')
+            self.send_header("Content-Length", "0")
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            return False
+
         def _send_json(self, payload: Dict[str, Any], status: int = 200) -> None:
             raw = json.dumps(payload, ensure_ascii=False, default=str).encode("utf-8")
             self.send_response(status)
@@ -675,6 +715,8 @@ def create_handler(state: ScannerAppState) -> Callable[..., SimpleHTTPRequestHan
             super().end_headers()
 
         def do_GET(self) -> None:
+            if not self._authorized():
+                return
             path = self.path.split("?", 1)[0]
             if path == "/ws":
                 upgrade = (self.headers.get("Upgrade") or "").lower()
@@ -691,6 +733,8 @@ def create_handler(state: ScannerAppState) -> Callable[..., SimpleHTTPRequestHan
             return super().do_GET()
 
         def do_POST(self) -> None:
+            if not self._authorized():
+                return
             path = self.path.split("?", 1)[0]
             if path == "/api/analyze":
                 try:
@@ -787,6 +831,10 @@ def run_server(host: str = "0.0.0.0", port: int | None = None) -> None:
     if port is None:
         port = int(os.environ.get("PORT", "8000"))
     state = ScannerAppState()
+    if not (os.environ.get("MINERVINI_USERNAME") and os.environ.get("MINERVINI_PASSWORD")):
+        logger.warning(
+            "HTTP_AUTH_DISABLED | configure MINERVINI_USERNAME and MINERVINI_PASSWORD to protect the public dashboard"
+        )
     server = ThreadingHTTPServer((host, port), create_handler(state))
     server.daemon_threads = True
     logger.info("تشغيل خادم Minervini و WebSocket | الموقع: run_server | العنوان: http://%s:%s", host, port)

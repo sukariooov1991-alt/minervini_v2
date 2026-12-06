@@ -40,6 +40,76 @@ class LongbridgeWiringTests(unittest.TestCase):
         self.assertNotIn("AAPL.US", scanner.longbridge._subscribed_symbols)
 
 
+    def test_failed_unsubscribe_keeps_subscription_flag_true(self):
+        scanner = MinerviniScanner()
+        try:
+            monitor = object()
+            scanner.results["AAPL"] = {"symbol": "AAPL", "stage": "WAITING"}
+            scanner.live_monitors["AAPL"] = monitor
+            scanner.longbridge.register_monitor("AAPL", monitor)
+            scanner.longbridge._subscribed_symbols.add("AAPL.US")
+            with patch.object(
+                scanner.longbridge,
+                "unsubscribe",
+                side_effect=RuntimeError("provider unavailable"),
+            ):
+                self.assertFalse(scanner.stop_live_monitoring("AAPL"))
+
+            result = scanner.results["AAPL"]
+            self.assertFalse(result["live_monitor_created"])
+            self.assertTrue(result["live_monitor_subscribed"])
+            self.assertIn("live_monitor_error", result)
+            self.assertIn("AAPL.US", scanner.longbridge._subscribed_symbols)
+        finally:
+            scanner.close()
+
+    def test_session_change_discards_old_live_quote_replay(self):
+        state = ScannerAppState()
+        try:
+            state._last_session = "REGULAR"
+            state._latest_live_quotes["AAPL"] = {
+                "price": 200.0,
+                "volume": 1000.0,
+                "session": "REGULAR",
+                "field_timestamps": {
+                    "price": "2026-03-25T15:00:00+00:00",
+                    "volume": "2026-03-25T15:01:00+00:00",
+                },
+            }
+            with patch.object(state, "current_session", return_value="AFTER_HOURS"):
+                state._publish_session_if_changed()
+
+            self.assertEqual(state._latest_live_quotes, {})
+        finally:
+            state.close()
+
+    def test_live_quote_replay_uses_timestamp_for_each_field(self):
+        state = ScannerAppState()
+        try:
+            state._publish_live_field(
+                "AAPL",
+                "price",
+                {"price": 201.0, "timestamp": "2026-03-25T15:00:00+00:00"},
+            )
+            state._publish_live_field(
+                "AAPL",
+                "volume",
+                {"volume": 1200.0, "timestamp": "2026-03-25T15:01:00+00:00"},
+            )
+            replay = state._latest_live_quote_messages(["AAPL"])
+            by_type = {message["type"]: message for message in replay}
+
+            self.assertEqual(
+                by_type["live_price"]["timestamp"],
+                "2026-03-25T15:00:00+00:00",
+            )
+            self.assertEqual(
+                by_type["live_volume"]["timestamp"],
+                "2026-03-25T15:01:00+00:00",
+            )
+        finally:
+            state.close()
+
     def test_scanner_initializes_longbridge_provider(self):
         scanner = MinerviniScanner()
         try:
