@@ -148,7 +148,7 @@ def fetch_yahoo(
             empty_response = "returned no data" in error_text
             if (
                 attempt >= MAX_RETRIES
-                or (is_auth_error and attempt >= 2)
+                or (is_auth_error and attempt >= 3)
                 or permanent_no_data
                 or (empty_response and attempt >= 2)
             ):
@@ -156,13 +156,13 @@ def fetch_yahoo(
 
             delay = (
                 5 * (2 ** (attempt - 1))
-                if is_rate_limit
+                if is_rate_limit or is_auth_error
                 else RETRY_DELAY_SECONDS * (2 ** (attempt - 1))
             )
-            if is_rate_limit:
-                # A 429 is a provider-wide signal, not a per-symbol failure.
-                # Pause all workers so they do not retry in lockstep and
-                # immediately trigger another rate limit.
+            if is_rate_limit or is_auth_error:
+                # Rate limits and crumb/auth failures can affect the shared
+                # Yahoo session. Pause all workers, then retry with a fresh
+                # Ticker instance on the next loop iteration.
                 _extend_yahoo_cooldown(delay)
             else:
                 time.sleep(delay)
