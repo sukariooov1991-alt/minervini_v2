@@ -327,6 +327,8 @@ class MinerviniScanner:
         if canonical in self.live_monitors:
             self.stop_live_monitoring(canonical)
         self._saved_cards.pop(canonical, None)
+        self.results.pop(canonical, None)
+        self._stock_data.pop(canonical, None)
         if canonical in self._card_order:
             self._card_order.remove(canonical)
 
@@ -790,7 +792,11 @@ class MinerviniScanner:
         result = self.results.get(canonical)
         if result is not None:
             result["live_monitor_created"] = False
-            result["live_monitor_subscribed"] = False
+            still_subscribed = (
+                LongbridgeLiveProvider.normalize_symbol(canonical)
+                in self.longbridge._subscribed_symbols
+            )
+            result["live_monitor_subscribed"] = still_subscribed
             if unsubscribe_error:
                 result["live_monitor_error"] = unsubscribe_error
             else:
