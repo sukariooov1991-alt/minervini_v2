@@ -1227,8 +1227,8 @@
         const criteriaRow = document.createElement("div");
         criteriaRow.className = "criteria-row";
 
-        const cStage1 = createCriterionBox("المرحلة الأولى", "تكوين قاعدة Stage 1", "stage1");
-        const cTrend = createCriterionBox("قالب الاتجاه", "شروط المرحلة الثانية — 7 شروط", "trend");
+        const cStage1 = createCriterionBox("المرحلة الأولى: التجميع", "تكوين قاعدة سعرية", "stage1");
+        const cTrend = createCriterionBox("المرحلة الثانية: الصعود", "شروط الاتجاه الصاعد — 7 شروط", "trend");
         const cVcp = createCriterionBox("نموذج الانكماش VCP", "التحقق من نموذج الدخول", "vcp");
         const cPullback = createCriterionBox("نموذج التراجع Pullback", "التحقق من نموذج الدخول", "pullback");
         const cMarket = createCriterionBox("حالة السوق", "تنبيه عام — لا يمنع تأهل السهم", "market");
@@ -1334,10 +1334,10 @@
         let text = String(value);
         const phrases = [
           [/Stage 2 Trend Template score is (\d+)\/(\d+); all criteria are required\./gi,
-            "نتيجة قالب الاتجاه للمرحلة الثانية: $1 من $2. يجب اجتياز جميع الشروط."],
+            "نتيجة شروط المرحلة الثانية: $1 من $2. يجب اجتياز جميع الشروط."],
           [/At least 252 daily candles required; received (\d+)\./gi,
             "يلزم توفر 252 شمعة يومية على الأقل؛ المتوفر حالياً $1 شمعة."],
-          [/Stage 1 is not confirmed/gi, "لم يتم تأكيد المرحلة الأولى بعد."],
+          [/Stage 1 is not confirmed/gi, "لم يتم تأكيد مرحلة التجميع بعد."],
           [/VCP reference conditions not all satisfied:/gi, "لم تكتمل شروط نموذج الانكماش السعري (VCP):"],
           [/All five VCP reference conditions passed, including breakout\./gi, "اجتازت جميع شروط نموذج الانكماش السعري، بما فيها الاختراق."],
           [/pullback depth is outside 3%-12%/gi, "عمق التراجع خارج النطاق المطلوب (3% إلى 12%)."],
@@ -1376,9 +1376,9 @@
           text = text.replaceAll(key, label);
         });
         text = text
-          .replaceAll("Stage 1", "المرحلة الأولى")
+          .replaceAll("Stage 1", "مرحلة التجميع")
           .replaceAll("Stage 2", "المرحلة الثانية")
-          .replaceAll("Trend Template", "قالب الاتجاه")
+          .replaceAll("Trend Template", "شروط الاتجاه الصاعد")
           .replaceAll("Pullback", "التراجع")
           .replaceAll("VCP", "الانكماش السعري");
         // Do not expose raw English internals if a new diagnostic is added later.
@@ -1451,8 +1451,8 @@
         if (refs.cPullbackBadge.textContent !== pBadgeTxt) refs.cPullbackBadge.textContent = pBadgeTxt;
 
         const diagnosticReasons = [
-          ["المرحلة الأولى", item.stage1_reason],
-          ["قالب الاتجاه", item.trend_reason],
+          ["مرحلة التجميع", item.stage1_reason],
+          ["المرحلة الثانية: الصعود", item.trend_reason],
           ["الانكماش السعري", item.vcp_reason],
           ["التراجع", item.pullback_reason]
         ].filter(([, reason]) => reason);
@@ -1462,8 +1462,8 @@
             diagnosticChecks.push(`${label} / ${translateDiagnosticText(key)}: ${passed === true ? "اجتاز" : passed === false ? "لم يجتز" : translateDiagnosticText(passed)}`);
           });
         };
-        appendChecks("المرحلة الأولى", item.stage1_conditions);
-        appendChecks("قالب الاتجاه", item.trend_criteria);
+        appendChecks("مرحلة التجميع", item.stage1_conditions);
+        appendChecks("المرحلة الثانية: الصعود", item.trend_criteria);
         appendChecks("الانكماش السعري", item.vcp_conditions);
         appendChecks("التراجع", item.pullback_diagnostics);
         refs.diagnosticSummary.textContent = `${item.ready_title || "نتيجة التحليل"} — ${translateDiagnosticText(item.ready_subtitle || "لا توجد رسالة إضافية")}`;
@@ -1502,8 +1502,8 @@
         const discrepancies = Array.isArray(audit.discrepancies) ? audit.discrepancies : [];
         const trendAudit = audit.trend_template || {};
         const auditInfo = [];
-        if (trendAudit.score != null) auditInfo.push(`نتيجة Trend Template لدى Gemini: ${trendAudit.score}/7`);
-        if (trendAudit.passed != null) auditInfo.push(`اجتياز Trend Template: ${trendAudit.passed ? "نعم" : "لا"}`);
+        if (trendAudit.score != null) auditInfo.push(`نتيجة شروط الاتجاه الصاعد لدى Gemini: ${trendAudit.score}/7`);
+        if (trendAudit.passed != null) auditInfo.push(`اجتياز شروط الاتجاه الصاعد: ${trendAudit.passed ? "نعم" : "لا"}`);
         auditInfo.push(...discrepancies.slice(0, 8).map(value => String(value)));
         if (!auditInfo.length) auditInfo.push("لا توجد تفاصيل إضافية.");
         auditInfo.forEach(value => {
