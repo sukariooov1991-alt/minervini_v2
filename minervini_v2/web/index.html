@@ -1297,10 +1297,10 @@
         if (refs.symCode.textContent !== symbol) refs.symCode.textContent = symbol;
         if (refs.symName.textContent !== nameText) refs.symName.textContent = nameText;
 
-        const priceStr = formatPrice(item.price ?? item.last_price);
+        const priceStr = formatPrice(item.price ?? item.last_price ?? item.reference_price);
         if (refs.pVal.textContent !== priceStr) refs.pVal.textContent = priceStr;
 
-        const chgVal = item.change_text || (
+        const chgVal = item.change_text || item.reference_change_text || (
           item.change != null && item.change_pct != null
             ? `${Number(item.change) >= 0 ? "▲ +" : "▼ "}${Number(item.change).toFixed(2)} (${Number(item.change_pct) >= 0 ? "+" : ""}${Number(item.change_pct).toFixed(2)}%)`
             : ""
@@ -1310,7 +1310,7 @@
         if (refs.pChg.className !== nextChgClass) refs.pChg.className = nextChgClass;
         if (refs.pChg.textContent !== chgVal) refs.pChg.textContent = chgVal;
 
-        const volStr = formatVolume(item.volume ?? item.last_volume);
+        const volStr = formatVolume(item.volume ?? item.last_volume ?? item.reference_volume);
         if (refs.vVal.textContent !== volStr) refs.vVal.textContent = volStr;
 
         const isConfirmed =
