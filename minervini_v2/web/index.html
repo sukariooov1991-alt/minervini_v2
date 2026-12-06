@@ -805,11 +805,11 @@
     }
 
   
-    /* Ordered analysis path: Stage 1 → Trend Template → entry models. */
+    /* Five numbered, cumulative analysis steps. */
     .criteria-row {
       display: flex;
       flex-direction: column;
-      gap: 6px;
+      gap: 7px;
       padding: 9px;
       border: 1px solid var(--border-soft);
       border-radius: 10px;
@@ -824,17 +824,55 @@
       padding: 0 1px 3px;
     }
     .criterion-box {
+      position: relative;
       display: flex;
       flex-direction: row;
       align-items: center;
       justify-content: space-between;
       gap: 8px;
       width: 100%;
-      min-height: 38px;
-      padding: 6px 8px;
+      min-height: 42px;
+      padding: 6px 42px 6px 9px;
       border: 1px solid var(--border-soft);
       border-radius: 8px;
       background: #f8faff;
+    }
+    .criterion-box::before {
+      content: attr(data-step);
+      position: absolute;
+      right: 9px;
+      top: 50%;
+      transform: translateY(-50%);
+      width: 23px;
+      height: 23px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 50%;
+      background: #e8efff;
+      border: 1px solid #cbd9ff;
+      color: #2457d6;
+      font-size: .7rem;
+      font-weight: 800;
+      z-index: 1;
+    }
+    .criterion-box:not([data-kind="market"])::after {
+      content: "";
+      position: absolute;
+      right: 20px;
+      bottom: -8px;
+      height: 7px;
+      border-right: 2px solid #cbd5e1;
+    }
+    .criterion-box[data-kind="market"] {
+      margin-top: 1px;
+      border-style: dashed;
+      background: #fffdf7;
+    }
+    .criterion-box[data-kind="market"]::before {
+      background: #fff3d6;
+      border-color: #f0d59a;
+      color: #9a6700;
     }
     .criterion-head {
       align-items: flex-start;
@@ -857,11 +895,6 @@
       padding: 4px 7px;
       font-size: .62rem;
       line-height: 1.2;
-    }
-    .criterion-box[data-kind="market"] {
-      margin-top: 3px;
-      border-style: dashed;
-      background: #fffdf7;
     }
     .criterion-box[data-kind="market"] .criterion-title::before {
       content: "تنبيه: ";
@@ -1048,7 +1081,11 @@
       function createCriterionBox(title, subtitle, kind) {
         const box = document.createElement("div");
         box.className = "criterion-box";
-        if (kind) box.dataset.kind = kind;
+        if (kind) {
+          box.dataset.kind = kind;
+          const stepNumbers = { stage1: "1", trend: "2", vcp: "3", pullback: "4", market: "5" };
+          box.dataset.step = stepNumbers[kind] || "";
+        }
 
         const head = document.createElement("div");
         head.className = "criterion-head";
