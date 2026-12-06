@@ -584,25 +584,45 @@ class MinerviniScanner:
         price = latest_alert.get("last_price")
         volume = latest_alert.get("last_volume")
         change_text = ""
+        reference_price = None
+        reference_volume = None
+        reference_date = None
+        reference_change_text = ""
 
+        # Keep the most recent completed daily candle as an explicit fallback.
+        # The browser may discard persisted live-quote fields after reload, but
+        # it must never lose the last-session close/volume shown while markets
+        # are closed or before a fresh Longbridge quote arrives.
         if df is not None and not df.empty and "close" in df.columns:
             close_series = pd.to_numeric(df["close"], errors="coerce").dropna()
             if len(close_series) >= 1:
-                latest_data_close = float(close_series.iloc[-1])
+                reference_price = float(close_series.iloc[-1])
+                try:
+                    reference_date = df.loc[close_series.index[-1]].name
+                    reference_date = reference_date.isoformat() if hasattr(reference_date, "isoformat") else str(reference_date)
+                except Exception:
+                    reference_date = str(close_series.index[-1])
                 if price is None:
-                    price = latest_data_close
+                    price = reference_price
                 ref_c = float(close_series.iloc[-2]) if len(close_series) >= 2 else None
-                curr_c = float(price)
                 if ref_c is not None and ref_c > 0:
-                    diff = curr_c - ref_c
+                    diff = reference_price - ref_c
                     pct = diff / ref_c * 100.0
                     sign_arrow = "▲ +" if diff >= 0 else "▼ "
                     sign_pct = "+" if pct >= 0 else ""
-                    change_text = f"{sign_arrow}{diff:.2f} ({sign_pct}{pct:.2f}%)"
-            if volume is None and "volume" in df.columns:
+                    reference_change_text = f"{sign_arrow}{diff:.2f} ({sign_pct}{pct:.2f}%)"
+                    curr_c = float(price)
+                    live_diff = curr_c - ref_c
+                    live_pct = live_diff / ref_c * 100.0
+                    live_arrow = "▲ +" if live_diff >= 0 else "▼ "
+                    live_sign = "+" if live_pct >= 0 else ""
+                    change_text = f"{live_arrow}{live_diff:.2f} ({live_sign}{live_pct:.2f}%)"
+            if "volume" in df.columns:
                 vol_series = pd.to_numeric(df["volume"], errors="coerce").dropna()
                 if len(vol_series) >= 1:
-                    volume = float(vol_series.iloc[-1])
+                    reference_volume = float(vol_series.iloc[-1])
+                    if volume is None:
+                        volume = reference_volume
 
         if price is None and trend.get("price") is not None:
             price = float(trend["price"])
@@ -651,6 +671,10 @@ class MinerviniScanner:
             "price": price,
             "change_text": change_text,
             "volume": volume,
+            "reference_price": reference_price,
+            "reference_volume": reference_volume,
+            "reference_date": reference_date,
+            "reference_change_text": reference_change_text,
             "confirmed": bool(is_ready),
             "diagnostic_only": bool(
                 item.get("diagnostic_only")
