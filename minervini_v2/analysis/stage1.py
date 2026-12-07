@@ -396,6 +396,7 @@ def evaluate_stage1_accumulation(df: pd.DataFrame) -> Dict[str, Any]:
         "passed": passed,
         "status": "STAGE1_ACCUMULATION_CONFIRMED" if passed else "STAGE1_NOT_CONFIRMED",
         "stage_name": "ACCUMULATION",
+        "base_status": base.get("status"),
         "accumulation_passed": accumulation_passed,
         "institutional_accumulation": accumulation,
         "qualification_role": "stage_gate",
