@@ -531,13 +531,16 @@ class ScannerAppState:
                 current_result = self.scanner.results.get(symbol)
                 if current_result is not None:
                     current_result["gemini_audit"] = audit
+                    notification_snapshot = dict(current_result)
+                else:
+                    notification_snapshot = result_snapshot
 
             if (
                 telegram_is_configured()
-                and result_snapshot.get("stage")
+                and notification_snapshot.get("stage")
                 in {"WAITING", "READY_FOR_LIVE_MONITORING"}
             ):
-                send_candidate_notification(symbol, result_snapshot, audit)
+                send_candidate_notification(symbol, notification_snapshot, audit)
 
             self._publish_symbol_update(symbol)
         except Exception as exc:
