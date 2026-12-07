@@ -24,6 +24,7 @@ from types import SimpleNamespace
 from minervini_v2.data.yahoo_provider import _yahoo_symbol, _flatten_yahoo_columns, fetch_yahoo
 import minervini_v2.data.yahoo_provider as yahoo_provider_module
 from minervini_v2.data.longbridge_provider import LongbridgeLiveProvider
+import minervini_v2.data.longbridge_provider as longbridge_provider_module
 from minervini_v2.server import _should_auto_monitor
 from minervini_v2.data.market_time import (
     is_early_close,
@@ -414,7 +415,11 @@ def test_yahoo_rate_limit_retries_then_returns_data(monkeypatch):
     pd.testing.assert_frame_equal(result, expected)
 
 
-def test_longbridge_quote_dispatch_updates_monitor_and_all_field_callbacks():
+def test_longbridge_quote_dispatch_updates_monitor_and_all_field_callbacks(monkeypatch):
+    monkeypatch.setattr(
+        longbridge_provider_module, "now_et",
+        lambda: datetime(2024, 1, 2, 10, 0, tzinfo=ZoneInfo("America/New_York")),
+    )
     provider = LongbridgeLiveProvider()
     updates = []
     alerts = []
@@ -455,7 +460,11 @@ def test_longbridge_quote_dispatch_updates_monitor_and_all_field_callbacks():
     assert alerts[0][0] == "BRK-B"
 
 
-def test_longbridge_ignores_duplicate_sequence_and_out_of_order_timestamp():
+def test_longbridge_ignores_duplicate_sequence_and_out_of_order_timestamp(monkeypatch):
+    monkeypatch.setattr(
+        longbridge_provider_module, "now_et",
+        lambda: datetime(2024, 1, 2, 10, 0, tzinfo=ZoneInfo("America/New_York")),
+    )
     provider = LongbridgeLiveProvider()
     updates = []
 
@@ -493,7 +502,11 @@ def test_longbridge_ignores_duplicate_sequence_and_out_of_order_timestamp():
     assert len(updates) == 1
 
 
-def test_longbridge_price_only_quote_does_not_claim_live_volume():
+def test_longbridge_price_only_quote_does_not_claim_live_volume(monkeypatch):
+    monkeypatch.setattr(
+        longbridge_provider_module, "now_et",
+        lambda: datetime(2024, 1, 2, 10, 0, tzinfo=ZoneInfo("America/New_York")),
+    )
     provider = LongbridgeLiveProvider()
     updates = []
 
@@ -516,7 +529,11 @@ def test_longbridge_price_only_quote_does_not_claim_live_volume():
     assert updates[0]["volume_available"] is False
 
 
-def test_longbridge_sparse_volume_push_is_forwarded_without_price():
+def test_longbridge_sparse_volume_push_is_forwarded_without_price(monkeypatch):
+    monkeypatch.setattr(
+        longbridge_provider_module, "now_et",
+        lambda: datetime(2024, 1, 2, 10, 0, tzinfo=ZoneInfo("America/New_York")),
+    )
     provider = LongbridgeLiveProvider()
     received = []
     provider.on_volume = lambda symbol, payload: received.append((symbol, payload))
@@ -1467,3 +1484,31 @@ def test_card_uses_completed_daily_close_when_previous_session_quote_is_not_live
     assert card["live_quote_received"] is False
     scanner.close()
 
+
+
+def test_longbridge_rejects_first_tick_from_previous_session_after_restart(monkeypatch):
+    monkeypatch.setattr(
+        longbridge_provider_module, "now_et",
+        lambda: datetime(2024, 1, 3, 10, 0, tzinfo=ZoneInfo("America/New_York")),
+    )
+    provider = LongbridgeLiveProvider()
+    updates = []
+
+    class FakeMonitor:
+        def update_live(self, **kwargs):
+            updates.append(kwargs)
+            return {"last_price": kwargs["price"]}
+
+    provider.register_monitor("AAPL", FakeMonitor())
+    result = provider.dispatch_quote(
+        "AAPL.US",
+        SimpleNamespace(
+            timestamp=datetime(2024, 1, 2, 15, 0, tzinfo=ZoneInfo("UTC")),
+            last_done=100.5,
+            volume=2500,
+        ),
+    )
+
+    assert result is None
+    assert updates == []
+    assert "AAPL.US" not in provider._latest_fields
