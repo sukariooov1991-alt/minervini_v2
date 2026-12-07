@@ -34,11 +34,11 @@ def count_distribution_days(index_df: pd.DataFrame, lookback: int = 25) -> int:
     recent = _prepare_df(index_df).tail(lookback + 1)
     close = pd.to_numeric(recent["close"], errors="coerce")
     volume = pd.to_numeric(recent["volume"], errors="coerce")
-    finite = np.isfinite(close.to_numpy(dtype=float)) & np.isfinite(
-        volume.to_numpy(dtype=float)
-    )
-    close = close[finite]
-    volume = volume[finite]
+    if not (
+        np.isfinite(close.to_numpy(dtype=float)).all()
+        and np.isfinite(volume.to_numpy(dtype=float)).all()
+    ):
+        return None
     distribution = (close < close.shift(1)) & (volume > volume.shift(1))
     return int(distribution.fillna(False).iloc[1:].sum())
 
@@ -81,7 +81,18 @@ def check_market_regime(
         clean[column] = pd.to_numeric(clean[column], errors="coerce")
     clean = clean.dropna(subset=list(required))
     finite_mask = np.isfinite(clean[list(required)].to_numpy(dtype=float)).all(axis=1)
-    clean = clean.loc[finite_mask]
+    if not finite_mask.all():
+        return {
+            "market_favorable": None,
+            "status": "UNKNOWN",
+            "reason": "Index data contains non-finite values; market regime is not evaluated.",
+            "distribution_days": None,
+            "breadth_pct": breadth_pct,
+            "breadth_available": False,
+            "breadth_ok": None,
+            "follow_through_day": False,
+            "conditions": {},
+        }
     if len(clean) < 260:
         result["reasons"].append("insufficient valid OHLCV index bars")
         return result
