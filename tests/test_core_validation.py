@@ -4,7 +4,8 @@ from zoneinfo import ZoneInfo
 import pandas as pd
 import pytest
 
-from minervini_v2.analysis.stage1 import find_prior_stage1_base
+from minervini_v2.analysis.stage1 import find_prior_stage1_base, evaluate_stage1_accumulation
+from minervini_v2.analysis.stage2 import check_stage2
 from minervini_v2.analysis.trend_template import check_trend_template
 from minervini_v2.analysis.trade_plan import generate_trade_plan
 from minervini_v2.analysis.vcp import analyze_vcp, vcp_path_passed
@@ -104,6 +105,50 @@ def test_stage1_lookback_minimum_is_exact_and_prior_bar_is_used():
     assert result["status"] == "PRIOR_STAGE1_CONFIRMED"
     assert result["bars_ago"] == 1
     assert result["base_date"] == str(frame.index[-2])
+
+
+def test_stage2_reuses_three_existing_trend_template_conditions():
+    close = pd.Series([100.0 + i * 0.5 for i in range(300)])
+    result = check_stage2(_ohlcv(close))
+    assert result["total_criteria"] == 3
+    assert len(result["criteria"]) == 3
+    assert result["score"] == 3
+    assert result["passed"] is True
+
+
+def test_stage2_does_not_pass_when_existing_200_day_slope_rule_fails():
+    close = pd.Series([100.0] * 300)
+    result = check_stage2(_ohlcv(close))
+    assert result["score"] == 2
+    assert result["passed"] is False
+    assert result["criteria"]["ma200_trending_up_for_at_least_one_month"] is False
+
+
+def test_stage1_requires_existing_base_and_accumulation_results(monkeypatch):
+    import minervini_v2.analysis.stage1 as stage1_module
+
+    monkeypatch.setattr(
+        stage1_module,
+        "find_prior_stage1_base",
+        lambda _df: {"passed": True, "status": "PRIOR_STAGE1_CONFIRMED", "conditions": {}},
+    )
+    monkeypatch.setattr(
+        stage1_module,
+        "analyze_institutional_accumulation",
+        lambda _df: {"status": "FAVORABLE", "daily": {"available": True}, "weekly": {"available": True}},
+    )
+    passed = evaluate_stage1_accumulation(_ohlcv(pd.Series([100.0] * 300)))
+    assert passed["passed"] is True
+    assert passed["status"] == "STAGE1_ACCUMULATION_CONFIRMED"
+
+    monkeypatch.setattr(
+        stage1_module,
+        "analyze_institutional_accumulation",
+        lambda _df: {"status": "MIXED", "daily": {"available": True}, "weekly": {"available": True}},
+    )
+    rejected = evaluate_stage1_accumulation(_ohlcv(pd.Series([100.0] * 300)))
+    assert rejected["passed"] is False
+    assert rejected["status"] == "STAGE1_NOT_CONFIRMED"
 
 
 def test_stage1_rejects_invalid_ohlc_relationship():
