@@ -142,7 +142,7 @@ recalculated in this audit. Never imply that either stage was verified.
 TREND TEMPLATE MUST use exactly these 7 rules (there is no eighth rule):
 1. latest close > SMA150 and > SMA200
 2. SMA150 > SMA200
-3. SMA200 latest > SMA200 value 21 trading bars earlier (the last 22 SMA200 values' first vs last)
+3. SMA200 latest > SMA200 value 22 trading bars earlier (the last 23 SMA200 values' first vs last)
 4. SMA50 > SMA150 and > SMA200
 5. latest close > SMA50
 6. latest close >= 1.30 * lowest low in the latest 252 bars
