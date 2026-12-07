@@ -436,23 +436,17 @@ class LongbridgeLiveProvider:
         return alert
 
     def close(self) -> None:
-        if self._context is not None:
-            try:
+        try:
+            if self._context is not None:
                 self._context.close()
-            finally:
-                self._context = None
-                self._subscribed_symbols.clear()
-                self._latest_fields.clear()
-                self._session_dates.clear()
-                self._latest_quote_timestamps.clear()
-                self._latest_quote_sequences.clear()
-                self._first_quote_logged.clear()
-                self._monitors.clear()
-                self._symbol_aliases.clear()
-        else:
+        finally:
+            # Clear every per-symbol cache even when the SDK context fails to
+            # close. A later reconnect must start with no prior-session state.
+            self._context = None
             self._subscribed_symbols.clear()
             self._latest_fields.clear()
             self._session_dates.clear()
+            self._sessions.clear()
             self._latest_quote_timestamps.clear()
             self._latest_quote_sequences.clear()
             self._first_quote_logged.clear()
