@@ -135,7 +135,7 @@ def evaluate_stock(
 
     # 2) Weinstein Stage 2: independent weekly-trend and base-breakout gate.
     stage_started = time.perf_counter()
-    stage2 = check_stage2(stock_df, stage1, market_session=market_session)
+    stage2 = check_stage2(stock_df, stage1)
     result["stage2"] = stage2
     logger.info(
         "STAGE2_WEINSTEIN_RESULT | symbol=%s | passed=%s | conditions=%s | elapsed_seconds=%.3f",
