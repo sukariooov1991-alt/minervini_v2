@@ -884,9 +884,12 @@ class MinerviniScanner:
             # fails. Preserve a previous card as stale when possible;
             # otherwise show an explicit diagnostic error card.
             latest_alert = item.get("latest_alert") or {}
+            latest_alert_price_is_live = bool(
+                latest_alert.get("price_is_live", latest_alert.get("last_price") is not None)
+            )
             live_volume_available = bool(
                 latest_alert.get("volume_is_live", latest_alert.get("last_volume") is not None)
-            )
+            ) and latest_alert_price_is_live
             quality = item.get("data_quality") or {}
             data_stale = bool(quality.get("data_stale"))
             stale_sessions = int(quality.get("stale_sessions") or 0)
@@ -898,12 +901,16 @@ class MinerviniScanner:
             if saved is not None:
                 stale_card = dict(saved)
                 stale_card.update({
-                    "price": latest_alert.get("last_price", stale_card.get("reference_price")),
+                    "price": (
+                        latest_alert.get("last_price")
+                        if latest_alert_price_is_live
+                        else stale_card.get("reference_price", stale_card.get("price"))
+                    ),
                     "volume": (
                         latest_alert.get("last_volume")
                         if live_volume_available else stale_card.get("reference_volume")
                     ),
-                    "price_is_live": latest_alert.get("last_price") is not None,
+                    "price_is_live": latest_alert_price_is_live,
                     "volume_is_live": live_volume_available and latest_alert.get("last_volume") is not None,
                     "stage": "STALE_DATA",
                     "confirmed": False,
@@ -915,24 +922,33 @@ class MinerviniScanner:
                     "data_stale_sessions": stale_sessions,
                     "data_freshness_message": freshness_message,
                     "live_monitor_active": bool(item.get("live_monitor_subscribed")),
-                    "live_quote_received": latest_alert.get("last_price") is not None,
+                    "live_quote_received": latest_alert_price_is_live,
                     "live_monitor_created": bool(item.get("live_monitor_created")),
                     "live_monitor_subscribed": bool(item.get("live_monitor_subscribed")),
                     "live_monitor_error": item.get("live_monitor_error"),
                 })
                 return stale_card
+            reference_df = self._stock_data.get(canonical)
+            reference_price = (
+                float(reference_df["close"].iloc[-1])
+                if reference_df is not None and not reference_df.empty else None
+            )
+            reference_volume = (
+                float(reference_df["volume"].iloc[-1])
+                if reference_df is not None and not reference_df.empty else None
+            )
             return {
                 "symbol": canonical,
                 "stage": stage,
                 "setup_path": None,
-                "price": latest_alert.get("last_price"),
-                "volume": latest_alert.get("last_volume") if live_volume_available else None,
-                "price_is_live": latest_alert.get("last_price") is not None,
-                "volume_is_live": live_volume_available and latest_alert.get("last_volume") is not None,
+                "price": latest_alert.get("last_price") if latest_alert_price_is_live else reference_price,
+                "volume": latest_alert.get("last_volume") if live_volume_available else reference_volume,
+                "price_is_live": latest_alert_price_is_live,
+                "volume_is_live": live_volume_available,
                 "live_monitor_created": bool(item.get("live_monitor_created")),
                 "live_monitor_subscribed": bool(item.get("live_monitor_subscribed")),
                 "live_monitor_active": bool(item.get("live_monitor_subscribed")),
-                "live_quote_received": latest_alert.get("last_price") is not None,
+                "live_quote_received": latest_alert_price_is_live,
                 "data_stale": data_stale,
                 "data_stale_sessions": stale_sessions,
                 "data_freshness_message": freshness_message,
@@ -969,16 +985,19 @@ class MinerviniScanner:
         if reference_df is None:
             reference_df = df
         latest_alert = item.get("latest_alert") or {}
+        latest_alert_price_is_live = bool(
+            latest_alert.get("price_is_live", latest_alert.get("last_price") is not None)
+        )
         stage1 = item.get("stage1") or {}
         stage2 = item.get("stage2") or {}
         trend = item.get("trend_template") or {}
         vcp = item.get("vcp") or {}
         pullback = item.get("pullback") or {}
 
-        price = latest_alert.get("last_price")
+        price = latest_alert.get("last_price") if latest_alert_price_is_live else None
         live_volume_available = bool(
             latest_alert.get("volume_is_live", latest_alert.get("last_volume") is not None)
-        )
+        ) and latest_alert_price_is_live
         volume = latest_alert.get("last_volume") if live_volume_available else None
         reference_price = None
         reference_volume = None
@@ -1000,7 +1019,7 @@ class MinerviniScanner:
                     if volume is None:
                         volume = reference_volume
 
-        if price is None and trend.get("price") is not None:
+        if price is None and not latest_alert and trend.get("price") is not None:
             price = float(trend["price"])
 
         alert_preview = item.get("entry_preview")
