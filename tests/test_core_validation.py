@@ -23,10 +23,10 @@ from minervini_v2.data.market_time import (
 def _ohlcv(close: pd.Series) -> pd.DataFrame:
     return pd.DataFrame(
         {
-            "open": close,
-            "high": close * 1.01,
-            "low": close * 0.99,
-            "close": close,
+            "open": close.to_numpy(),
+            "high": (close * 1.01).to_numpy(),
+            "low": (close * 0.99).to_numpy(),
+            "close": close.to_numpy(),
             "volume": 1_000_000.0,
         },
         index=pd.date_range("2024-01-01", periods=len(close), freq="B"),
