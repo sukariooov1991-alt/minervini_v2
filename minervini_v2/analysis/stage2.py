@@ -97,7 +97,7 @@ def check_stage2(
         if (
             expected_last_session is not None
             and not weekly_close.empty
-            and weekly_close.index[-1].date() == current_week_friday.date()
+            and weekly_close.index[-1].date() == current_week_friday
             and weekly_data.index[-1].date() < expected_last_session
         ):
             weekly_close = weekly_close[weekly_close.index < pd.Timestamp(current_week_friday)]
