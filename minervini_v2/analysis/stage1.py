@@ -260,9 +260,40 @@ def analyze_institutional_accumulation(
     daily_up = data["close"] > data["close"].shift(1)
     daily_down = data["close"] < data["close"].shift(1)
     daily_above_average = data["volume"] > daily_reference
-    daily_up_count = int((daily_up & daily_above_average).sum())
-    daily_down_count = int((daily_down & daily_above_average).sum())
-    daily_low_volume_pullbacks = int((daily_down & data["volume"].lt(daily_reference)).sum())
+
+    # Evaluate the same approximate horizon as the weekly diagnostic:
+    # 13 weeks * 5 trading sessions = 65 daily bars by default.
+    # The 50-session reference remains backward-looking and unchanged.
+    daily_evaluation_bars = weekly_bars * 5
+    recent_daily = slice(-daily_evaluation_bars, None)
+    recent_up = daily_up.iloc[recent_daily]
+    recent_down = daily_down.iloc[recent_daily]
+    recent_above_average = daily_above_average.iloc[recent_daily]
+    recent_reference = daily_reference.iloc[recent_daily]
+    recent_volume = data["volume"].iloc[recent_daily]
+
+    daily_up_count = int((recent_up & recent_above_average).sum())
+    daily_down_count = int((recent_down & recent_above_average).sum())
+    daily_low_volume_pullbacks = int(
+        (recent_down & recent_volume.lt(recent_reference)).sum()
+    )
+
+    # Borrow the ZIP's capped relative-volume weighting without importing its
+    # separate A/D grade, RS proxy, dry-up score, or pivot-distance rules.
+    # This is an additional diagnostic; it does not change eligibility/status.
+    relative_volume = recent_volume.div(recent_reference)
+    volume_weight = relative_volume.clip(lower=0.0, upper=3.0).fillna(0.0)
+    up_pressure = float(volume_weight.where(
+        recent_up & recent_above_average, 0.0
+    ).sum())
+    down_pressure = float(volume_weight.where(
+        recent_down & recent_above_average, 0.0
+    ).sum())
+    total_pressure = up_pressure + down_pressure
+    up_pressure_pct = (
+        round(100.0 * up_pressure / total_pressure, 2)
+        if total_pressure > 0 else 50.0
+    )
 
     weekly = data.resample("W-FRI").agg(
         {"close": "last", "volume": "sum"}
@@ -277,7 +308,10 @@ def analyze_institutional_accumulation(
     weekly_down_count = int((weekly_down & weekly_above_average).tail(weekly_bars).sum())
     weekly_low_volume_pullbacks = int((weekly_down & weekly["volume"].lt(weekly_reference)).tail(weekly_bars).sum())
 
-    daily_available = bool(daily_reference.notna().any())
+    daily_available = bool(
+        len(recent_reference) == daily_evaluation_bars
+        and recent_reference.notna().all()
+    )
     weekly_available = bool(weekly_reference.tail(weekly_bars).notna().any())
 
     def _direction(up: int, down: int) -> str:
@@ -304,9 +338,13 @@ def analyze_institutional_accumulation(
         "daily": {
             "available": daily_available,
             "reference_window_bars": daily_window,
+            "evaluated_bars": daily_evaluation_bars,
             "up_volume_days": daily_up_count,
             "down_volume_days": daily_down_count,
             "low_volume_down_days": daily_low_volume_pullbacks,
+            "weighted_up_volume_pressure": round(up_pressure, 3),
+            "weighted_down_volume_pressure": round(down_pressure, 3),
+            "up_volume_pressure_pct": up_pressure_pct,
             "status": daily_status,
         },
         "weekly": {
@@ -320,7 +358,8 @@ def analyze_institutional_accumulation(
         },
         "reason": (
             "Compares above-average-volume advances with above-average-volume "
-            "declines on daily and weekly bars. Diagnostic only; not an eligibility gate."
+            "declines on recent daily and weekly bars. Daily volume pressure "
+            "uses capped relative-volume weighting. Diagnostic only; not an eligibility gate."
         ),
     }
 
