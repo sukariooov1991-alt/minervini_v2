@@ -109,6 +109,8 @@ def _bars_payload(stock_df) -> list[list[Any]]:
 
 
 def _build_prompt(symbol: str, stock_df, scanner_result: dict) -> str:
+    stage1 = scanner_result.get("stage1") or {}
+    stage2 = scanner_result.get("stage2") or {}
     trend = scanner_result.get("trend_template") or {}
     vcp = scanner_result.get("vcp") or {}
     pullback = scanner_result.get("pullback") or {}
@@ -118,6 +120,8 @@ def _build_prompt(symbol: str, stock_df, scanner_result: dict) -> str:
         "scanner_result_to_audit": {
             "stage": scanner_result.get("stage"),
             "setup_path": scanner_result.get("setup_path"),
+            "stage1": stage1,
+            "stage2": stage2,
             "trend_template": trend,
             "vcp": vcp,
             "pullback": pullback,
