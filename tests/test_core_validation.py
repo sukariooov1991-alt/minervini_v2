@@ -985,6 +985,17 @@ def test_weekly_accumulation_reports_numeric_reference_window(monkeypatch):
     assert result["weekly"]["reference_window_weeks"] == 10
     assert isinstance(result["weekly"]["reference_window_weeks"], int)
 
+def test_trend_template_uses_22_elapsed_sessions_for_ma200_slope():
+    close = pd.Series([100.0 + i * 0.5 for i in range(300)])
+    frame = _ohlcv(close)
+    result = check_trend_template(frame)
+    expected_ma200 = close.rolling(200, min_periods=200).mean()
+
+    assert result["moving_averages"]["ma200_one_month_observations"] == 23
+    assert result["moving_averages"]["ma200_one_month_start"] == round(float(expected_ma200.iloc[-23]), 4)
+    assert result["moving_averages"]["ma200_one_month_end"] == round(float(expected_ma200.iloc[-1]), 4)
+
+
 def test_trend_template_rechecks_live_price_against_completed_moving_averages():
     frame = _ohlcv(pd.Series([100.0 + i * 0.5 for i in range(300)]))
     completed = check_trend_template(frame)
