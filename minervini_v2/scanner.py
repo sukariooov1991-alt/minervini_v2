@@ -393,7 +393,11 @@ class MinerviniScanner:
             # A failed re-search must not leave an earlier qualified monitor
             # subscribed after the symbol has become diagnostic-only.
             unsubscribe_ok = True
-            if canonical in self.live_monitors:
+            normalized_symbol = LongbridgeLiveProvider.normalize_symbol(canonical)
+            if (
+                canonical in self.live_monitors
+                or normalized_symbol in self.longbridge._subscribed_symbols
+            ):
                 unsubscribe_ok = self.stop_live_monitoring(canonical)
             logger.error(
                 "خطأ في جلب بيانات السهم | الموقع: MinerviniScanner.scan_symbol | الرمز: %s | السبب: %s\n%s",
@@ -410,7 +414,9 @@ class MinerviniScanner:
                 "pullback": None,
                 "market_filter": dict(self.market_status),
                 "live_monitor_created": False,
-                "live_monitor_subscribed": False,
+                "live_monitor_subscribed": (
+                    normalized_symbol in self.longbridge._subscribed_symbols
+                ),
                 "reason": str(exc),
             }
             if not unsubscribe_ok:
@@ -538,6 +544,10 @@ class MinerviniScanner:
                     "ready_title": "تعذر إكمال التحليل",
                     "ready_subtitle": item.get("reason") or "تعذر جلب البيانات أو تحليلها.",
                     "data_stale": True,
+                    "live_monitor_active": bool(item.get("live_monitor_subscribed")),
+                    "live_monitor_created": bool(item.get("live_monitor_created")),
+                    "live_monitor_subscribed": bool(item.get("live_monitor_subscribed")),
+                    "live_monitor_error": item.get("live_monitor_error"),
                 })
                 return stale_card
             return {
