@@ -84,6 +84,11 @@ def _prepare_df(df: pd.DataFrame) -> pd.DataFrame:
         out[column] = pd.to_numeric(out[column], errors="coerce")
 
     out = out.dropna(subset=required)
+    if not all(
+        math.isfinite(float(value))
+        for value in out[required].to_numpy().ravel()
+    ):
+        raise ValueError("OHLCV data must contain only finite values")
     return out
 
 
