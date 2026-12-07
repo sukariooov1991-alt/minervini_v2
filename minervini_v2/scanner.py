@@ -239,15 +239,25 @@ class _WaitingCandidateMonitor:
             self.daily_refresh_future = None
             try:
                 refreshed_df = completed_future.result()
-                if refreshed_df is not None and not refreshed_df.empty and not refreshed_df.equals(self.base_df):
+                refreshed_quality = _data_quality_from_frame(refreshed_df)
+                if (
+                    refreshed_df is not None
+                    and not refreshed_df.empty
+                    and (
+                        not refreshed_df.equals(self.base_df)
+                        or refreshed_quality != self.data_quality
+                    )
+                ):
+                    candles_changed = not refreshed_df.equals(self.base_df)
                     self.base_df = refreshed_df.copy().sort_index()
                     self.historical_df = self.base_df.copy()
-                    self.data_quality = _data_quality_from_frame(self.base_df)
+                    self.data_quality = refreshed_quality
                     # Entry models must be rebuilt from the completed daily
                     # candles, never from the previous session's partial live bar.
-                    self.entry_monitor = None
-                    self.entry_monitor_kwargs = None
-                    self._refresh_daily_qualification()
+                    if candles_changed:
+                        self.entry_monitor = None
+                        self.entry_monitor_kwargs = None
+                        self._refresh_daily_qualification()
                     logger.info(
                         "LIVE_MONITOR_COMPLETED_DAILY_CANDLES_APPLIED | symbol=%s | bars=%d | latest=%s",
                         self.symbol, len(self.base_df), self.base_df.index.max(),
