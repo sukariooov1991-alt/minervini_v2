@@ -7,8 +7,6 @@ import logging
 import time
 import pandas as pd
 
-logger = logging.getLogger("minervini_v2.scanner")
-
 from .trend_template import check_trend_template
 from .stage1 import evaluate_stage1_accumulation
 from .stage2 import check_stage2
@@ -16,6 +14,10 @@ from .vcp import analyze_vcp, vcp_path_passed
 from .pullback import detect_pullback, pullback_path_passed
 from .market_filter import check_market_regime
 from .entry_alerts import LiveEntryAlertMonitor, calculate_entry_alert
+
+logger = logging.getLogger("minervini_v2.scanner")
+
+
 
 
 def _setup_entry_candidates(
