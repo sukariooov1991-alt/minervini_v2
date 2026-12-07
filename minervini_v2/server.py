@@ -7,6 +7,7 @@ import hashlib
 import hmac
 import json
 import logging
+import math
 import os
 import queue
 import socket
@@ -235,65 +236,51 @@ class ScannerAppState:
         # Buffer exchange ticks that arrive before the post-scan card snapshot.
         self._latest_live_quotes: Dict[str, Dict[str, Any]] = {}
 
-        self._orig_eval = self.scanner._evaluate_loaded_symbol
-        self._orig_handle_alert = self.scanner._handle_live_alert
-
-        def _wrapped_eval(symbol: str, stock_df):
-            logger.info("SERVER_SCAN_EVALUATION_ENTER | symbol=%s | bars=%d", symbol, len(stock_df) if stock_df is not None else 0)
-            res = self._orig_eval(symbol, stock_df)
-            logger.info("SERVER_SCAN_EVALUATION_EXIT | symbol=%s | stage=%s | setup_path=%s", res.get("symbol", symbol), res.get("stage"), res.get("setup_path"))
-            self._publish_symbol_update(res.get("symbol", symbol))
-            return res
-
-        def _wrapped_alert(symbol: str, alert_or_result: object):
-            canonical = self.scanner._canonical_symbol(symbol)
-            alert_data = (
-                alert_or_result.to_dict()
-                if hasattr(alert_or_result, "to_dict")
-                else alert_or_result
-            )
-            alert_fields = (
-                alert_data.get("latest_alert", alert_data)
-                if isinstance(alert_data, dict)
-                else {}
-            )
-            logger.info(
-                "SERVER_LONGBridge_ALERT_ENTER | symbol=%s | alert_type=%s | last_price=%s | last_volume=%s | stop_loss=%s | entry_low=%s | entry_high=%s | target=%s",
-                canonical,
-                type(alert_or_result).__name__,
-                alert_fields.get("last_price"),
-                alert_fields.get("last_volume"),
-                alert_fields.get("stop_loss"),
-                alert_fields.get("entry_zone_low"),
-                alert_fields.get("entry_zone_high"),
-                alert_fields.get("target"),
-            )
-            self._orig_handle_alert(symbol, alert_or_result)
-            current = self.scanner.results.get(canonical) or {}
-            latest = current.get("latest_alert") or {}
-            logger.info(
-                "SERVER_LONGBridge_ALERT_STORED | symbol=%s | last_price=%s | last_volume=%s | stop_loss=%s | entry_low=%s | entry_high=%s | target=%s",
-                canonical,
-                latest.get("last_price"),
-                latest.get("last_volume"),
-                latest.get("stop_loss"),
-                latest.get("entry_zone_low"),
-                latest.get("entry_zone_high"),
-                latest.get("target"),
-            )
-            self._publish_symbol_update(canonical, is_live_quote=True)
-
-        self.scanner._evaluate_loaded_symbol = _wrapped_eval
-        self.scanner._handle_live_alert = _wrapped_alert
-        # Model alerts update entry/stop/target fields. Raw exchange quotes
-        # have their own direct path and never wait for model recalculation.
-        self.scanner.longbridge.on_alert = _wrapped_alert
+        self.scanner.on_result = self._on_scan_result
+        self.scanner.on_live_alert = self._on_live_alert
+        # Raw quote fields are forwarded independently from the recalculated
+        # model/card event produced by the scanner's live-alert callback.
         self.scanner.longbridge.on_price = self._handle_live_price
         self.scanner.longbridge.on_volume = self._handle_live_volume
         self.scanner.longbridge.on_high = self._handle_live_high
         self.scanner.longbridge.on_low = self._handle_live_low
         self.scanner.longbridge.on_open = self._handle_live_open
         self._start_emitter()
+
+    def _on_scan_result(self, symbol: str, result: Dict[str, Any]) -> None:
+        logger.info(
+            "SERVER_SCAN_EVALUATION_RESULT | symbol=%s | stage=%s | setup_path=%s",
+            symbol, result.get("stage"), result.get("setup_path"),
+        )
+        self._publish_symbol_update(symbol)
+
+    def _on_live_alert(self, symbol: str, alert_or_result: object) -> None:
+        canonical = self.scanner._canonical_symbol(symbol)
+        alert_data = (
+            alert_or_result.to_dict()
+            if hasattr(alert_or_result, "to_dict")
+            else alert_or_result
+        )
+        alert_fields = (
+            alert_data.get("latest_alert", alert_data)
+            if isinstance(alert_data, dict) else {}
+        )
+        logger.info(
+            "SERVER_LONGBRIDGE_ALERT | symbol=%s | alert_type=%s | last_price=%s | last_volume=%s | stop_loss=%s | entry_low=%s | entry_high=%s | target=%s",
+            canonical, type(alert_or_result).__name__,
+            alert_fields.get("last_price"), alert_fields.get("last_volume"),
+            alert_fields.get("stop_loss"), alert_fields.get("entry_zone_low"),
+            alert_fields.get("entry_zone_high"), alert_fields.get("target"),
+        )
+        current = self.scanner.results.get(canonical) or {}
+        latest = current.get("latest_alert") or {}
+        logger.info(
+            "SERVER_LONGBRIDGE_ALERT_STORED | symbol=%s | last_price=%s | last_volume=%s | stop_loss=%s | entry_low=%s | entry_high=%s | target=%s",
+            canonical, latest.get("last_price"), latest.get("last_volume"),
+            latest.get("stop_loss"), latest.get("entry_zone_low"),
+            latest.get("entry_zone_high"), latest.get("target"),
+        )
+        self._publish_symbol_update(canonical, is_live_quote=True)
 
     def _publish_live_field(self, symbol: str, field: str, payload: Dict[str, Any]) -> None:
         """Cache and broadcast one exchange field without coupling other fields."""
@@ -305,7 +292,7 @@ class ScannerAppState:
             numeric_value = float(value)
         except (TypeError, ValueError):
             return
-        if not __import__("math").isfinite(numeric_value):
+        if not math.isfinite(numeric_value):
             return
         message = {
             "type": f"live_{field}",
