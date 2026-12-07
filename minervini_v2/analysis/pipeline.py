@@ -10,8 +10,7 @@ import pandas as pd
 logger = logging.getLogger("minervini_v2.scanner")
 
 from .trend_template import check_trend_template
-from .institutional_accumulation import analyze_institutional_accumulation
-from .stage1 import find_prior_stage1_base
+from .stage1 import find_prior_stage1_base, analyze_institutional_accumulation
 from .vcp import analyze_vcp, vcp_path_passed
 from .pullback import detect_pullback, pullback_path_passed
 from .market_filter import check_market_regime
