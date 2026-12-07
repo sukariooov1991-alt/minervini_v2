@@ -96,3 +96,63 @@ def test_origin_guard_allows_same_origin_and_rejects_cross_origin():
     malformed.headers.update({"Origin": "not a valid origin", "Host": "example.com"})
     assert _origin_is_allowed(malformed) is False
 
+def test_session_transition_retries_if_scanner_results_change_during_snapshot():
+    import threading
+
+    class _FlakyResults(dict):
+        fail_once = True
+
+        def items(self):
+            if self.fail_once:
+                self.fail_once = False
+                raise RuntimeError("dictionary changed size during iteration")
+            return super().items()
+
+    refreshed = []
+    broadcasts = []
+
+    class _FakeScanner:
+        results = _FlakyResults({
+            "AAPL": {
+                "latest_alert": {
+                    "last_price": 250.0,
+                    "last_volume": 2_000_000.0,
+                    "price_is_live": True,
+                    "volume_is_live": True,
+                }
+            }
+        })
+
+    class _FakeHub:
+        def broadcast(self, message):
+            broadcasts.append(message)
+
+    state = object.__new__(ScannerAppState)
+    state._lock = threading.RLock()
+    state._last_session = "REGULAR"
+    state._latest_live_quotes = {"AAPL": {"price": 250.0}}
+    state.scanner = _FakeScanner()
+    state.ws_hub = _FakeHub()
+    state.current_session = lambda: "AFTER_HOURS"
+    state._publish_symbol_update = lambda symbol: refreshed.append(symbol)
+
+    try:
+        state._publish_session_if_changed()
+    except RuntimeError:
+        pass
+    else:
+        raise AssertionError("the first unstable result snapshot must be retried")
+
+    assert state._last_session == "REGULAR"
+    assert state._latest_live_quotes == {"AAPL": {"price": 250.0}}
+    assert broadcasts == []
+
+    state._publish_session_if_changed()
+
+    assert state._last_session == "AFTER_HOURS"
+    assert state.scanner.results["AAPL"]["latest_alert"]["price_is_live"] is False
+    assert state.scanner.results["AAPL"]["latest_alert"]["volume_is_live"] is False
+    assert state._latest_live_quotes == {}
+    assert refreshed == ["AAPL"]
+    assert broadcasts == [{"type": "market_session", "session": "AFTER_HOURS"}]
+
