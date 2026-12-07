@@ -754,7 +754,7 @@ def create_handler(state: ScannerAppState) -> Callable[..., SimpleHTTPRequestHan
                     # Only strategy-qualified symbols are subscribed to
                     # Longbridge. Diagnostic-only cards remain visible but are
                     # not represented as eligible trading candidates.
-                    if result.get("stage") in {"WAITING", "READY_FOR_LIVE_MONITORING"}:
+                    if result.get("stage") not in {"DATA_ERROR", "MARKET_DATA_ERROR", "ANALYSIS_ERROR"}:
                         try:
                             state.scanner.start_live_monitoring(canonical, subscribe=True)
                         except Exception as monitor_exc:
