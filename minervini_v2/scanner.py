@@ -623,6 +623,7 @@ class MinerviniScanner:
             reference_df = df
         latest_alert = item.get("latest_alert") or {}
         stage1 = item.get("stage1") or {}
+        stage2 = item.get("stage2") or {}
         trend = item.get("trend_template") or {}
         vcp = item.get("vcp") or {}
         pullback = item.get("pullback") or {}
@@ -703,14 +704,14 @@ class MinerviniScanner:
             "confirmed": bool(is_ready),
             "diagnostic_only": bool(
                 item.get("diagnostic_only")
-                or stage in {"TREND_TEMPLATE_FAILED", "STAGE1_NOT_CONFIRMED"}
+                or stage in {"STAGE2_NOT_CONFIRMED", "TREND_TEMPLATE_FAILED", "STAGE1_NOT_CONFIRMED"}
             ),
             "status_label": (
                 "تعذر اشتراك Longbridge" if item.get("live_monitor_error")
                 else "جاهز للمراقبة ✓" if is_ready and live_monitor_active
                 else "جاهز — اشتراك Longbridge غير نشط" if is_ready and live_monitor_created
                 else "جاهز للمراقبة — دون سعر حي" if is_ready
-                else "تشخيص فقط — غير مؤهل" if stage in {"TREND_TEMPLATE_FAILED", "STAGE1_NOT_CONFIRMED"}
+                else "تشخيص فقط — غير مؤهل" if stage in {"STAGE2_NOT_CONFIRMED", "TREND_TEMPLATE_FAILED", "STAGE1_NOT_CONFIRMED"}
                 else "مراقبة لحظية" if live_monitor_active
                 else "تحليل مستمر" if stage == "WAITING"
                 else "نتيجة التحليل"
@@ -728,6 +729,12 @@ class MinerviniScanner:
                 if key in {"flat_200", "sideways_base"}
             },
             "stage1_accumulation": stage1.get("institutional_accumulation") or {},
+            "stage2_ok": bool(stage2.get("passed")),
+            "stage2_evaluated": item.get("stage2") is not None,
+            "stage2_label": "مرحلة الصعود مؤكدة ✓" if stage2.get("passed") else ("بيانات غير كافية" if stage2.get("status") == "INSUFFICIENT_DATA" else "مرحلة الصعود غير مؤكدة"),
+            "stage2_reason": stage2.get("reason"),
+            "stage2_conditions": stage2.get("conditions") or {},
+            "stage2_moving_averages": stage2.get("moving_averages") or {},
             "trend_ok": trend_ok,
             "trend_evaluated": item.get("trend_template") is not None,
             "trend_label": "متوافق ✓" if trend_ok else f"{trend.get('score_text') or 'غير مكتمل'}",
@@ -763,7 +770,7 @@ class MinerviniScanner:
             "ready_title": (
                 "جاهز للمراقبة اللحظية" if is_ready
                 else "نتيجة تشخيصية — غير مؤهل حالياً"
-                if stage in {"TREND_TEMPLATE_FAILED", "STAGE1_NOT_CONFIRMED"}
+                if stage in {"STAGE2_NOT_CONFIRMED", "TREND_TEMPLATE_FAILED", "STAGE1_NOT_CONFIRMED"}
                 else "التحليل مستمر"
             ),
             "ready_subtitle": (
