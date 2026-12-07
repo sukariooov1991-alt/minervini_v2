@@ -751,9 +751,9 @@ def create_handler(state: ScannerAppState) -> Callable[..., SimpleHTTPRequestHan
                     canonical = state.scanner._canonical_symbol(symbol)
                     result = state.scanner.scan_symbol(canonical)
 
-                    # Only strategy-qualified symbols are subscribed to
-                    # Longbridge. Diagnostic-only cards remain visible but are
-                    # not represented as eligible trading candidates.
+                    # Every successfully analyzed symbol remains monitored,
+                    # including cards waiting at an earlier strategy stage.
+                    # A subscription never means the stock passed the filters.
                     if result.get("stage") not in {"DATA_ERROR", "MARKET_DATA_ERROR", "ANALYSIS_ERROR"}:
                         logger.info(
                             "SERVER_LONGBRIDGE_SUBSCRIBE_BEGIN | symbol=%s | stage=%s",
@@ -790,7 +790,7 @@ def create_handler(state: ScannerAppState) -> Callable[..., SimpleHTTPRequestHan
                     if card is None:
                         message = result.get("reason") or (
                             "لم يستوفِ الرمز شروط الظهور في بطاقة التحليل."
-                            if result.get("stage") == "TREND_TEMPLATE_FAILED"
+                            if result.get("stage") in {"TREND_TEMPLATE_FAILED", "STAGE2_NOT_CONFIRMED", "STAGE1_NOT_CONFIRMED"}
                             else "تعذر إنشاء بطاقة لهذا الرمز."
                         )
                     self._send_json({
