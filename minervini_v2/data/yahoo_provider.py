@@ -154,8 +154,11 @@ def fetch_yahoo(
             ):
                 break
 
+            # Yahoo's 429 and crumb/401 limits are shared across the
+            # provider session. Short retries (5/10/20s) can keep hitting
+            # the same active limit, so use a longer exponential cooldown.
             delay = (
-                5 * (2 ** (attempt - 1))
+                30 * (2 ** (attempt - 1))
                 if is_rate_limit or is_auth_error
                 else RETRY_DELAY_SECONDS * (2 ** (attempt - 1))
             )
