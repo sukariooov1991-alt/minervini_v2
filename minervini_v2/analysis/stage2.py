@@ -12,7 +12,7 @@ from typing import Any, Dict
 
 import pandas as pd
 
-from minervini_v2.data.market_time import today_et
+from minervini_v2.data.market_time import current_trading_week_is_complete, today_et
 
 
 def _normalize_close(df: pd.DataFrame) -> pd.DataFrame:
@@ -74,7 +74,7 @@ def check_stage2(
     # Weinstein weekly close. Keep the current quote for the price test,
     # but calculate the 30-week average and its slope from completed weeks.
     current_date = today_et()
-    if current_date.weekday() < 5:
+    if not current_trading_week_is_complete():
         current_week_friday = current_date + timedelta(days=4 - current_date.weekday())
         weekly_close = weekly_close[weekly_close.index < pd.Timestamp(current_week_friday)]
     weekly_ma30 = weekly_close.rolling(30, min_periods=30).mean()
