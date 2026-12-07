@@ -297,6 +297,11 @@ def test_pipeline_keeps_qualified_stock_waiting_until_a_setup_path_passes(monkey
     frame = _ohlcv(pd.Series([100.0] * 516))
     monkeypatch.setattr(
         pipeline,
+        "check_stage2",
+        lambda _df, _stage1: {"passed": True, "status": "STAGE2_CONFIRMED", "conditions": {}},
+    )
+    monkeypatch.setattr(
+        pipeline,
         "check_market_regime",
         lambda *args, **kwargs: {"market_favorable": True},
     )
