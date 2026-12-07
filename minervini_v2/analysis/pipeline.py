@@ -83,6 +83,7 @@ def evaluate_stock(
     stage1_override: Optional[Dict[str, Any]] = None,
     market_session: Optional[str] = None,
     completed_history_df: Optional[pd.DataFrame] = None,
+    allow_completed_signal_confirmation: Optional[bool] = None,
 ) -> Dict[str, Any]:
     """Run the stock filters in their strategy order.
 
@@ -198,8 +199,9 @@ def evaluate_stock(
     # exchange session and therefore cannot confirm from a partial extended-
     # hours bar.
     regular_session = (
-        market_session is None
-        or str(market_session).upper() in {"REGULAR", "CLOSED"}
+        market_session is None or str(market_session).upper() == "REGULAR"
+        if allow_completed_signal_confirmation is None
+        else str(market_session).upper() == "REGULAR" or allow_completed_signal_confirmation
     )
     try:
         vcp = analyze_vcp(stock_df, allow_breakout=regular_session)
