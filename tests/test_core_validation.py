@@ -10,6 +10,7 @@ from minervini_v2.analysis.trade_plan import generate_trade_plan
 from minervini_v2.analysis.entry_alerts import calculate_entry_alert
 from minervini_v2.scanner import MinerviniScanner, _WaitingCandidateMonitor
 import minervini_v2.scanner as scanner_module
+import minervini_v2.scanner as scanner_module
 from minervini_v2.analysis.vcp import analyze_vcp, vcp_path_passed
 from minervini_v2.analysis.pullback import detect_pullback
 from minervini_v2.analysis import pipeline
@@ -632,4 +633,28 @@ def test_candidate_monitor_remains_registered_after_setup_is_confirmed(monkeypat
     assert scanner.longbridge.get_monitor("TEST") is monitor
     assert scanner.live_monitors["TEST"] is monitor
     assert monitor.trend_template is not None
+    scanner.close()
+
+
+def test_scanner_uses_explicit_result_and_live_alert_callbacks(monkeypatch):
+    frame = _ohlcv(pd.Series([100.0 + i * 0.1 for i in range(300)]))
+    scanner = MinerviniScanner()
+    scanner.index_df = frame
+    result_events = []
+    alert_events = []
+    scanner.on_result = lambda symbol, result: result_events.append((symbol, result["stage"]))
+    scanner.on_live_alert = lambda symbol, alert: alert_events.append((symbol, alert))
+    monkeypatch.setattr(
+        scanner_module,
+        "evaluate_stock",
+        lambda **kwargs: {"symbol": "TEST", "stage": "STAGE1_NOT_CONFIRMED", "stage1": {}, "trend_template": None},
+    )
+
+    result = scanner._evaluate_loaded_symbol("TEST", frame)
+    scanner._handle_live_alert("TEST", {"latest_alert": {"last_price": 123.0}})
+
+    assert result["stage"] == "STAGE1_NOT_CONFIRMED"
+    assert result_events == [("TEST", "STAGE1_NOT_CONFIRMED")]
+    assert alert_events[0][0] == "TEST"
+    assert scanner.results["TEST"]["latest_alert"]["last_price"] == 123.0
     scanner.close()
