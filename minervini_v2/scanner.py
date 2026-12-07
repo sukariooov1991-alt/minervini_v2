@@ -32,7 +32,7 @@ from minervini_v2.data import (
     sync_symbol,
     LongbridgeLiveProvider,
 )
-from minervini_v2.data.market_time import session_for_time, next_trading_day
+from minervini_v2.data.market_time import session_for_time, next_trading_day, now_et
 
 
 def _build_entry_kwargs(result: Dict[str, Any]) -> Dict[str, Any]:
@@ -377,6 +377,7 @@ class MinerviniScanner:
                 stock_df=stock_df,
                 index_df=self.index_df,
                 breadth_pct=self.breadth_pct,
+                market_session=session_for_time(now_et()),
             )
         except Exception as exc:
             logger.error(
