@@ -12,6 +12,8 @@ from typing import Any, Dict
 
 import pandas as pd
 
+from minervini_v2.data.market_time import current_trading_week_is_complete, today_et
+
 
 def _prepare_ohlcv(df: pd.DataFrame) -> pd.DataFrame:
     if not isinstance(df, pd.DataFrame):
@@ -297,6 +299,9 @@ def analyze_institutional_accumulation(
     weekly = data.resample("W-FRI").agg(
         {"close": "last", "volume": "sum"}
     ).dropna()
+    if not current_trading_week_is_complete():
+        current_week_end = today_et() + pd.Timedelta(days=4 - today_et().weekday())
+        weekly = weekly[weekly.index < pd.Timestamp(current_week_end)]
     weekly_reference = weekly["volume"].shift(1).rolling(
         weekly_window, min_periods=weekly_window
     ).mean()
@@ -311,7 +316,10 @@ def analyze_institutional_accumulation(
         len(recent_reference) == daily_evaluation_bars
         and recent_reference.notna().all()
     )
-    weekly_available = bool(weekly_reference.tail(weekly_bars).notna().any())
+    weekly_window = weekly_reference.tail(weekly_bars)
+    weekly_available = bool(
+        len(weekly_window) == weekly_bars and weekly_window.notna().all()
+    )
 
     def _direction(up: int, down: int) -> str:
         if up > down:
