@@ -376,10 +376,22 @@ def audit_symbol(symbol: str, stock_df, scanner_result: dict) -> dict:
             )
 
         trend_evaluated = bool(expected_trend.get("criteria"))
-        vcp_evaluated = expected_vcp_state is not None
+        vcp_verified = (
+            expected_vcp_state is not None
+            and actual_vcp_state is not None
+            and actual_vcp.get("review_status") != "UNABLE_TO_VERIFY"
+        )
+        pullback_verified = (
+            pullback_evaluated
+            and actual_pullback.get("review_status") != "UNABLE_TO_VERIFY"
+            and all(
+                isinstance(actual_pullback.get(field), bool)
+                for field in ("pullback_active", "resume_signal")
+            )
+        )
         if (
             audit.get("status") == "MATCH"
-            and not (trend_evaluated and vcp_evaluated and pullback_evaluated)
+            and not (trend_evaluated and vcp_verified and pullback_verified)
         ):
             audit["status"] = "UNABLE_TO_VERIFY"
             audit.setdefault("discrepancies", []).append(
