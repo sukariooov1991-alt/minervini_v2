@@ -1319,6 +1319,9 @@
           ["VCP", item.vcp_reason],
           ["Pullback", item.pullback_reason]
         ].filter(([, reason]) => reason);
+        if (item.data_stale && item.data_freshness_message) {
+          diagnosticReasons.push(["جودة البيانات التاريخية", item.data_freshness_message]);
+        }
         const diagnosticChecks = [];
         const appendChecks = (label, checks) => {
           Object.entries(checks || {}).forEach(([key, passed]) => {
@@ -1359,7 +1362,7 @@
           refs.diagnosticList.appendChild(li);
         });
         refs.diagnosticDetails.hidden = diagnosticReasons.length === 0 && diagnosticChecks.length === 0;
-        refs.diagnosticBox.hidden = !item.diagnostic_only && item.stage !== "WAITING";
+        refs.diagnosticBox.hidden = !item.diagnostic_only && item.stage !== "WAITING" && !item.data_stale;
 
         const stopText = item.stop_loss != null ? formatPrice(item.stop_loss) : "—";
         const zoneText = (item.entry_zone_low != null && item.entry_zone_high != null)
