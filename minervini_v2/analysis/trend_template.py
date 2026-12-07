@@ -106,9 +106,10 @@ def check_trend_template(
     current_ma150 = float(ma150.iloc[-1])
     current_ma200 = float(ma200.iloc[-1])
 
-    ma200_month = ma200.tail(22)
+    # Twenty-two elapsed trading sessions span 23 observations: today's SMA200 and the value 22 sessions earlier.
+    ma200_month = ma200.tail(23)
 
-    if len(ma200_month) != 22 or ma200_month.isna().any():
+    if len(ma200_month) != 23 or ma200_month.isna().any():
         raise ValueError(
             "Insufficient valid MA200 history for trend evaluation"
         )
@@ -166,6 +167,7 @@ def check_trend_template(
             "ma200": round(current_ma200, 4),
             "ma200_one_month_start": round(ma200_month_start, 4),
             "ma200_one_month_end": round(ma200_month_end, 4),
+            "ma200_one_month_observations": len(ma200_month),
             "ma200_rising_one_month": ma200_rising_month,
         },
         "52_week": {
