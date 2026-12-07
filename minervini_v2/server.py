@@ -59,6 +59,23 @@ def _should_auto_monitor(result: Dict[str, Any]) -> bool:
 MAX_REQUEST_BODY_BYTES = 4096
 
 
+def _origin_is_allowed(handler) -> bool:
+    origin = handler.headers.get("Origin")
+    if not origin:
+        return True
+    try:
+        parsed_origin = urlsplit(origin)
+    except ValueError:
+        return False
+    origin_host = parsed_origin.netloc.lower()
+    request_host = str(handler.headers.get("Host") or "").lower()
+    return (
+        parsed_origin.scheme in {"http", "https"}
+        and bool(origin_host)
+        and origin_host == request_host
+    )
+
+
 def _read_json_payload(handler) -> Optional[Dict[str, Any]]:
     try:
         content_length = int(handler.headers.get("Content-Length", "0") or "0")
@@ -579,22 +596,9 @@ def _recv_exact(conn: socket.socket, size: int) -> bytes | None:
 
 
 def _handle_ws_upgrade(handler: SimpleHTTPRequestHandler, state: ScannerAppState) -> None:
-    origin = handler.headers.get("Origin")
-    if origin:
-        try:
-            parsed_origin = urlsplit(origin)
-            origin_host = parsed_origin.netloc.lower()
-        except ValueError:
-            handler.send_error(HTTPStatus.FORBIDDEN, "WebSocket origin is not allowed")
-            return
-        request_host = str(handler.headers.get("Host") or "").lower()
-        if (
-            parsed_origin.scheme not in {"http", "https"}
-            or not origin_host
-            or origin_host != request_host
-        ):
-            handler.send_error(HTTPStatus.FORBIDDEN, "WebSocket origin is not allowed")
-            return
+    if not _origin_is_allowed(handler):
+        handler.send_error(HTTPStatus.FORBIDDEN, "WebSocket origin is not allowed")
+        return
 
     key = handler.headers.get("Sec-WebSocket-Key", "").strip()
     if not key:
@@ -786,6 +790,9 @@ def create_handler(state: ScannerAppState) -> Callable[..., SimpleHTTPRequestHan
 
         def do_POST(self) -> None:
             if not self._authorized():
+                return
+            if not _origin_is_allowed(self):
+                self.send_error(HTTPStatus.FORBIDDEN, "Request origin is not allowed")
                 return
             path = self.path.split("?", 1)[0]
             if path == "/api/analyze":
