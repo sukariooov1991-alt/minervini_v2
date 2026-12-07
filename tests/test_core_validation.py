@@ -1192,3 +1192,86 @@ def test_live_closed_session_quote_cannot_confirm_completed_daily_setup(monkeypa
 
     assert observed == {"vcp": False, "pullback": False}
 
+def test_confirmed_vcp_path_survives_after_hours_and_entry_model_keeps_updating(monkeypatch):
+    frame = _ohlcv(pd.Series([100.0 + i * 0.1 for i in range(600)]))
+    quote_date = frame.index[-1].date()
+    scanner = MinerviniScanner()
+    scanner.index_df = frame
+    scanner._stock_data["TEST"] = frame
+    confirmed_vcp = {
+        "is_vcp": True,
+        "pattern_state": "BREAKOUT_CONFIRMED",
+        "pivot": {"price": 160.0},
+        "contractions": [{"low_price": 150.0}],
+    }
+    scanner.results["TEST"] = {
+        "symbol": "TEST",
+        "stage": "READY_FOR_LIVE_MONITORING",
+        "setup_path": "VCP_PATH",
+        "stage1": {"passed": True},
+        "trend_template": {"passed": True, "score": 7, "total_criteria": 7},
+        "vcp": confirmed_vcp,
+        "setup_candidates": [{"path": "VCP_PATH"}],
+        "live_monitor_created": True,
+        "live_monitor_subscribed": True,
+    }
+    monitor = _WaitingCandidateMonitor(scanner, "TEST", frame)
+    created = {}
+
+    monkeypatch.setattr(
+        scanner_module,
+        "check_trend_template",
+        lambda *_args, **_kwargs: {"passed": True, "score": 7, "total_criteria": 7},
+    )
+    monkeypatch.setattr(
+        scanner_module,
+        "evaluate_stock",
+        lambda **_kwargs: {
+            "stage": "WAITING",
+            "stage1": {"passed": True},
+            "stage2": {"passed": True},
+            "trend_template": {"passed": True, "score": 7, "total_criteria": 7},
+            "vcp": {"is_vcp": False, "pattern_state": "WAITING_FOR_BREAKOUT"},
+            "pullback": {"pullback_active": False, "resume_signal": False},
+            "setup_path": None,
+            "setup_candidates": [],
+        },
+    )
+
+    class _FakeEntryMonitor:
+        def update_live(self, **kwargs):
+            return SimpleNamespace(
+                to_dict=lambda: {
+                    "last_price": kwargs["price"],
+                    "last_volume": kwargs["volume"],
+                    "volume_is_live": True,
+                }
+            )
+
+    def fake_create_live_monitor(**kwargs):
+        created.update(kwargs)
+        return _FakeEntryMonitor()
+
+    monkeypatch.setattr(scanner_module, "create_live_monitor", fake_create_live_monitor)
+
+    result = monitor.update_live(
+        timestamp=datetime(
+            quote_date.year, quote_date.month, quote_date.day, 22, 0,
+            tzinfo=ZoneInfo("UTC"),
+        ),
+        price=159.5,
+        high=160.0,
+        low=159.0,
+        volume=2_000_000.0,
+        open_price=159.0,
+        session="AFTER_HOURS",
+        volume_available=True,
+    )
+
+    assert result["stage"] == "READY_FOR_LIVE_MONITORING"
+    assert result["setup_path"] == "VCP_PATH"
+    assert result["vcp"]["pattern_state"] == "BREAKOUT_CONFIRMED"
+    assert result["latest_alert"]["last_price"] == 159.5
+    assert created["setup_type"] == "VCP"
+    scanner.close()
+
