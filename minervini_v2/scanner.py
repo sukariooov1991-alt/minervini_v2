@@ -505,25 +505,6 @@ class MinerviniScanner:
             self.refresh_market_filter()
         return self._evaluate_loaded_symbol(canonical, stock_df)
 
-    def create_live_monitor(self, symbol: str, historical_df: Optional[pd.DataFrame] = None) -> object:
-        canonical = self._canonical_symbol(symbol)
-        result = self.results.get(canonical)
-        if result is None:
-            raise ValueError(f"{canonical} has not been scanned")
-        stock_df = historical_df if historical_df is not None else self._stock_data.get(canonical)
-        if stock_df is None:
-            stock_df = sync_symbol(canonical)
-            self._stock_data[canonical] = stock_df
-        entry_kwargs = _build_entry_kwargs(result)
-        monitor = create_live_monitor(
-            symbol=canonical,
-            historical_df=stock_df,
-            **entry_kwargs,
-        )
-        self.live_monitors[canonical] = monitor
-        result["live_monitor_created"] = True
-        return monitor
-
     def start_live_monitoring(self, symbol: str, subscribe: bool = True) -> bool:
         canonical = self._canonical_symbol(symbol)
         result = self.results.get(canonical)
