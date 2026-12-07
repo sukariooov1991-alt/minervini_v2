@@ -598,6 +598,7 @@ class MinerviniScanner:
         logger.info("LIVE_ALERT_RECEIVED_BY_SCANNER | symbol=%s | alert_type=%s", canonical, type(alert_or_result).__name__)
         if hasattr(alert_or_result, "to_dict"):
             result["latest_alert"] = alert_or_result.to_dict()
+            result["latest_alert"]["price_is_live"] = True
         elif isinstance(alert_or_result, dict):
             if "stage" in alert_or_result:
                 # The waiting monitor returns the complete re-evaluated
@@ -911,7 +912,7 @@ class MinerviniScanner:
                     "price": (
                         latest_alert.get("last_price")
                         if latest_alert_price_is_live
-                        else stale_card.get("reference_price", stale_card.get("price"))
+                        else stale_card.get("reference_price")
                     ),
                     "volume": (
                         latest_alert.get("last_volume")
