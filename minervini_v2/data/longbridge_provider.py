@@ -234,10 +234,9 @@ class LongbridgeLiveProvider:
             if timestamp.tzinfo is None:
                 timestamp = timestamp.replace(tzinfo=timezone.utc)
 
-        # Longbridge includes a monotonically increasing sequence on quote
-        # pushes. Prefer it to timestamps because multiple ticks can share the
-        # same second; retain timestamp ordering as a fallback for SDK events
-        # that do not expose sequence.
+        # Some SDK builds may expose an optional sequence. The documented
+        # PushQuote model does not require it, so timestamp ordering remains
+        # the primary guard and sequence is used only when actually present.
         raw_sequence = self._value(raw_quote, "sequence")
         sequence = None
         if raw_sequence is not None:
