@@ -289,6 +289,57 @@ def test_pullback_can_remain_forming_without_intraday_resume_confirmation():
     assert result.resume_signal is False
 
 
+def test_pipeline_stops_in_order_when_stage1_fails(monkeypatch):
+    monkeypatch.setattr(
+        pipeline,
+        "evaluate_stage1_accumulation",
+        lambda _df: {"passed": False, "status": "STAGE1_NOT_CONFIRMED", "reason": "stage1 fail"},
+    )
+    monkeypatch.setattr(
+        pipeline,
+        "check_stage2",
+        lambda _df: (_ for _ in ()).throw(AssertionError("Stage 2 ran before Stage 1 passed")),
+    )
+    monkeypatch.setattr(
+        pipeline,
+        "check_trend_template",
+        lambda _df: (_ for _ in ()).throw(AssertionError("Trend Template ran before Stage 2")),
+    )
+    result = pipeline.evaluate_stock(
+        "TEST",
+        _ohlcv(pd.Series([100.0] * 300)),
+        _ohlcv(pd.Series([100.0] * 300)),
+    )
+    assert result["stage"] == "STAGE1_NOT_CONFIRMED"
+    assert result["stage2"] is None
+    assert result["trend_template"] is None
+    assert result["vcp"] is None
+    assert result["pullback"] is None
+
+
+def test_pipeline_stops_before_trend_template_when_stage2_fails(monkeypatch):
+    monkeypatch.setattr(
+        pipeline,
+        "check_stage2",
+        lambda _df: {"passed": False, "status": "NOT_PASSED", "score": 2, "score_text": "2/3"},
+    )
+    monkeypatch.setattr(
+        pipeline,
+        "check_trend_template",
+        lambda _df: (_ for _ in ()).throw(AssertionError("Trend Template ran before Stage 2 passed")),
+    )
+    result = pipeline.evaluate_stock(
+        "TEST",
+        _ohlcv(pd.Series([100.0] * 300)),
+        _ohlcv(pd.Series([100.0] * 300)),
+        stage1_override={"passed": True, "status": "STAGE1_ACCUMULATION_CONFIRMED"},
+    )
+    assert result["stage"] == "STAGE2_NOT_CONFIRMED"
+    assert result["trend_template"] is None
+    assert result["vcp"] is None
+    assert result["pullback"] is None
+
+
 def test_pipeline_keeps_qualified_stock_waiting_until_a_setup_path_passes(monkeypatch):
     frame = _ohlcv(pd.Series([100.0] * 516))
     monkeypatch.setattr(
