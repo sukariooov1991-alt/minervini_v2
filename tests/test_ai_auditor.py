@@ -1,0 +1,66 @@
+import json
+
+import pandas as pd
+
+from minervini_v2.ai import gemini_auditor
+
+
+class _FakeResponse:
+    def __init__(self, payload):
+        self.payload = payload
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_args):
+        return False
+
+    def read(self):
+        return json.dumps(self.payload).encode("utf-8")
+
+
+def test_gemini_does_not_flag_stages_that_pipeline_did_not_evaluate(monkeypatch):
+    model_audit = {
+        "status": "MATCH",
+        "trend_template": {
+            "score": 7,
+            "passed": True,
+            "criteria": {},
+        },
+        "vcp": {
+            "review_status": "UNABLE_TO_VERIFY",
+            "observed_state": "NO_VCP_DETECTED",
+        },
+        "pullback": {
+            "review_status": "MATCH",
+            "pullback_active": True,
+            "resume_signal": True,
+        },
+        "discrepancies": [],
+        "summary": "Independent review completed.",
+    }
+    monkeypatch.setenv("GEMINI_API_KEY", "test-key")
+    monkeypatch.setattr(gemini_auditor, "_wait_for_request_slot", lambda: None)
+    monkeypatch.setattr(
+        gemini_auditor.urllib.request,
+        "urlopen",
+        lambda _request, timeout: _FakeResponse(
+            {"output_text": json.dumps(model_audit)}
+        ),
+    )
+
+    result = gemini_auditor.audit_symbol(
+        "TEST",
+        pd.DataFrame(),
+        {
+            "stage": "STAGE1_NOT_CONFIRMED",
+            "stage1": {"passed": False},
+            "stage2": None,
+            "trend_template": None,
+            "vcp": None,
+            "pullback": None,
+        },
+    )
+
+    assert result["status"] == "MATCH"
+    assert result["discrepancies"] == []
