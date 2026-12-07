@@ -884,6 +884,8 @@
             // Longbridge is still subscribed until the server confirms it.
             upsertCardIncremental({
               ...item,
+              price: item.reference_price ?? item.price,
+              volume: item.reference_volume ?? item.volume,
               live_monitor_active: false,
               live_monitor_created: false,
               live_monitor_subscribed: false,
@@ -1363,11 +1365,21 @@
         const latestLive = liveQuoteCards.get(symbol);
         if (latestLive) {
           Object.assign(nextItem, latestLive);
+          nextItem.price_is_live = latestLive.price_is_live === true;
+          nextItem.volume_is_live = latestLive.volume_is_live === true;
+          if (!nextItem.price_is_live && nextItem.reference_price != null) {
+            nextItem.price = nextItem.reference_price;
+          }
+          if (!nextItem.volume_is_live && nextItem.reference_volume != null) {
+            nextItem.volume = nextItem.reference_volume;
+          }
         } else {
           // Persisted quotes are not live until this browser receives a fresh tick.
           LIVE_QUOTE_FIELDS.forEach((key) => { delete nextItem[key]; });
           nextItem.price_is_live = false;
           nextItem.volume_is_live = false;
+          if (nextItem.reference_price != null) nextItem.price = nextItem.reference_price;
+          if (nextItem.reference_volume != null) nextItem.volume = nextItem.reference_volume;
         }
         cardsBySymbol.set(symbol, nextItem);
 
@@ -1467,7 +1479,7 @@
         cardsBySymbol.forEach((item, symbol) => {
           const resetItem = { ...item };
           LIVE_QUOTE_FIELDS.forEach((key) => { delete resetItem[key]; });
-            resetItem.price_is_live = false;
+          resetItem.price_is_live = false;
           resetItem.volume_is_live = false;
           if (resetItem.reference_price != null) {
             resetItem.price = resetItem.reference_price;
