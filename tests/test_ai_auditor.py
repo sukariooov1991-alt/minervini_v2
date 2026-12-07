@@ -64,3 +64,9 @@ def test_gemini_does_not_flag_stages_that_pipeline_did_not_evaluate(monkeypatch)
 
     assert result["status"] == "UNABLE_TO_VERIFY"
     assert not any("differs" in item for item in result["discrepancies"])
+
+
+def test_gemini_prompt_uses_same_22_session_sma200_rule_as_scanner():
+    prompt = gemini_auditor._build_prompt("TEST", pd.DataFrame(), {})
+    assert "22 trading bars earlier (the last 23 SMA200 values' first vs last)" in prompt
+    assert "21 trading bars earlier" not in prompt
