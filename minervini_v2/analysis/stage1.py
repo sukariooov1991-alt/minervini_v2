@@ -316,9 +316,10 @@ def analyze_institutional_accumulation(
         len(recent_reference) == daily_evaluation_bars
         and recent_reference.notna().all()
     )
-    weekly_window = weekly_reference.tail(weekly_bars)
+    weekly_reference_window = weekly_reference.tail(weekly_bars)
     weekly_available = bool(
-        len(weekly_window) == weekly_bars and weekly_window.notna().all()
+        len(weekly_reference_window) == weekly_bars
+        and weekly_reference_window.notna().all()
     )
 
     def _direction(up: int, down: int) -> str:
