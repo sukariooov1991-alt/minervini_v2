@@ -701,7 +701,7 @@ class MinerviniScanner:
             "live_monitor_subscribed": live_monitor_active,
             "live_monitor_error": item.get("live_monitor_error"),
             "stage1_ok": bool(stage1.get("passed")),
-            "stage1_label": "التجميع مؤكد ✓" if stage1.get("passed") else ("بيانات غير كافية" if stage1.get("status") == "INSUFFICIENT_DATA" else "التجميع غير مؤكد"),
+            "stage1_label": "التجميع مؤكد ✓" if stage1.get("passed") else ("بيانات غير كافية" if stage1.get("base_status") == "INSUFFICIENT_DATA" or (stage1.get("institutional_accumulation") or {}).get("status") == "INSUFFICIENT_DATA" else "التجميع غير مؤكد"),
             "stage1_reason": stage1.get("reason"),
             "stage1_conditions": stage1.get("conditions") or {},
             "stage1_accumulation": stage1.get("institutional_accumulation") or {},
