@@ -849,3 +849,31 @@ def test_quote_only_monitor_returns_live_fields_without_historical_candles():
     assert result["latest_alert"]["last_price"] == 123.45
     assert result["latest_alert"]["last_volume"] == 250_000
     assert result["latest_alert"]["volume_is_live"] is True
+
+
+
+def test_failed_historical_fetch_still_registers_quote_only_monitor(monkeypatch):
+    scanner = MinerviniScanner()
+    scanner.results["TEST"] = {"symbol": "TEST", "stage": "DATA_ERROR"}
+    accepted = []
+    monkeypatch.setattr(scanner.longbridge, "subscribe_many", lambda symbols: accepted.extend(symbols) or ["TEST"])
+    assert scanner.start_live_monitoring("TEST") is True
+    assert isinstance(scanner.live_monitors["TEST"], _QuoteOnlyMonitor)
+    assert scanner.longbridge.get_monitor("TEST") is scanner.live_monitors["TEST"]
+    scanner.close()
+
+
+def test_manual_historical_scan_evaluates_completed_daily_candles(monkeypatch):
+    frame = _ohlcv(pd.Series([100.0 + i * 0.1 for i in range(300)]))
+    scanner = MinerviniScanner()
+    scanner.index_df = frame
+    observed = {}
+    monkeypatch.setattr(scanner_module, "sync_symbol", lambda _symbol: frame)
+    monkeypatch.setattr(scanner, "load_market_data", lambda: frame)
+    monkeypatch.setattr(scanner_module, "evaluate_stock", lambda **kwargs: (
+        observed.update(kwargs) or {"symbol": kwargs["symbol"], "stage": "STAGE1_NOT_CONFIRMED"}
+    ))
+    scanner._stock_data["TEST"] = frame
+    scanner._evaluate_loaded_symbol("TEST", frame)
+    assert observed["market_session"] == "CLOSED"
+    scanner.close()
