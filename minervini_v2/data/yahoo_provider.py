@@ -149,8 +149,12 @@ def fetch_yahoo(
             if (
                 attempt >= MAX_RETRIES
                 or (is_auth_error and attempt >= 3)
-                or permanent_no_data
-                or (empty_response and attempt >= 2)
+                or (permanent_no_data and not (is_auth_error or is_rate_limit))
+                or (
+                    empty_response
+                    and not (is_auth_error or is_rate_limit)
+                    and attempt >= 2
+                )
             ):
                 break
 
