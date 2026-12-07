@@ -7,9 +7,12 @@ It uses the prior Stage 1 base resistance and weekly 30-week moving average.
 
 from __future__ import annotations
 
+from datetime import timedelta
 from typing import Any, Dict
 
 import pandas as pd
+
+from minervini_v2.data.market_time import today_et
 
 
 def _normalize_close(df: pd.DataFrame) -> pd.DataFrame:
@@ -37,6 +40,7 @@ def _normalize_close(df: pd.DataFrame) -> pd.DataFrame:
 def check_stage2(
     df: pd.DataFrame,
     stage1_result: Dict[str, Any],
+    market_session: str | None = None,
 ) -> Dict[str, Any]:
     """Check the three independent Stage 2 conditions.
 
@@ -67,6 +71,13 @@ def check_stage2(
         }
 
     weekly_close = data["close"].resample("W-FRI").last().dropna()
+    # A daily/live row from the current calendar week is not a completed
+    # Weinstein weekly close. Keep the current quote for the price test,
+    # but calculate the 30-week average and its slope from completed weeks.
+    current_date = today_et()
+    if current_date.weekday() < 5:
+        current_week_friday = current_date + timedelta(days=4 - current_date.weekday())
+        weekly_close = weekly_close[weekly_close.index < pd.Timestamp(current_week_friday)]
     weekly_ma30 = weekly_close.rolling(30, min_periods=30).mean()
 
     if len(weekly_ma30) < 34 or pd.isna(weekly_ma30.iloc[-1]) or pd.isna(weekly_ma30.iloc[-5]):
@@ -88,7 +99,21 @@ def check_stage2(
     price = float(data["close"].iloc[-1])
     ma30 = float(weekly_ma30.iloc[-1])
     ma30_four_weeks_ago = float(weekly_ma30.iloc[-5])
-    resistance = float(base_resistance)
+    try:
+        resistance = float(base_resistance)
+    except (TypeError, ValueError):
+        resistance = float("nan")
+    if not pd.notna(resistance) or not 0 < resistance < float("inf"):
+        return {
+            "status": "INVALID_STAGE1_RESISTANCE",
+            "passed": False,
+            "conditions": {
+                "price_above_30_week_ma": False,
+                "30_week_ma_rising": False,
+                "price_above_stage1_base_resistance": False,
+            },
+            "reason": "Stage 1 base resistance is missing or invalid.",
+        }
 
     conditions = {
         "price_above_30_week_ma": price > ma30,
