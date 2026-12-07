@@ -1070,7 +1070,7 @@ class MinerviniScanner:
         is_ready = stage == "READY_FOR_LIVE_MONITORING"
         live_monitor_created = bool(item.get("live_monitor_created"))
         live_monitor_active = bool(item.get("live_monitor_subscribed"))
-        live_quote_received = latest_alert.get("last_price") is not None
+        live_quote_received = latest_alert_price_is_live
         quality = item.get("data_quality") or {}
         data_stale = bool(quality.get("data_stale"))
         stale_sessions = int(quality.get("stale_sessions") or 0)
