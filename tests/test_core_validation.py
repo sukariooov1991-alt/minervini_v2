@@ -22,6 +22,7 @@ from minervini_v2.analysis.pullback import detect_pullback
 from minervini_v2.analysis import pipeline
 from types import SimpleNamespace
 from minervini_v2.data.yahoo_provider import _yahoo_symbol, _flatten_yahoo_columns, fetch_yahoo
+import minervini_v2.data.yahoo_provider as yahoo_provider_module
 from minervini_v2.data.longbridge_provider import LongbridgeLiveProvider
 from minervini_v2.server import _should_auto_monitor
 from minervini_v2.data.market_time import (
@@ -1274,4 +1275,43 @@ def test_confirmed_vcp_path_survives_after_hours_and_entry_model_keeps_updating(
     assert result["latest_alert"]["last_price"] == 159.5
     assert created["setup_type"] == "VCP"
     scanner.close()
+
+def test_yahoo_401_invalid_crumb_retries_and_recovers(monkeypatch):
+    import yfinance as yf
+
+    calls = []
+    cooldowns = []
+
+    class _FakeTicker:
+        def __init__(self, symbol):
+            calls.append({"symbol": symbol, "attempt": len(calls) + 1})
+
+        def history(self, **_kwargs):
+            if len(calls) < 3:
+                raise RuntimeError("401 Invalid Crumb")
+            return pd.DataFrame(
+                {
+                    "Open": [100.0],
+                    "High": [102.0],
+                    "Low": [99.0],
+                    "Close": [101.0],
+                    "Volume": [1_000_000.0],
+                },
+                index=pd.DatetimeIndex(["2026-12-04"]),
+            )
+
+    monkeypatch.setattr(yf, "Ticker", _FakeTicker)
+    monkeypatch.setattr(yahoo_provider_module, "_wait_for_yahoo_cooldown", lambda: None)
+    monkeypatch.setattr(
+        yahoo_provider_module,
+        "_extend_yahoo_cooldown",
+        lambda seconds: cooldowns.append(seconds),
+    )
+
+    result = fetch_yahoo("BRK.B", period="1mo")
+
+    assert len(calls) == 3
+    assert all(call["symbol"] == "BRK-B" for call in calls)
+    assert cooldowns == [30, 60]
+    assert result.iloc[-1]["Close"] == 101.0
 
