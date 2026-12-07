@@ -1389,20 +1389,23 @@
         const trendChecks = Object.values(item.trend_criteria || {});
         const trendPassedCount = trendChecks.filter(value => value === true).length;
         const trendTotalCount = trendChecks.length || 7;
-        const tBadgeCls = `mini-badge ${trendOk ? "ok" : "no"}`;
-        const tBadgeTxt = `${trendPassedCount}/${trendTotalCount} — ${trendOk ? "اجتاز ✓" : "لم يجتز"}`;
+        const trendEvaluated = item.trend_evaluated === true;
+        const tBadgeCls = `mini-badge ${trendOk ? "ok" : trendEvaluated ? "no" : "wait"}`;
+        const tBadgeTxt = trendEvaluated ? `${trendPassedCount}/${trendTotalCount} — ${trendOk ? "اجتاز ✓" : "لم يجتز"}` : "بانتظار المرحلة الثانية";
         if (refs.cTrendBadge.className !== tBadgeCls) refs.cTrendBadge.className = tBadgeCls;
         if (refs.cTrendBadge.textContent !== tBadgeTxt) refs.cTrendBadge.textContent = tBadgeTxt;
 
         const vcpOk = item.vcp_ok === true || item.setup_path === "VCP_PATH";
-        const vBadgeCls = `mini-badge ${vcpOk ? "ok" : item.diagnostic_only ? "no" : "wait"}`;
-        const vBadgeTxt = vcpOk ? "تحقق ✓" : "لم يتحقق";
+        const vcpEvaluated = item.vcp_evaluated === true;
+        const vBadgeCls = `mini-badge ${vcpOk ? "ok" : vcpEvaluated ? item.diagnostic_only ? "no" : "wait" : "wait"}`;
+        const vBadgeTxt = vcpOk ? "تحقق ✓" : vcpEvaluated ? "لم يتحقق" : "بانتظار المراحل السابقة";
         if (refs.cVcpBadge.className !== vBadgeCls) refs.cVcpBadge.className = vBadgeCls;
         if (refs.cVcpBadge.textContent !== vBadgeTxt) refs.cVcpBadge.textContent = vBadgeTxt;
 
         const pullbackOk = item.pullback_ok === true || item.setup_path === "PULLBACK_PATH";
-        const pBadgeCls = `mini-badge ${pullbackOk ? "ok" : item.diagnostic_only ? "no" : "wait"}`;
-        const pBadgeTxt = pullbackOk ? "اكتمل ✓" : (item.diagnostic_only ? "لم يجتز" : (item.pullback_label ? translateDiagnosticText(item.pullback_label) : "قيد الانتظار"));
+        const pullbackEvaluated = item.pullback_evaluated === true;
+        const pBadgeCls = `mini-badge ${pullbackOk ? "ok" : pullbackEvaluated ? item.diagnostic_only ? "no" : "wait" : "wait"}`;
+        const pBadgeTxt = pullbackOk ? "اكتمل ✓" : pullbackEvaluated ? (item.diagnostic_only ? "لم يجتز" : (item.pullback_label ? translateDiagnosticText(item.pullback_label) : "قيد الانتظار")) : "بانتظار المراحل السابقة";
         if (refs.cPullbackBadge.className !== pBadgeCls) refs.cPullbackBadge.className = pBadgeCls;
         if (refs.cPullbackBadge.textContent !== pBadgeTxt) refs.cPullbackBadge.textContent = pBadgeTxt;
 
@@ -1421,6 +1424,13 @@
         };
         appendChecks("المرحلة الأولى: التجميع", item.stage1_conditions);
         appendChecks("المرحلة الثانية: الصعود", item.stage2_criteria);
+        const accumulation = item.stage1_accumulation || {};
+        if (accumulation.daily || accumulation.weekly) {
+          const daily = accumulation.daily || {};
+          const weekly = accumulation.weekly || {};
+          diagnosticChecks.push(`التجميع اليومي: صعود بحجم أعلى من المتوسط ${daily.up_volume_days ?? 0} مقابل هبوط ${daily.down_volume_days ?? 0}`);
+          diagnosticChecks.push(`التجميع الأسبوعي: صعود بحجم أعلى من المتوسط ${weekly.up_volume_weeks ?? 0} مقابل هبوط ${weekly.down_volume_weeks ?? 0}`);
+        }
         appendChecks("Trend Template", item.trend_criteria);
         appendChecks("الانكماش السعري", item.vcp_conditions);
         appendChecks("التراجع", item.pullback_diagnostics);
@@ -1487,9 +1497,10 @@
         if (latestLive) {
           Object.assign(nextItem, latestLive);
         } else {
-          // Keep the last saved technical plan, but never present a persisted
-          // price or volume as a fresh live quote after a page reload.
+          // Persisted quotes are not live until this browser receives a fresh tick.
           LIVE_QUOTE_FIELDS.forEach((key) => { delete nextItem[key]; });
+          nextItem.price_is_live = false;
+          nextItem.volume_is_live = false;
         }
         cardsBySymbol.set(symbol, nextItem);
 
@@ -1589,9 +1600,7 @@
         cardsBySymbol.forEach((item, symbol) => {
           const resetItem = { ...item };
           LIVE_QUOTE_FIELDS.forEach((key) => { delete resetItem[key]; });
-          resetItem.price_is_live = false;
-          resetItem.volume_is_live = false;
-          resetItem.price_is_live = false;
+            resetItem.price_is_live = false;
           resetItem.volume_is_live = false;
           if (resetItem.reference_price != null) {
             resetItem.price = resetItem.reference_price;
