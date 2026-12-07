@@ -20,10 +20,13 @@ from typing import Any, Callable, Dict, Set
 
 from dotenv import load_dotenv
 
-from minervini_v2.data.market_time import now_et, session_for_time
-from minervini_v2.scanner import MinerviniScanner
-from minervini_v2.ai.gemini_auditor import audit_symbol, is_configured as gemini_is_configured
-from minervini_v2.ai.telegram_notifier import (
+# Load .env before importing modules that read configuration at import time.
+load_dotenv()
+
+from minervini_v2.data.market_time import now_et, session_for_time  # noqa: E402
+from minervini_v2.scanner import MinerviniScanner  # noqa: E402
+from minervini_v2.ai.gemini_auditor import audit_symbol, is_configured as gemini_is_configured  # noqa: E402
+from minervini_v2.ai.telegram_notifier import (  # noqa: E402
     is_configured as telegram_is_configured,
     send_candidate_notification,
 )
@@ -223,7 +226,6 @@ class WebSocketHub:
 
 class ScannerAppState:
     def __init__(self) -> None:
-        load_dotenv()
         self.scanner = MinerviniScanner()
         self.ws_hub = WebSocketHub()
         self._lock = threading.RLock()
