@@ -826,6 +826,43 @@
       const liveQuoteCards = new Map();
       const LIVE_QUOTE_FIELDS = ["price", "volume", "last_price", "last_volume"];
       const dismissedSymbols = new Set();
+      const resumeInFlight = new Set();
+
+      async function resumeMissingCards(serverCards) {
+        const serverSymbols = new Set(
+          (Array.isArray(serverCards) ? serverCards : [])
+            .map((item) => item && String(item.symbol || "").toUpperCase())
+            .filter(Boolean)
+        );
+        // Cards restored from localStorage are snapshots, not active monitors.
+        // Re-submit only symbols missing from the server after each WebSocket
+        // snapshot so a server restart automatically rebuilds their monitors.
+        for (const symbol of cardOrder.slice()) {
+          if (
+            !symbol
+            || dismissedSymbols.has(symbol)
+            || serverSymbols.has(symbol)
+            || resumeInFlight.has(symbol)
+          ) continue;
+          resumeInFlight.add(symbol);
+          try {
+            const response = await fetch("/api/analyze", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ symbol })
+            });
+            const data = await response.json();
+            if (response.ok && data.card) {
+              upsertCardIncremental(data.card);
+              serverSymbols.add(String(data.symbol || symbol).toUpperCase());
+            }
+          } catch (_) {
+            // Keep the saved snapshot visible; the next reconnect can retry.
+          } finally {
+            resumeInFlight.delete(symbol);
+          }
+        }
+      }
 
       function loadPersistedState() {
         try {
@@ -882,7 +919,7 @@
               live_monitor_error: null,
               price_is_live: false,
               volume_is_live: false,
-              status_label: "بطاقة محفوظة — أعد البحث لاستئناف المراقبة"
+              status_label: "بطاقة محفوظة — جارٍ استعادة المراقبة تلقائياً"
             });
           }
         });
@@ -1514,6 +1551,7 @@
         } else if (msg.type === "snapshot") {
           if (Array.isArray(msg.cards)) {
             applyCardsSnapshot(msg.cards, false);
+            resumeMissingCards(msg.cards);
           }
         } else if (msg.type === "card_removed") {
           if (msg.symbol) {
