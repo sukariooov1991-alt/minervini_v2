@@ -341,32 +341,49 @@ def audit_symbol(symbol: str, stock_df, scanner_result: dict) -> dict:
 
         expected_pullback = scanner_result.get("pullback") or {}
         actual_pullback = audit.get("pullback") or {}
-        for field in ("pullback_active", "resume_signal"):
-            # Pullback is deliberately not evaluated until Stage 1, Stage 2,
-            # and all seven Trend Template rules pass.
-            if field not in expected_pullback:
-                continue
-            actual_value = actual_pullback.get(field)
-            if (
-                isinstance(actual_value, bool)
-                and actual_value != bool(expected_pullback.get(field))
-            ):
-                audit["status"] = "DISCREPANCY"
-                audit.setdefault("discrepancies", []).append(
-                    f"Pullback {field} differs from scanner result."
-                )
+        pullback_evaluated = all(
+            field in expected_pullback
+            for field in ("pullback_active", "resume_signal")
+        )
+        if actual_pullback.get("review_status") != "UNABLE_TO_VERIFY":
+            for field in ("pullback_active", "resume_signal"):
+                # Pullback is deliberately not evaluated until Stage 1, Stage 2,
+                # and all seven Trend Template rules pass.
+                if field not in expected_pullback:
+                    continue
+                actual_value = actual_pullback.get(field)
+                if (
+                    isinstance(actual_value, bool)
+                    and actual_value != bool(expected_pullback.get(field))
+                ):
+                    audit["status"] = "DISCREPANCY"
+                    audit.setdefault("discrepancies", []).append(
+                        f"Pullback {field} differs from scanner result."
+                    )
 
         expected_vcp_state = (scanner_result.get("vcp") or {}).get("pattern_state")
-        actual_vcp_state = (audit.get("vcp") or {}).get("observed_state")
+        actual_vcp = audit.get("vcp") or {}
+        actual_vcp_state = actual_vcp.get("observed_state")
         if (
             expected_vcp_state
             and actual_vcp_state
             and actual_vcp_state != expected_vcp_state
-            and (audit.get("vcp") or {}).get("review_status") != "UNABLE_TO_VERIFY"
+            and actual_vcp.get("review_status") != "UNABLE_TO_VERIFY"
         ):
             audit["status"] = "DISCREPANCY"
             audit.setdefault("discrepancies", []).append(
                 f"VCP state differs: scanner={expected_vcp_state}, Gemini={actual_vcp_state}."
+            )
+
+        trend_evaluated = bool(expected_trend.get("criteria"))
+        vcp_evaluated = expected_vcp_state is not None
+        if (
+            audit.get("status") == "MATCH"
+            and not (trend_evaluated and vcp_evaluated and pullback_evaluated)
+        ):
+            audit["status"] = "UNABLE_TO_VERIFY"
+            audit.setdefault("discrepancies", []).append(
+                "The scanner stopped before every setup stage was evaluated; a full scanner-to-Gemini match cannot be confirmed."
             )
         return audit
     except urllib.error.HTTPError as exc:
