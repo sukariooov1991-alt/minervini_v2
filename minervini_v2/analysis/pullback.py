@@ -7,6 +7,7 @@ from __future__ import annotations
 from dataclasses import dataclass, asdict
 from typing import Optional
 
+import numpy as np
 import pandas as pd
 
 
@@ -60,6 +61,8 @@ def _prepare_df(df: pd.DataFrame) -> pd.DataFrame:
         data[column] = pd.to_numeric(data[column], errors="coerce")
 
     data = data.dropna(subset=required)
+    if not np.isfinite(data[required].to_numpy(dtype=float)).all():
+        raise ValueError("OHLCV values must be finite")
     if len(data) < 51:
         raise ValueError(
             f"Need at least 51 bars for the 50-bar prior volume baseline; received {len(data)}."
