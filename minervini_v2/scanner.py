@@ -254,6 +254,23 @@ class _WaitingCandidateMonitor:
         open_value = float(open_price) if open_price is not None else float(price)
         high_value = max(float(high), float(price), open_value)
         low_value = min(float(low), float(price), open_value)
+
+        # Trend Template price-dependent rules must follow every live quote,
+        # while their moving averages remain anchored to completed daily bars.
+        if self.stage1.get("passed"):
+            try:
+                self.trend_template = check_trend_template(
+                    self.base_df,
+                    current_price=float(price),
+                    current_high=high_value,
+                    current_low=low_value,
+                )
+            except Exception:
+                logger.exception(
+                    "LIVE_TREND_TEMPLATE_RECALCULATION_FAILED | symbol=%s",
+                    self.symbol,
+                )
+
         combined = _merge_live_bar(
             self.base_df,
             session_date,
@@ -274,6 +291,7 @@ class _WaitingCandidateMonitor:
             stage1_override=self.stage1,
             trend_template_override=self.trend_template,
             market_session=market_session,
+            completed_history_df=self.base_df,
         )
         result["market_filter"] = dict(self.scanner.market_status)
         # Re-evaluation must not erase the subscription state established
