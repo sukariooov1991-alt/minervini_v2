@@ -5,7 +5,8 @@ from __future__ import annotations
 import logging
 import math
 import traceback
-from typing import Any, Dict, Optional
+import time
+from typing import Any, Callable, Dict, Optional
 
 logger = logging.getLogger("minervini_v2.scanner")
 if not logger.handlers:
@@ -310,6 +311,8 @@ class MinerviniScanner:
         self._card_order: list[str] = []
         self._saved_cards: Dict[str, Dict[str, Any]] = {}
         self._dismissed_symbols: set[str] = set()
+        self.on_result: Optional[Callable[[str, Dict[str, Any]], None]] = None
+        self.on_live_alert: Optional[Callable[[str, object], None]] = None
         self.longbridge = LongbridgeLiveProvider(on_alert=self._handle_live_alert)
     @staticmethod
     def _canonical_symbol(symbol: str) -> str:
@@ -330,6 +333,11 @@ class MinerviniScanner:
         if monitor is not None and hasattr(monitor, "current_df"):
             self._stock_data[canonical] = monitor.current_df
         logger.info("LIVE_ALERT_STORED_BY_SCANNER | symbol=%s | last_price=%s | last_volume=%s | stop_loss=%s | entry_low=%s | entry_high=%s | target=%s | monitor_type=%s", canonical, (result.get("latest_alert") or {}).get("last_price"), (result.get("latest_alert") or {}).get("last_volume"), (result.get("latest_alert") or {}).get("stop_loss"), (result.get("latest_alert") or {}).get("entry_zone_low"), (result.get("latest_alert") or {}).get("entry_zone_high"), (result.get("latest_alert") or {}).get("target"), type(monitor).__name__ if monitor is not None else None)
+        if self.on_live_alert is not None:
+            try:
+                self.on_live_alert(canonical, alert_or_result)
+            except Exception:
+                logger.exception("SCANNER_LIVE_ALERT_CALLBACK_FAILED | symbol=%s", canonical)
 
     def load_market_data(self) -> pd.DataFrame:
         self.index_df = sync_symbol(self.index_symbol)
@@ -382,7 +390,7 @@ class MinerviniScanner:
     def _evaluate_loaded_symbol(self, symbol: str, stock_df: pd.DataFrame) -> Dict[str, Any]:
         canonical = self._canonical_symbol(symbol)
         self._stock_data[canonical] = stock_df
-        started_at = __import__("time").perf_counter()
+        started_at = time.perf_counter()
         logger.info("SCAN_SYMBOL_ANALYSIS_START | symbol=%s | bars=%d | first_bar=%s | last_bar=%s", canonical, len(stock_df), stock_df.index.min() if not stock_df.empty else None, stock_df.index.max() if not stock_df.empty else None)
         try:
             result = evaluate_stock(
@@ -420,9 +428,14 @@ class MinerviniScanner:
             "SCAN_SYMBOL_ANALYSIS_RESULT | symbol=%s | stage=%s | setup_path=%s | trend_passed=%s | trend_score=%s | vcp_state=%s | vcp_passed=%s | pullback_active=%s | reason=%s | price=%s | bars=%d | elapsed_seconds=%.3f",
             canonical, result.get("stage"), result.get("setup_path"), trend.get("passed"), trend.get("score", trend.get("score_text")),
             vcp.get("pattern_state"), vcp.get("passed"), pullback.get("pullback_active"), result.get("reason"),
-            trend.get("price"), len(stock_df), __import__("time").perf_counter() - started_at,
+            trend.get("price"), len(stock_df), time.perf_counter() - started_at,
         )
         logger.info("SCAN_SYMBOL_ANALYSIS_DETAILS | symbol=%s | trend_template=%s | vcp=%s | pullback=%s | market_filter=%s", canonical, repr(trend)[:1800], repr(vcp)[:1800], repr(pullback)[:1800], repr(result.get("market_filter"))[:800])
+        if self.on_result is not None:
+            try:
+                self.on_result(canonical, result)
+            except Exception:
+                logger.exception("SCANNER_RESULT_CALLBACK_FAILED | symbol=%s", canonical)
         return result
 
     def scan_symbol(self, symbol: str) -> Dict[str, Any]:
