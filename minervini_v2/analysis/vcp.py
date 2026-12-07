@@ -92,48 +92,6 @@ def _window_details(label: str, window: pd.DataFrame, depth: float) -> dict[str,
     }
 
 
-def _empty_result(frame: pd.DataFrame, reason: str) -> dict[str, Any]:
-    latest = frame.iloc[-1]
-    return {
-        "version": VERSION,
-        "is_vcp": False,
-        "pattern_state": "INSUFFICIENT_DATA_OR_INVALID",
-        "breakout_triggered_today": False,
-        "close": float(latest["close"]),
-        "pivot_resistance": None,
-        "contractions_pct": {},
-        "contractions": [],
-        "contraction_count": 0,
-        "final_contraction_low": None,
-        "conditions": {
-            "contract": False,
-            "dry": False,
-            "near": False,
-            "above": False,
-            "breakout": False,
-        },
-        "price_contraction": {
-            "successive_depths_decrease": False,
-            "depth_decrease_checks": [],
-            "final_contraction_tight": False,
-        },
-        "volume_contraction": {
-            "a10_below_85pct_v50": False,
-            "a5_below_80pct_v50": False,
-            "final_contraction_below_50_bar_average": False,
-        },
-        "pivot": {"price": None, "bar_index": None, "date": None},
-        "breakout": {
-            "evaluated": True,
-            "close_above_pivot": False,
-            "volume_expanding_vs_reference": False,
-            "confirmed": False,
-        },
-        "metrics": {"sma50": None, "volume_50_prior": None},
-        "reason": reason,
-    }
-
-
 def analyze_vcp(data: Any, allow_breakout: bool = True) -> dict[str, Any]:
     """
     Apply the supplied VCP formula exactly. Set allow_breakout=False outside
