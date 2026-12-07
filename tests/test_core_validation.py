@@ -473,6 +473,29 @@ def test_longbridge_ignores_duplicate_sequence_and_out_of_order_timestamp():
     assert len(updates) == 1
 
 
+def test_longbridge_price_only_quote_does_not_claim_live_volume():
+    provider = LongbridgeLiveProvider()
+    updates = []
+
+    class FakeMonitor:
+        def update_live(self, **kwargs):
+            updates.append(kwargs)
+            return {"last_price": kwargs["price"]}
+
+    provider.register_monitor("AAPL", FakeMonitor())
+    provider.dispatch_quote(
+        "AAPL.US",
+        SimpleNamespace(
+            timestamp=datetime(2024, 1, 2, 15, 0, tzinfo=ZoneInfo("UTC")),
+            sequence=1,
+            last_done=100.5,
+        ),
+    )
+    assert len(updates) == 1
+    assert updates[0]["price"] == 100.5
+    assert updates[0]["volume_available"] is False
+
+
 def test_longbridge_sparse_volume_push_is_forwarded_without_price():
     provider = LongbridgeLiveProvider()
     received = []
