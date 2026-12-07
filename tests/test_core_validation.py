@@ -877,3 +877,57 @@ def test_manual_historical_scan_evaluates_completed_daily_candles(monkeypatch):
     scanner._evaluate_loaded_symbol("TEST", frame)
     assert observed["market_session"] == "CLOSED"
     scanner.close()
+
+
+
+@pytest.mark.parametrize(
+    "market_session, expected_enabled",
+    [("CLOSED", True), ("REGULAR", True), ("AFTER_HOURS", False), ("PRE_MARKET", False)],
+)
+def test_completed_daily_signal_gate_respects_data_session_type(
+    monkeypatch, market_session, expected_enabled
+):
+    frame = _ohlcv(pd.Series([100.0 + i * 0.1 for i in range(516)]))
+    observed = {}
+    monkeypatch.setattr(
+        pipeline,
+        "check_stage2",
+        lambda _df, _stage1: {"passed": True, "status": "STAGE2_CONFIRMED"},
+    )
+    monkeypatch.setattr(
+        pipeline,
+        "analyze_vcp",
+        lambda _df, allow_breakout: observed.update(vcp=allow_breakout) or {"is_vcp": False},
+    )
+    monkeypatch.setattr(
+        pipeline,
+        "detect_pullback",
+        lambda _df, allow_resume: (
+            observed.update(pullback=allow_resume)
+            or SimpleNamespace(resume_signal=False, to_dict=lambda: {"resume_signal": False})
+        ),
+    )
+    monkeypatch.setattr(
+        pipeline,
+        "check_market_regime",
+        lambda *_args, **_kwargs: {"market_favorable": True},
+    )
+    result = pipeline.evaluate_stock(
+        "TEST",
+        frame,
+        frame,
+        stage1_override={"passed": True, "base_date": "prior", "bars_ago": 1},
+        trend_template_override={"passed": True, "score": 7, "total_criteria": 7},
+        market_session=market_session,
+    )
+    assert observed == {"vcp": expected_enabled, "pullback": expected_enabled}
+    assert result["stage"] == "WAITING"
+
+
+def test_weekly_accumulation_requires_the_full_reference_window():
+    from minervini_v2.analysis.stage1 import analyze_institutional_accumulation
+
+    frame = _ohlcv(pd.Series([100.0 + i * 0.1 for i in range(65)]))
+    result = analyze_institutional_accumulation(frame)
+    assert result["status"] == "INSUFFICIENT_DATA"
+    assert result["weekly"]["available"] is False
