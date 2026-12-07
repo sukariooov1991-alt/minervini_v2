@@ -156,3 +156,40 @@ def test_session_transition_retries_if_scanner_results_change_during_snapshot():
     assert refreshed == ["AAPL"]
     assert broadcasts == [{"type": "market_session", "session": "AFTER_HOURS"}]
 
+def test_stale_symbol_service_result_is_ignored_after_reanalysis(monkeypatch):
+    import threading
+
+    import minervini_v2.server as server_module
+
+    published = []
+
+    class _FakeFrame:
+        def copy(self):
+            return self
+
+    class _FakeScanner:
+        _card_order = ["AAPL"]
+        results = {"AAPL": {"stage": "WAITING"}}
+        _stock_data = {"AAPL": _FakeFrame()}
+
+    state = object.__new__(ScannerAppState)
+    state._lock = threading.RLock()
+    state._symbol_service_generation = {"AAPL": 1}
+    state.scanner = _FakeScanner()
+    state._publish_symbol_update = lambda symbol: published.append(symbol)
+
+    monkeypatch.setattr(server_module, "gemini_is_configured", lambda: True)
+    monkeypatch.setattr(server_module, "telegram_is_configured", lambda: False)
+
+    def _complete_old_audit(_symbol, _frame, _result):
+        # A second manual analysis begins while the first Gemini request waits.
+        state._symbol_service_generation["AAPL"] = 2
+        return {"status": "MATCH", "summary": "Old analysis"}
+
+    monkeypatch.setattr(server_module, "audit_symbol", _complete_old_audit)
+
+    state._run_symbol_services("AAPL", generation=1)
+
+    assert "gemini_audit" not in state.scanner.results["AAPL"]
+    assert published == []
+
