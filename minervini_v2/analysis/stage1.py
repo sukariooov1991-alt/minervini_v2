@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from typing import Any, Dict
 
+import numpy as np
 import pandas as pd
 
 from minervini_v2.data.market_time import current_trading_week_is_complete, today_et
@@ -53,6 +54,8 @@ def _prepare_ohlcv(df: pd.DataFrame) -> pd.DataFrame:
         data[column] = pd.to_numeric(data[column], errors="coerce")
 
     data = data.dropna(subset=required)
+    if not np.isfinite(data[required].to_numpy(dtype=float)).all():
+        raise ValueError("OHLCV data must contain only finite values")
 
     if (data[["open", "high", "low", "close"]] <= 0).any().any():
         raise ValueError("OHLC prices must be positive")
@@ -88,8 +91,12 @@ def find_prior_stage1_base(
     analyze_institutional_accumulation and combined by
     evaluate_stage1_accumulation; no new numeric thresholds are introduced.
     """
-    if lookback_bars < 1:
-        raise ValueError("lookback_bars must be >= 1")
+    if (
+        isinstance(lookback_bars, bool)
+        or not isinstance(lookback_bars, int)
+        or lookback_bars < 1
+    ):
+        raise ValueError("lookback_bars must be a positive integer")
 
     data = _prepare_ohlcv(df)
     # The earliest candidate needs 264 preceding bars: SMA200 must first
@@ -223,6 +230,13 @@ def analyze_institutional_accumulation(
     """
     if not isinstance(df, pd.DataFrame):
         raise TypeError("df must be a pandas DataFrame")
+    for name, value in (
+        ("daily_window", daily_window),
+        ("weekly_window", weekly_window),
+        ("weekly_bars", weekly_bars),
+    ):
+        if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+            raise ValueError(f"{name} must be a positive integer")
 
     aliases = {str(column).strip().lower(): column for column in df.columns}
     missing = [name for name in ("close", "volume") if name not in aliases]
@@ -237,6 +251,8 @@ def analyze_institutional_accumulation(
     for column in ("close", "volume"):
         data[column] = pd.to_numeric(data[column], errors="coerce")
     data = data.dropna()
+    if not np.isfinite(data[["close", "volume"]].to_numpy(dtype=float)).all():
+        raise ValueError("Accumulation OHLCV values must be finite")
     if (data["close"] <= 0).any() or (data["volume"] < 0).any():
         raise ValueError("Close must be positive and volume non-negative")
 
