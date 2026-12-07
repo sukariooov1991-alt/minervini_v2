@@ -61,6 +61,7 @@ def analyze_institutional_accumulation(
     daily_above_average = data["volume"] > daily_reference
     daily_up_count = int((daily_up & daily_above_average).sum())
     daily_down_count = int((daily_down & daily_above_average).sum())
+    daily_low_volume_pullbacks = int((daily_down & data["volume"].lt(daily_reference)).sum())
 
     weekly = data.resample("W-FRI").agg(
         {"close": "last", "volume": "sum"}
@@ -73,6 +74,7 @@ def analyze_institutional_accumulation(
     weekly_above_average = weekly["volume"] > weekly_reference
     weekly_up_count = int((weekly_up & weekly_above_average).tail(weekly_bars).sum())
     weekly_down_count = int((weekly_down & weekly_above_average).tail(weekly_bars).sum())
+    weekly_low_volume_pullbacks = int((weekly_down & weekly["volume"].lt(weekly_reference)).tail(weekly_bars).sum())
 
     daily_available = bool(daily_reference.notna().any())
     weekly_available = bool(weekly_reference.tail(weekly_bars).notna().any())
@@ -103,6 +105,7 @@ def analyze_institutional_accumulation(
             "reference_window_bars": daily_window,
             "up_volume_days": daily_up_count,
             "down_volume_days": daily_down_count,
+            "low_volume_down_days": daily_low_volume_pullbacks,
             "status": daily_status,
         },
         "weekly": {
@@ -111,6 +114,7 @@ def analyze_institutional_accumulation(
             "evaluated_weeks": weekly_bars,
             "up_volume_weeks": weekly_up_count,
             "down_volume_weeks": weekly_down_count,
+            "low_volume_down_weeks": weekly_low_volume_pullbacks,
             "status": weekly_status,
         },
         "reason": (
