@@ -372,7 +372,7 @@ def test_pipeline_keeps_qualified_stock_waiting_until_a_setup_path_passes(monkey
     )
     assert result["stage"] == "WAITING"
     assert result["setup_candidates"] == []
-    assert "waiting for either VCP or Pullback" in result["reason"]
+    assert "بانتظار تأكيد أحد مساري VCP أو Pullback" in result["reason"]
 
 
 def test_pullback_trade_plan_uses_previous_high_and_support_low():
