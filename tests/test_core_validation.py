@@ -1390,5 +1390,9 @@ def test_off_hours_keeps_recalculating_entry_model_when_trend_template_temporari
     assert result["retained_setup_path"] == "VCP_PATH"
     assert result["latest_alert"]["last_price"] == 159.0
     assert created["setup_type"] == "VCP"
+    scanner.results["TEST"] = result
+    card = scanner.build_card_for_symbol("TEST")
+    assert card["vcp_ok"] is True
+    assert card["confirmed"] is False
     scanner.close()
 
