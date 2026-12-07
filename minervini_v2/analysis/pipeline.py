@@ -199,7 +199,8 @@ def evaluate_stock(
     # exchange session and therefore cannot confirm from a partial extended-
     # hours bar.
     regular_session = (
-        market_session is None or str(market_session).upper() == "REGULAR"
+        market_session is None
+        or str(market_session).upper() in {"REGULAR", "CLOSED"}
         if allow_completed_signal_confirmation is None
         else str(market_session).upper() == "REGULAR" or allow_completed_signal_confirmation
     )
