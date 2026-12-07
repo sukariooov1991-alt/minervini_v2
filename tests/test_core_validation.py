@@ -1153,3 +1153,42 @@ def test_stage2_does_not_use_thursday_as_completed_friday_weekly_close(monkeypat
 
     assert result["weekly_bars"] == raw_weekly_count - 1
 
+def test_live_closed_session_quote_cannot_confirm_completed_daily_setup(monkeypatch):
+    frame = _ohlcv(pd.Series([100.0 + i * 0.1 for i in range(516)]))
+    observed = {}
+    monkeypatch.setattr(
+        pipeline,
+        "check_stage2",
+        lambda _df, _stage1: {"passed": True, "status": "STAGE2_CONFIRMED"},
+    )
+    monkeypatch.setattr(
+        pipeline,
+        "analyze_vcp",
+        lambda _df, allow_breakout: observed.update(vcp=allow_breakout) or {"is_vcp": False},
+    )
+    monkeypatch.setattr(
+        pipeline,
+        "detect_pullback",
+        lambda _df, allow_resume: (
+            observed.update(pullback=allow_resume)
+            or SimpleNamespace(resume_signal=False, to_dict=lambda: {"resume_signal": False})
+        ),
+    )
+    monkeypatch.setattr(
+        pipeline,
+        "check_market_regime",
+        lambda *_args, **_kwargs: {"market_favorable": True},
+    )
+
+    pipeline.evaluate_stock(
+        "TEST",
+        frame,
+        frame,
+        stage1_override={"passed": True, "base_date": "prior", "bars_ago": 1},
+        trend_template_override={"passed": True, "score": 7, "total_criteria": 7},
+        market_session="CLOSED",
+        allow_completed_signal_confirmation=False,
+    )
+
+    assert observed == {"vcp": False, "pullback": False}
+
