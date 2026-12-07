@@ -1349,7 +1349,10 @@
         appendChecks("Trend Template", item.trend_criteria);
         appendChecks("الانكماش السعري", item.vcp_conditions);
         appendChecks("التراجع", item.pullback_diagnostics);
-        refs.diagnosticSummary.textContent = `${item.ready_title || "نتيجة التحليل"} — ${translateDiagnosticText(item.ready_subtitle || "لا توجد رسالة إضافية")}`;
+        const freshnessNotice = item.data_stale && item.data_freshness_message
+          ? ` — ⚠ ${item.data_freshness_message}`
+          : "";
+        refs.diagnosticSummary.textContent = `${item.ready_title || "نتيجة التحليل"} — ${translateDiagnosticText(item.ready_subtitle || "لا توجد رسالة إضافية")}${freshnessNotice}`;
         refs.diagnosticList.replaceChildren();
         diagnosticReasons.forEach(([label, reason]) => {
           const li = document.createElement("li");
