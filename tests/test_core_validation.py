@@ -769,3 +769,24 @@ def test_automatic_monitoring_starts_only_after_stage1_stage2_and_seven_trend_ru
     result, expected
 ):
     assert _should_auto_monitor(result) is expected
+
+
+@pytest.mark.parametrize(
+    "stage",
+    ["STAGE1_NOT_CONFIRMED", "STAGE2_NOT_CONFIRMED", "TREND_TEMPLATE_FAILED"],
+)
+def test_unqualified_manual_search_does_not_create_dashboard_card(stage):
+    scanner = MinerviniScanner()
+    scanner.results["TEST"] = {
+        "symbol": "TEST",
+        "stage": stage,
+        "stage1": {"passed": stage != "STAGE1_NOT_CONFIRMED"},
+        "stage2": {"passed": stage not in {"STAGE1_NOT_CONFIRMED", "STAGE2_NOT_CONFIRMED"}},
+        "trend_template": {
+            "passed": stage != "TREND_TEMPLATE_FAILED",
+            "score": 6 if stage == "TREND_TEMPLATE_FAILED" else 7,
+            "total_criteria": 7,
+        },
+    }
+    assert scanner.build_card_for_symbol("TEST") is None
+    scanner.close()
