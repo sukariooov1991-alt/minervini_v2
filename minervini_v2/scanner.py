@@ -350,6 +350,11 @@ class _WaitingCandidateMonitor:
             completed_history_df=self.base_df,
             allow_completed_signal_confirmation=False,
         )
+        # Live re-evaluation replaces the strategy result, so carry forward
+        # asynchronous metadata that is not produced by the strategy pipeline.
+        if "gemini_audit" in previous_result:
+            result["gemini_audit"] = previous_result["gemini_audit"]
+
         session_is_regular = str(market_session).upper() == "REGULAR"
         if result.get("stage") == "READY_FOR_LIVE_MONITORING":
             self.confirmed_setup = self._confirmed_setup_snapshot(result)
