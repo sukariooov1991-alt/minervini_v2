@@ -76,7 +76,7 @@ def find_prior_stage1_base(
     """
     Find the most recent qualifying Stage 1 base before the latest bar.
 
-    A Stage 1 base is screened with the project's current quantitative heuristic; the exact numeric thresholds below are implementation choices, not numeric rules stated verbatim in Minervini's Stage 1 description:
+    A Stage 1 base is screened with the project's current quantitative heuristic; the exact numeric thresholds below are implementation choices, not numeric rules stated verbatim in Weinstein's Stage 1 description:
     - Flat 200-day SMA (within 2% over the 65-bar base window).
     - Price near the 200-day SMA and a relatively tight 65-bar range.
     - Volume context is reported for diagnostics only, not used as a Stage 1 gate.
