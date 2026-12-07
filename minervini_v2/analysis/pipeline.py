@@ -184,8 +184,13 @@ def evaluate_stock(
     )
 
     # 4) Only after the three qualification filters pass, evaluate the two entry paths.
+    # Historical manual scans use completed daily candles, even when the
+    # search is made after the exchange closes. Live monitors pass the actual
+    # exchange session and therefore cannot confirm from a partial extended-
+    # hours bar.
     regular_session = (
-        market_session is None or str(market_session).upper() == "REGULAR"
+        market_session is None
+        or str(market_session).upper() in {"REGULAR", "CLOSED"}
     )
     try:
         vcp = analyze_vcp(stock_df, allow_breakout=regular_session)
