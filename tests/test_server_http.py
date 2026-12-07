@@ -1,7 +1,7 @@
 from io import BytesIO
 from types import SimpleNamespace
 
-from minervini_v2.server import MAX_REQUEST_BODY_BYTES, _read_json_payload
+from minervini_v2.server import MAX_REQUEST_BODY_BYTES, ScannerAppState, _read_json_payload
 
 
 def _handler(body: bytes, content_length: str | None = None):
@@ -37,3 +37,44 @@ def test_read_json_payload_rejects_invalid_json_and_non_object():
     non_object = _handler(b"[]")
     assert _read_json_payload(non_object) is None
     assert non_object.sent[0][1] == 400
+
+def test_session_transition_marks_previous_longbridge_tick_non_live():
+    import threading
+
+    refreshed = []
+    broadcasts = []
+
+    class _FakeScanner:
+        results = {
+            "AAPL": {
+                "latest_alert": {
+                    "last_price": 250.0,
+                    "last_volume": 2_000_000.0,
+                    "price_is_live": True,
+                    "volume_is_live": True,
+                }
+            }
+        }
+
+    class _FakeHub:
+        def broadcast(self, message):
+            broadcasts.append(message)
+
+    state = object.__new__(ScannerAppState)
+    state._lock = threading.RLock()
+    state._last_session = "REGULAR"
+    state._latest_live_quotes = {"AAPL": {"price": 250.0, "volume": 2_000_000.0}}
+    state.scanner = _FakeScanner()
+    state.ws_hub = _FakeHub()
+    state.current_session = lambda: "AFTER_HOURS"
+    state._publish_symbol_update = lambda symbol: refreshed.append(symbol)
+
+    state._publish_session_if_changed()
+
+    latest = state.scanner.results["AAPL"]["latest_alert"]
+    assert latest["price_is_live"] is False
+    assert latest["volume_is_live"] is False
+    assert state._latest_live_quotes == {}
+    assert refreshed == ["AAPL"]
+    assert broadcasts == [{"type": "market_session", "session": "AFTER_HOURS"}]
+
