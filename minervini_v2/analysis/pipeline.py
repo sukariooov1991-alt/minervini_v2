@@ -106,8 +106,6 @@ def evaluate_stock(
 
     started_at = time.perf_counter()
     logger.info("بدء تحليل السهم | الرمز: %s | عدد الشموع: %d", symbol, len(stock_df))
-    print(f"[SCAN-DIAG] STOCK_START symbol={symbol} bars={len(stock_df)}", flush=True)
-
     # 1) Stage 1: the existing base detector plus the existing institutional
     # accumulation analysis. Both must pass; no new numeric threshold is added.
     stage_started = time.perf_counter()
