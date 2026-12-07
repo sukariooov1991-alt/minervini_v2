@@ -453,6 +453,7 @@ class MinerviniScanner:
                     "Longbridge unsubscribe failed after the data fetch error."
                 )
             self.results[canonical] = result
+            self._record_card_order(canonical, result)
             return result
         if self.index_df is None:
             try:
