@@ -26,6 +26,7 @@ from minervini_v2.data.market_time import (
     previous_trading_day,
     regular_close_time,
     session_for_time,
+    current_trading_week_is_complete,
 )
 
 
@@ -790,3 +791,37 @@ def test_unqualified_manual_search_still_creates_dashboard_card(stage):
     assert card is not None
     assert card["diagnostic_only"] is True
     scanner.close()
+
+
+
+def test_trading_week_is_incomplete_before_friday_close_and_complete_after():
+    et = ZoneInfo("America/New_York")
+    assert not current_trading_week_is_complete(datetime(2026, 12, 11, 15, 59, tzinfo=et))
+    assert current_trading_week_is_complete(datetime(2026, 12, 11, 16, 0, tzinfo=et))
+
+
+def test_trading_week_completes_after_thursday_close_when_friday_is_holiday():
+    et = ZoneInfo("America/New_York")
+    # Friday 2026-12-25 is Christmas; Thursday's close completes the week.
+    assert current_trading_week_is_complete(datetime(2026, 12, 24, 16, 0, tzinfo=et))
+
+
+def test_trading_week_remains_incomplete_when_a_future_session_remains():
+    et = ZoneInfo("America/New_York")
+    # Thursday after its close is not a complete week when Friday is open.
+    assert not current_trading_week_is_complete(datetime(2026, 12, 10, 16, 0, tzinfo=et))
+
+
+def test_stage2_uses_friday_weekly_close_after_market_close(monkeypatch):
+    import minervini_v2.analysis.stage2 as stage2_module
+    et = ZoneInfo("America/New_York")
+    monkeypatch.setattr(
+        stage2_module,
+        "current_trading_week_is_complete",
+        lambda: True,
+    )
+    dates = pd.date_range("2025-01-03", periods=220, freq="W-FRI")
+    frame = pd.DataFrame({"close": [100.0 + i for i in range(len(dates))]}, index=dates)
+    base = {"passed": True, "resistance_ceiling": 100.0}
+    result = stage2_module.check_stage2(frame, base)
+    assert result["weekly_bars"] == len(frame)
