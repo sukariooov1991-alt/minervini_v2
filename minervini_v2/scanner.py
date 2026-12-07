@@ -688,7 +688,8 @@ class MinerviniScanner:
                 or stage in {"TREND_TEMPLATE_FAILED", "STAGE1_NOT_CONFIRMED"}
             ),
             "status_label": (
-                "جاهز للمراقبة ✓" if is_ready and live_monitor_active
+                "تعذر اشتراك Longbridge" if item.get("live_monitor_error")
+                else "جاهز للمراقبة ✓" if is_ready and live_monitor_active
                 else "جاهز — اشتراك Longbridge غير نشط" if is_ready and live_monitor_created
                 else "جاهز للمراقبة — دون سعر حي" if is_ready
                 else "تشخيص فقط — غير مؤهل" if stage in {"TREND_TEMPLATE_FAILED", "STAGE1_NOT_CONFIRMED"}
