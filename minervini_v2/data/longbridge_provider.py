@@ -385,6 +385,7 @@ class LongbridgeLiveProvider:
                 volume=volume,
                 open_price=float(fields.get("open", price)),
                 session=session,
+                volume_available=("volume" in fields),
             )
         except Exception:
             logger.exception(
