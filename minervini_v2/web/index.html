@@ -1381,7 +1381,8 @@
 
         const stage2Ok = item.stage2_ok === true;
         const stage2Evaluated = item.stage2_evaluated === true;
-        const stage2BadgeCls = `mini-badge ${stage2Ok ? "ok" : stage2Evaluated ? "no" : "wait"}`;
+        const stage2HasCriteria = Object.keys(item.stage2_criteria || {}).length === 3;
+        const stage2BadgeCls = `mini-badge ${stage2Ok ? "ok" : stage2Evaluated && stage2HasCriteria ? "no" : "wait"}`;
         const stage2BadgeTxt = item.stage2_label || (stage2Ok ? "اجتاز ✓" : "لم يجتز");
         if (refs.cStage2Badge.className !== stage2BadgeCls) refs.cStage2Badge.className = stage2BadgeCls;
         if (refs.cStage2Badge.textContent !== stage2BadgeTxt) refs.cStage2Badge.textContent = stage2BadgeTxt;
@@ -1391,8 +1392,9 @@
         const trendPassedCount = trendChecks.filter(value => value === true).length;
         const trendTotalCount = trendChecks.length || 7;
         const trendEvaluated = item.trend_evaluated === true;
-        const tBadgeCls = `mini-badge ${trendOk ? "ok" : trendEvaluated ? "no" : "wait"}`;
-        const tBadgeTxt = trendEvaluated ? `${trendPassedCount}/${trendTotalCount} — ${trendOk ? "اجتاز ✓" : "لم يجتز"}` : "بانتظار المرحلة الثانية";
+        const trendHasCriteria = trendChecks.length === 7;
+        const tBadgeCls = `mini-badge ${trendOk ? "ok" : trendEvaluated && trendHasCriteria ? "no" : "wait"}`;
+        const tBadgeTxt = trendEvaluated && trendHasCriteria ? `${trendPassedCount}/${trendTotalCount} — ${trendOk ? "اجتاز ✓" : "لم يجتز"}` : trendEvaluated ? "بيانات غير كافية" : "بانتظار المرحلة الثانية";
         if (refs.cTrendBadge.className !== tBadgeCls) refs.cTrendBadge.className = tBadgeCls;
         if (refs.cTrendBadge.textContent !== tBadgeTxt) refs.cTrendBadge.textContent = tBadgeTxt;
 
