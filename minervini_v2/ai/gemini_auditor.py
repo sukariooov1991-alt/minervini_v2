@@ -102,7 +102,7 @@ def _bars_payload(stock_df) -> list[list[Any]]:
     rows = []
     for index, row in stock_df.tail(300).iterrows():
         values = [float(row[name]) for name in columns]
-        if not all(__import__("math").isfinite(value) for value in values):
+        if not all(math.isfinite(value) for value in values):
             continue
         rows.append([str(index.date() if hasattr(index, "date") else index)] + values)
     return rows
