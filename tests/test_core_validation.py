@@ -1645,3 +1645,37 @@ def test_longbridge_resets_cached_quote_fields_when_session_changes_same_day(mon
     assert updates[-1]["volume_available"] is False
     assert updates[-1]["volume"] == 0.0
     assert provider._sessions["AAPL.US"] == "AFTER_HOURS"
+
+def test_longbridge_close_clears_all_session_scoped_state():
+    provider = LongbridgeLiveProvider()
+
+    class FakeContext:
+        def close(self):
+            return None
+
+    provider._context = FakeContext()
+    provider._subscribed_symbols.add("AAPL.US")
+    provider._latest_fields["AAPL.US"] = {"last_done": 100.0}
+    provider._session_dates["AAPL.US"] = date(2024, 1, 2)
+    provider._sessions["AAPL.US"] = "REGULAR"
+    provider._latest_quote_timestamps["AAPL.US"] = datetime(
+        2024, 1, 2, 15, 0, tzinfo=ZoneInfo("UTC")
+    )
+    provider._latest_quote_sequences["AAPL.US"] = 10
+    provider._first_quote_logged.add("AAPL.US")
+    provider._monitors["AAPL.US"] = object()
+    provider._symbol_aliases["AAPL.US"] = "AAPL"
+
+    provider.close()
+
+    assert provider._context is None
+    assert provider._subscribed_symbols == set()
+    assert provider._latest_fields == {}
+    assert provider._session_dates == {}
+    assert provider._sessions == {}
+    assert provider._latest_quote_timestamps == {}
+    assert provider._latest_quote_sequences == {}
+    assert provider._first_quote_logged == set()
+    assert provider._monitors == {}
+    assert provider._symbol_aliases == {}
+
