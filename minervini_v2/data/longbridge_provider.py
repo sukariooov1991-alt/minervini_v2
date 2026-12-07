@@ -22,6 +22,7 @@ class LongbridgeLiveProvider:
         self._subscribed_symbols: set[str] = set()
         self._latest_fields: Dict[str, dict] = {}
         self._session_dates: Dict[str, object] = {}
+        self._sessions: Dict[str, str] = {}
         self._latest_quote_timestamps: Dict[str, datetime] = {}
         self._latest_quote_sequences: Dict[str, int] = {}
         self._first_quote_logged: set[str] = set()
@@ -195,6 +196,7 @@ class LongbridgeLiveProvider:
             if normalized not in self._subscribed_symbols:
                 self._latest_fields.pop(normalized, None)
                 self._session_dates.pop(normalized, None)
+                self._sessions.pop(normalized, None)
                 self._latest_quote_timestamps.pop(normalized, None)
                 self._latest_quote_sequences.pop(normalized, None)
 
@@ -282,14 +284,19 @@ class LongbridgeLiveProvider:
             return None
 
         previous_session_date = self._session_dates.get(normalized)
-        if previous_session_date is not None and previous_session_date != session_date:
-            # Sequence numbers can restart after a new trading session or a
-            # fresh quote stream. Reset the per-session ordering state while
-            # retaining the global timestamp guard above.
+        previous_session = self._sessions.get(normalized)
+        if (
+            previous_session_date is not None
+            and (previous_session_date != session_date or previous_session != session)
+        ):
+            # Quote fields and sequence numbers are session-scoped, not merely
+            # date-scoped. Clear them at pre-market/regular/after-hours changes
+            # so a prior session's cumulative volume or range cannot be reused.
             self._latest_fields[normalized] = {}
             self._latest_quote_sequences.pop(normalized, None)
             self._latest_quote_timestamps.pop(normalized, None)
         self._session_dates[normalized] = session_date
+        self._sessions[normalized] = session
 
         previous_sequence = self._latest_quote_sequences.get(normalized)
         if sequence is not None and previous_sequence is not None and sequence <= previous_sequence:
