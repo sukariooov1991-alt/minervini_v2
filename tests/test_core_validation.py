@@ -822,7 +822,6 @@ def test_trading_week_remains_incomplete_when_a_future_session_remains():
 
 def test_stage2_uses_friday_weekly_close_after_market_close(monkeypatch):
     import minervini_v2.analysis.stage2 as stage2_module
-    et = ZoneInfo("America/New_York")
     monkeypatch.setattr(
         stage2_module,
         "current_trading_week_is_complete",
