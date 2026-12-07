@@ -10,6 +10,7 @@ from __future__ import annotations
 from datetime import timedelta
 from typing import Any, Dict
 
+import numpy as np
 import pandas as pd
 
 from minervini_v2.data.market_time import current_trading_week_is_complete, today_et
@@ -32,6 +33,8 @@ def _normalize_close(df: pd.DataFrame) -> pd.DataFrame:
     data = data[~data.index.duplicated(keep="last")]
     data["close"] = pd.to_numeric(data["close"], errors="coerce")
     data = data.dropna(subset=["close"])
+    if not np.isfinite(data["close"].to_numpy(dtype=float)).all():
+        raise ValueError("Close prices must be finite")
     if (data["close"] <= 0).any():
         raise ValueError("Close prices must be positive")
     return data
