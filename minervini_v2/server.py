@@ -62,16 +62,20 @@ def _read_json_payload(handler) -> Optional[Dict[str, Any]]:
     try:
         content_length = int(handler.headers.get("Content-Length", "0") or "0")
     except (TypeError, ValueError):
+        handler.close_connection = True
         handler._send_json({"error": "Invalid Content-Length."}, status=400)
         return None
     if content_length < 0:
+        handler.close_connection = True
         handler._send_json({"error": "Invalid Content-Length."}, status=400)
         return None
     if content_length > MAX_REQUEST_BODY_BYTES:
+        handler.close_connection = True
         handler._send_json({"error": "Request body is too large."}, status=413)
         return None
     raw = handler.rfile.read(content_length) if content_length else b"{}"
     if len(raw) != content_length and content_length:
+        handler.close_connection = True
         handler._send_json({"error": "Incomplete request body."}, status=400)
         return None
     try:
