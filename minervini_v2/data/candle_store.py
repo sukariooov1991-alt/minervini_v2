@@ -170,6 +170,21 @@ def _sessions_between(start_date, end_date) -> int:
     return count
 
 
+def _attach_freshness(
+    df: pd.DataFrame,
+    expected_latest,
+    stale_sessions: int,
+) -> pd.DataFrame:
+    result = df.tail(WINDOW_SIZE).copy()
+    result.attrs["data_stale"] = bool(stale_sessions > 0)
+    result.attrs["stale_sessions"] = int(stale_sessions)
+    result.attrs["expected_latest_session"] = str(expected_latest)
+    result.attrs["latest_candle_session"] = (
+        str(result.index[-1].date()) if not result.empty else None
+    )
+    return result
+
+
 def load_candles(
     symbol: str,
     store_dir: str = DEFAULT_STORE_DIR,
@@ -178,7 +193,9 @@ def load_candles(
     df = _completed_only(_load_raw(symbol, store_dir))
     if df.empty:
         return df
-    return df.tail(WINDOW_SIZE)
+    expected_latest = _latest_completed_session()
+    stale_sessions = _sessions_between(df.index[-1].date(), expected_latest)
+    return _attach_freshness(df, expected_latest, stale_sessions)
 
 
 def sync_symbol(
@@ -219,7 +236,7 @@ def sync_symbol(
         and existing.index[-1].date() == expected_latest
     ):
         logger.info("CANDLE_CACHE_HIT | symbol=%s | rows=%d | latest=%s | expected_latest=%s | elapsed_seconds=%.3f", symbol, len(existing), existing.index[-1], expected_latest, time.perf_counter() - started_at)
-        return existing.tail(WINDOW_SIZE)
+        return _attach_freshness(existing, expected_latest, 0)
 
     fetch_period = "3y"
     if len(existing) == WINDOW_SIZE:
@@ -261,7 +278,7 @@ def sync_symbol(
             f"session(s) behind: {exc}",
             stacklevel=2,
         )
-        return existing.tail(WINDOW_SIZE)
+        return _attach_freshness(existing, expected_latest, stale_sessions)
 
     merged = pd.concat([existing, fresh]) if not existing.empty else fresh
     merged = merged[~merged.index.duplicated(keep="last")].sort_index()
@@ -298,5 +315,5 @@ def sync_symbol(
     # Keep the persisted rolling window fixed at 600 whenever the symbol has
     # at least 600 completed sessions (newly listed symbols may have fewer).
     _save_raw(symbol, merged, store_dir)
-    logger.info("CANDLE_SYNC_COMPLETE | symbol=%s | rows=%d | latest=%s | source=Yahoo_Finance | elapsed_seconds=%.3f", symbol, len(merged), merged.index.max(), time.perf_counter() - started_at)
-    return merged
+    logger.info("CANDLE_SYNC_COMPLETE | symbol=%s | rows=%d | latest=%s | source=Yahoo_Finance | stale_sessions=%d | elapsed_seconds=%.3f", symbol, len(merged), merged.index.max(), stale_sessions, time.perf_counter() - started_at)
+    return _attach_freshness(merged, expected_latest, stale_sessions)
