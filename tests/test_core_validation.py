@@ -1512,3 +1512,73 @@ def test_longbridge_rejects_first_tick_from_previous_session_after_restart(monke
     assert result is None
     assert updates == []
     assert "AAPL.US" not in provider._latest_fields
+
+
+@pytest.mark.parametrize(
+    "path, expected_setup",
+    [
+        ("VCP_PATH", "VCP"),
+        ("PULLBACK_PATH", "PULLBACK"),
+    ],
+)
+def test_either_vcp_or_pullback_can_confirm_without_market_regime_gate(
+    monkeypatch, path, expected_setup
+):
+    frame = _ohlcv(pd.Series([100.0 + i * 0.1 for i in range(516)]))
+    monkeypatch.setattr(
+        pipeline,
+        "check_stage2",
+        lambda *_args, **_kwargs: {"passed": True, "status": "STAGE2_CONFIRMED"},
+    )
+    monkeypatch.setattr(
+        pipeline,
+        "analyze_vcp",
+        lambda *_args, **_kwargs: {
+            "is_vcp": path == "VCP_PATH",
+            "pattern_state": "VCP_BREAKOUT" if path == "VCP_PATH" else "NO_VCP_DETECTED",
+            "pivot": {"price": 110.0},
+            "contractions": [{"low_price": 105.0}],
+            "conditions": {},
+        },
+    )
+    monkeypatch.setattr(
+        pipeline,
+        "detect_pullback",
+        lambda *_args, **_kwargs: SimpleNamespace(
+            resume_signal=path == "PULLBACK_PATH",
+            to_dict=lambda: {
+                "pullback_active": path == "PULLBACK_PATH",
+                "resume_signal": path == "PULLBACK_PATH",
+            },
+        ),
+    )
+    monkeypatch.setattr(
+        pipeline,
+        "calculate_entry_alert",
+        lambda **_kwargs: SimpleNamespace(
+            to_dict=lambda: {"valid_plan": True},
+            valid_plan=True,
+            volume_confirmed=False,
+            reward_risk=2.0,
+            stop_distance_pct=3.0,
+        ),
+    )
+    monkeypatch.setattr(
+        pipeline,
+        "check_market_regime",
+        lambda *_args, **_kwargs: {"market_favorable": False, "regime": "BEARISH"},
+    )
+
+    result = pipeline.evaluate_stock(
+        symbol="TEST",
+        stock_df=frame,
+        index_df=frame,
+        stage1_override={"passed": True, "resistance_ceiling": 100.0},
+        trend_template_override={"passed": True, "score": 7, "total_criteria": 7},
+        market_session="REGULAR",
+    )
+
+    assert result["stage"] == "READY_FOR_LIVE_MONITORING"
+    assert result["setup_path"] == path
+    assert result["preview_setup_type"] == expected_setup
+    assert result["market_warning"] is True
