@@ -1280,7 +1280,9 @@
         appendChecks("المرحلة الأولى: التجميع", item.stage1_conditions);
         appendChecks("المرحلة الثانية: الصعود", item.stage2_criteria);
         const accumulation = item.stage1_accumulation || {};
-        if (accumulation.daily || accumulation.weekly) {
+        if (accumulation.status === "INSUFFICIENT_DATA") {
+          diagnosticChecks.push("بيانات التجميع اليومي/الأسبوعي غير كافية");
+        } else if (accumulation.daily || accumulation.weekly) {
           const daily = accumulation.daily || {};
           const weekly = accumulation.weekly || {};
           diagnosticChecks.push(`التجميع اليومي: صعود بحجم أعلى من المتوسط ${daily.up_volume_days ?? 0} مقابل هبوط ${daily.down_volume_days ?? 0}`);
