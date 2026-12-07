@@ -416,7 +416,7 @@ def test_longbridge_ignores_duplicate_sequence_and_out_of_order_timestamp():
     stale = provider.dispatch_quote(
         "AAPL.US",
         SimpleNamespace(
-            timestamp=first.replace(minute=59, second=59),
+            timestamp=first.replace(hour=14, minute=59, second=59),
             sequence=11,
             last_done=99,
             volume=900,
