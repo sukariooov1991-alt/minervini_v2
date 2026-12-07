@@ -9,7 +9,7 @@ from minervini_v2.analysis.stage1 import find_prior_stage1_base, evaluate_stage1
 from minervini_v2.analysis.trend_template import check_trend_template
 from minervini_v2.analysis.trade_plan import generate_trade_plan
 from minervini_v2.analysis.entry_alerts import calculate_entry_alert
-from minervini_v2.scanner import MinerviniScanner, _WaitingCandidateMonitor
+from minervini_v2.scanner import MinerviniScanner, _WaitingCandidateMonitor, _QuoteOnlyMonitor
 import minervini_v2.scanner as scanner_module
 from minervini_v2.analysis.vcp import analyze_vcp, vcp_path_passed
 from minervini_v2.analysis.pullback import detect_pullback
@@ -735,7 +735,7 @@ def test_candidate_monitor_schedules_official_daily_refresh_without_promoting_pa
                 "stage2": {"passed": False},
                 "trend_template": {"passed": False, "score": 0, "total_criteria": 7},
             },
-            False,
+            True,
         ),
         (
             {
@@ -744,7 +744,7 @@ def test_candidate_monitor_schedules_official_daily_refresh_without_promoting_pa
                 "stage2": {"passed": False},
                 "trend_template": {"passed": False, "score": 0, "total_criteria": 7},
             },
-            False,
+            True,
         ),
         (
             {
@@ -753,7 +753,7 @@ def test_candidate_monitor_schedules_official_daily_refresh_without_promoting_pa
                 "stage2": {"passed": True},
                 "trend_template": {"passed": False, "score": 6, "total_criteria": 7},
             },
-            False,
+            True,
         ),
         (
             {
@@ -762,12 +762,20 @@ def test_candidate_monitor_schedules_official_daily_refresh_without_promoting_pa
                 "stage2": {"passed": True},
                 "trend_template": {"passed": True, "score": 6, "total_criteria": 7},
             },
-            False,
+            True,
+        ),
+        (
+            {"stage": "DATA_ERROR"},
+            True,
+        ),
+        (
+            {"stage": "ANALYSIS_ERROR"},
+            True,
         ),
     ],
 )
 def test_every_manual_search_result_starts_live_market_data_monitoring(result, expected):
-    assert _should_auto_monitor(result) is True
+    assert _should_auto_monitor(result) is expected
 
 
 @pytest.mark.parametrize(
@@ -825,3 +833,20 @@ def test_stage2_uses_friday_weekly_close_after_market_close(monkeypatch):
     base = {"passed": True, "resistance_ceiling": 100.0}
     result = stage2_module.check_stage2(frame, base)
     assert result["weekly_bars"] == len(frame)
+
+
+
+def test_quote_only_monitor_returns_live_fields_without_historical_candles():
+    monitor = _QuoteOnlyMonitor("AAPL")
+    result = monitor.update_live(
+        timestamp=datetime(2026, 12, 7, 15, 0, tzinfo=ZoneInfo("UTC")),
+        price=123.45,
+        high=124.0,
+        low=122.0,
+        volume=250_000,
+        open_price=122.5,
+        volume_available=True,
+    )
+    assert result["latest_alert"]["last_price"] == 123.45
+    assert result["latest_alert"]["last_volume"] == 250_000
+    assert result["latest_alert"]["volume_is_live"] is True
