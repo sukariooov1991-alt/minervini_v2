@@ -40,7 +40,6 @@ def _normalize_close(df: pd.DataFrame) -> pd.DataFrame:
 def check_stage2(
     df: pd.DataFrame,
     stage1_result: Dict[str, Any],
-    market_session: str | None = None,
 ) -> Dict[str, Any]:
     """Check the three independent Stage 2 conditions.
 
