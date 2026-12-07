@@ -62,3 +62,22 @@ def test_stage2_excludes_the_incomplete_current_week_from_30_week_average(monkey
     expected_weeks = int(close.resample("W-FRI").last().dropna().shape[0]) - 1
     assert result["weekly_bars"] == expected_weeks
     assert result["moving_averages"]["ma30_week"] < float(close.iloc[-1])
+
+def test_live_price_does_not_replace_completed_weekly_close_in_stage2_ma(monkeypatch):
+    monkeypatch.setattr(stage2_module, "current_trading_week_is_complete", lambda: True)
+    dates = pd.date_range("2022-01-07", periods=220, freq="W-FRI")
+    history = pd.DataFrame(
+        {"close": [100.0 + i * 0.5 for i in range(len(dates))]},
+        index=dates,
+    )
+    live_frame = history.copy()
+    live_frame.iloc[-1, live_frame.columns.get_loc("close")] = 500.0
+    base = {"passed": True, "resistance_ceiling": 100.0}
+
+    completed = check_stage2(history, base)
+    live = check_stage2(live_frame, base, weekly_history_df=history)
+
+    assert live["price"] == 500.0
+    assert live["moving_averages"]["ma30_week"] == completed["moving_averages"]["ma30_week"]
+    assert live["moving_averages"]["ma30_week_four_weeks_ago"] == completed["moving_averages"]["ma30_week_four_weeks_ago"]
+
