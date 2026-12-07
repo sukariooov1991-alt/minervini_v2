@@ -76,7 +76,7 @@ class _WaitingCandidateMonitor:
         if self.trend_template is None and self.stage1.get("passed"):
             self.trend_template = check_trend_template(self.base_df)
         self.entry_monitor = None
-        self.entry_monitor_setup_path = None
+        self.entry_monitor_kwargs = None
         self.current_session_date = None
         self.current_session = None
         self.last_regular_df = self.base_df.copy()
@@ -146,7 +146,7 @@ class _WaitingCandidateMonitor:
         if float(high) < float(low):
             raise ValueError("Live candidate high cannot be lower than low")
 
-        volume_available = bool(kwargs.get("volume_available", True))
+        volume_available = bool(kwargs.get("volume_available", False))
         session_date = self._session_date(timestamp)
         if isinstance(timestamp, (int, float)):
             local_stamp = pd.to_datetime(timestamp, unit="s", utc=True)
@@ -224,14 +224,13 @@ class _WaitingCandidateMonitor:
 
         if result.get("stage") == "READY_FOR_LIVE_MONITORING":
             entry_kwargs = _build_entry_kwargs(result)
-            setup_path = result.get("setup_path")
-            if self.entry_monitor is None or self.entry_monitor_setup_path != setup_path:
+            if self.entry_monitor is None or self.entry_monitor_kwargs != entry_kwargs:
                 self.entry_monitor = create_live_monitor(
                     symbol=self.symbol,
                     historical_df=self.historical_df,
                     **entry_kwargs,
                 )
-                self.entry_monitor_setup_path = setup_path
+                self.entry_monitor_kwargs = dict(entry_kwargs)
             result["live_monitor_created"] = True
             # Keep this waiting-candidate monitor registered with Longbridge.
             # It must continue rechecking Stage 1/2, Trend Template, VCP and
@@ -251,6 +250,8 @@ class _WaitingCandidateMonitor:
             return result
 
         if result.get("stage") == "WAITING":
+            self.entry_monitor = None
+            self.entry_monitor_kwargs = None
             # Recalculate a trade plan only after a specific VCP/Pullback path
             # has been identified. Before that, publish the live quote without
             # inventing a VCP entry trigger from an unrelated ten-bar high.
@@ -275,7 +276,7 @@ class _WaitingCandidateMonitor:
             return result
 
         self.entry_monitor = None
-        self.entry_monitor_setup_path = None
+        self.entry_monitor_kwargs = None
         # Even when an earlier daily gate fails, keep the card price live.
         # The failed gate changes eligibility, never the quote subscription.
         result["latest_alert"] = {
