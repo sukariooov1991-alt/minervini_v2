@@ -1,5 +1,8 @@
+from datetime import date
+
 import pandas as pd
 
+import minervini_v2.analysis.stage2 as stage2_module
 from minervini_v2.analysis.stage2 import check_stage2
 
 
@@ -47,3 +50,15 @@ def test_stage2_requires_a_confirmed_stage1_base():
 
     assert result["passed"] is False
     assert result["status"] == "STAGE1_BASE_UNAVAILABLE"
+
+
+def test_stage2_excludes_the_incomplete_current_week_from_30_week_average(monkeypatch):
+    # Wednesday in the final week: that week's weekly close must not enter MA30.
+    monkeypatch.setattr(stage2_module, "today_et", lambda: date(2025, 1, 8))
+    index = pd.date_range("2024-02-01", "2025-01-08", freq="B")
+    close = pd.Series(range(100, 100 + len(index)), index=index, dtype=float)
+    frame = pd.DataFrame({"close": close})
+    result = check_stage2(frame, {"passed": True, "resistance_ceiling": 100.0})
+    expected_weeks = int(close.resample("W-FRI").last().dropna().shape[0]) - 1
+    assert result["weekly_bars"] == expected_weeks
+    assert result["moving_averages"]["ma30_week"] < float(close.iloc[-1])
