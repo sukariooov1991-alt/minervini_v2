@@ -40,6 +40,29 @@ logger.propagate = False
 
 
 
+def _data_quality_from_frame(frame: Optional[pd.DataFrame]) -> Dict[str, Any]:
+    if frame is None:
+        return {}
+    attrs = getattr(frame, "attrs", {}) or {}
+    try:
+        stale_sessions = max(0, int(attrs.get("stale_sessions", 0) or 0))
+    except (TypeError, ValueError):
+        stale_sessions = 0
+    latest_candle = attrs.get("latest_candle_session")
+    if latest_candle is None and not frame.empty:
+        latest_index = frame.index[-1]
+        latest_candle = str(
+            latest_index.date() if hasattr(latest_index, "date") else latest_index
+        )
+    return {
+        "data_stale": bool(attrs.get("data_stale", stale_sessions > 0)),
+        "stale_sessions": stale_sessions,
+        "expected_latest_session": attrs.get("expected_latest_session"),
+        "latest_candle_session": latest_candle,
+        "history_bars": int(len(frame)),
+    }
+
+
 def _build_entry_kwargs(result: Dict[str, Any]) -> Dict[str, Any]:
     setup_path = result.get("setup_path")
     if setup_path == "VCP_PATH" or result.get("preview_setup_type") == "VCP":
@@ -104,6 +127,7 @@ class _WaitingCandidateMonitor:
         self.symbol = LongbridgeLiveProvider.canonical_symbol(symbol)
         self.historical_df = historical_df.copy().sort_index()
         self.base_df = self.historical_df.copy()
+        self.data_quality = _data_quality_from_frame(self.base_df)
         initial_result = scanner.results.get(self.symbol) or {}
         self.stage1 = dict(initial_result.get("stage1") or {})
         initial_trend = initial_result.get("trend_template")
@@ -133,6 +157,7 @@ class _WaitingCandidateMonitor:
             if daily_trend is None and self.stage1.get("passed"):
                 daily_trend = check_trend_template(self.base_df)
             self.trend_template = dict(daily_trend) if daily_trend is not None else None
+            self.data_quality = _data_quality_from_frame(self.base_df)
             logger.info(
                 "LIVE_MONITOR_DAILY_FILTERS_REFRESHED | symbol=%s | stage1=%s | trend=%s",
                 self.symbol,
@@ -217,6 +242,7 @@ class _WaitingCandidateMonitor:
                 if refreshed_df is not None and not refreshed_df.empty and not refreshed_df.equals(self.base_df):
                     self.base_df = refreshed_df.copy().sort_index()
                     self.historical_df = self.base_df.copy()
+                    self.data_quality = _data_quality_from_frame(self.base_df)
                     # Entry models must be rebuilt from the completed daily
                     # candles, never from the previous session's partial live bar.
                     self.entry_monitor = None
@@ -294,6 +320,7 @@ class _WaitingCandidateMonitor:
             completed_history_df=self.base_df,
         )
         result["market_filter"] = dict(self.scanner.market_status)
+        result["data_quality"] = dict(self.data_quality)
         # Re-evaluation must not erase the subscription state established
         # when the monitor was first registered with Longbridge.
         result["live_monitor_created"] = bool(
@@ -538,6 +565,7 @@ class MinerviniScanner:
                 "reason": str(exc),
             }
         result["market_filter"] = dict(self.market_status)
+        result["data_quality"] = _data_quality_from_frame(stock_df)
         self.results[canonical] = result
         self._record_card_order(canonical, result)
         trend = result.get("trend_template") or {}
@@ -590,6 +618,7 @@ class MinerviniScanner:
                     in self.longbridge._subscribed_symbols
                 ),
                 "reason": str(exc),
+                "data_quality": _data_quality_from_frame(self._stock_data.get(canonical)),
             }
             if not unsubscribe_ok:
                 result["live_monitor_error"] = (
