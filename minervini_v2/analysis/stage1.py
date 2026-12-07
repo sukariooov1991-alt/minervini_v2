@@ -377,12 +377,19 @@ def evaluate_stage1_accumulation(df: pd.DataFrame) -> Dict[str, Any]:
 
     reasons = []
     if not base.get("passed"):
-        reasons.append(base.get("reason") or "Stage 1 base is not confirmed.")
+        reasons.append("لم تتأكد قاعدة المرحلة الأولى.")
     if not accumulation_passed:
-        reasons.append(
-            accumulation.get("reason")
-            or f"Institutional accumulation status is {accumulation.get('status', 'UNKNOWN')}."
-        )
+        status_labels = {
+            "UNFAVORABLE": "ضغط البيع أعلى من التجميع.",
+            "MIXED": "إشارات التجميع اليومية والأسبوعية غير متوافقة.",
+            "INSUFFICIENT_DATA": "بيانات التجميع غير كافية.",
+            "BALANCED": "التجميع والبيع متوازنان.",
+        }
+        accumulation_status = str(accumulation.get("status") or "UNKNOWN").upper()
+        reasons.append(status_labels.get(
+            accumulation_status,
+            "لم تتأكد إشارات التجميع المؤسسي.",
+        ))
 
     return {
         **base,
@@ -393,7 +400,7 @@ def evaluate_stage1_accumulation(df: pd.DataFrame) -> Dict[str, Any]:
         "institutional_accumulation": accumulation,
         "qualification_role": "stage_gate",
         "reason": (
-            "Stage 1 base and institutional accumulation are confirmed."
+            "اجتازت قاعدة المرحلة الأولى وإشارات التجميع المؤسسي."
             if passed else " ".join(reasons)
         ),
     }
