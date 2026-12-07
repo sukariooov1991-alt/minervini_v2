@@ -1652,6 +1652,7 @@
           localStorage.setItem(STORAGE_ACTIVE_SYMBOL_KEY, activeSearchSymbol);
           localStorage.setItem(STORAGE_DISMISSED_KEY, JSON.stringify(Array.from(dismissedSymbols)));
         } catch (_) {}
+        resumeInFlight.add(symbol);
         const note = document.createElement("div");
         note.className = "empty-state";
         note.textContent = "جاري جلب البيانات وتحليل " + symbol + "...";
@@ -1691,6 +1692,7 @@
             cardsArea.appendChild(message);
           }
         } finally {
+          resumeInFlight.delete(symbol);
           searchBtn.disabled = false;
         }
       }
