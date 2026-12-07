@@ -398,30 +398,12 @@ class ScannerAppState:
                 self._latest_live_quotes.clear()
         self.ws_hub.broadcast({"type": "market_session", "session": session})
 
-    def _decorate_card_with_ai(self, card: Dict[str, Any], symbol: str) -> Dict[str, Any]:
-        """Attach the independent Gemini audit state for display in each card."""
-        result = self.scanner.results.get(symbol) or {}
-        audit = result.get("gemini_audit")
-        if audit is None:
-            audit = {
-                "status": "PENDING" if gemini_is_configured() else "NOT_CONFIGURED",
-                "summary": (
-                    "بانتظار مراجعة Gemini بعد اكتمال الفحص."
-                    if gemini_is_configured()
-                    else "أضف GEMINI_API_KEY لتفعيل المراجعة."
-                ),
-            }
-        card["gemini_audit"] = audit
-        return card
-
     def _publish_symbol_update(self, symbol: str, is_live_quote: bool = False) -> None:
         # Publish cards immediately after manual analysis and live updates.
         # Building cards can calculate entry previews and is unnecessary during scanning.
         canonical = self.scanner._canonical_symbol(symbol)
         with self._lock:
             card = self.scanner.build_card_for_symbol(canonical, include_waiting=True)
-            if card is not None:
-                self._decorate_card_with_ai(card, canonical)
             already_emitted = canonical in self._emitted_symbols
             if card is None:
                 if not already_emitted:
@@ -464,13 +446,7 @@ class ScannerAppState:
     def status_payload(self) -> Dict[str, Any]:
         with self._lock:
             try:
-                cards = [
-                    self._decorate_card_with_ai(
-                        card,
-                        self.scanner._canonical_symbol(card.get("symbol", "")),
-                    )
-                    for card in self.scanner.to_ui_cards(include_waiting=True)
-                ]
+                cards = self.scanner.to_ui_cards(include_waiting=True)
             except RuntimeError:
                 cards = [
                     json.loads(snapshot)
