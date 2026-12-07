@@ -930,7 +930,7 @@
         box.className = "criterion-box";
         if (kind) {
           box.dataset.kind = kind;
-          const stepNumbers = { stage1: "1", trend: "2", vcp: "3", pullback: "4" };
+          const stepNumbers = { stage1: "1", stage2: "2", trend: "3", vcp: "4", pullback: "5" };
           box.dataset.step = stepNumbers[kind] || "";
         }
 
@@ -1067,6 +1067,7 @@
         criteriaRow.className = "criteria-row";
 
         const cStage1 = createCriterionBox("المرحلة الأولى: التجميع", "بناء القاعدة وإشارات التجميع", "stage1");
+        const cStage2 = createCriterionBox("Stage 2: مرحلة الصعود", "اختراق القاعدة ومتوسط 30 أسبوعاً صاعد", "stage2");
         const cTrend = createCriterionBox("Trend Template", "الشروط السبعة — 7/7", "trend");
         const cVcp = createCriterionBox("نموذج الانكماش VCP", "نموذج الدخول الأول", "vcp");
         const cPullback = createCriterionBox("نموذج التراجع Pullback", "نموذج الدخول الثاني", "pullback");
@@ -1117,6 +1118,7 @@
           vLbl,
           statusPill,
           cStage1Badge: cStage1.badge,
+          cStage2Badge: cStage2.badge,
           cTrendBadge: cTrend.badge,
           cVcpBadge: cVcp.badge,
           cPullbackBadge: cPullback.badge,
@@ -1224,6 +1226,13 @@
         if (refs.cStage1Badge.className !== stage1BadgeCls) refs.cStage1Badge.className = stage1BadgeCls;
         if (refs.cStage1Badge.textContent !== stage1BadgeTxt) refs.cStage1Badge.textContent = stage1BadgeTxt;
 
+        const stage2Ok = item.stage2_ok === true;
+        const stage2Evaluated = item.stage2_evaluated === true;
+        const s2BadgeCls = `mini-badge ${stage2Ok ? "ok" : stage2Evaluated ? "no" : "wait"}`;
+        const s2BadgeTxt = stage2Ok ? "اجتاز ✓" : stage2Evaluated ? (item.stage2_label ? translateDiagnosticText(item.stage2_label) : "لم يجتز") : "بانتظار المرحلة الأولى";
+        if (refs.cStage2Badge.className !== s2BadgeCls) refs.cStage2Badge.className = s2BadgeCls;
+        if (refs.cStage2Badge.textContent !== s2BadgeTxt) refs.cStage2Badge.textContent = s2BadgeTxt;
+
         const trendOk = item.trend_ok === true;
         const trendChecks = Object.values(item.trend_criteria || {});
         const trendPassedCount = trendChecks.filter(value => value === true).length;
@@ -1251,6 +1260,7 @@
 
         const diagnosticReasons = [
           ["المرحلة الأولى: التجميع", item.stage1_reason],
+          ["Stage 2: مرحلة الصعود", item.stage2_reason],
           ["Trend Template", item.trend_reason],
           ["VCP", item.vcp_reason],
           ["Pullback", item.pullback_reason]
@@ -1262,6 +1272,11 @@
           });
         };
         appendChecks("المرحلة الأولى: التجميع", item.stage1_conditions);
+        appendChecks("Stage 2: مرحلة الصعود", item.stage2_conditions);
+        const stage2Ma = item.stage2_moving_averages || {};
+        if (stage2Ma.ma30_week != null) {
+          diagnosticChecks.push(`متوسط 30 أسبوعاً: ${formatPrice(stage2Ma.ma30_week)} — ${stage2Ma.ma30_week_rising ? "صاعد" : "غير صاعد"}`);
+        }
         const accumulation = item.stage1_accumulation || {};
         if (accumulation.status === "INSUFFICIENT_DATA") {
           diagnosticChecks.push("بيانات التجميع اليومي/الأسبوعي غير كافية");
