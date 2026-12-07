@@ -1083,3 +1083,34 @@ def test_card_distinguishes_subscription_acceptance_from_first_live_quote():
     assert received["status_label"] == "مراقبة لحظية"
     scanner.close()
 
+def test_card_exposes_stale_historical_candle_warning_without_hiding_card():
+    frame = _ohlcv(pd.Series([100.0 + i * 0.1 for i in range(300)]))
+    frame.attrs["data_stale"] = True
+    frame.attrs["stale_sessions"] = 2
+    frame.attrs["expected_latest_session"] = "2026-12-07"
+    frame.attrs["latest_candle_session"] = "2026-12-03"
+    scanner = MinerviniScanner()
+    scanner._stock_data["TEST"] = frame
+    scanner.results["TEST"] = {
+        "symbol": "TEST",
+        "stage": "WAITING",
+        "stage1": {"passed": True},
+        "stage2": {"passed": True},
+        "trend_template": {"passed": True, "score": 7, "score_text": "7/7", "criteria": {}},
+        "data_quality": {
+            "data_stale": True,
+            "stale_sessions": 2,
+            "expected_latest_session": "2026-12-07",
+            "latest_candle_session": "2026-12-03",
+            "history_bars": 300,
+        },
+    }
+
+    card = scanner.build_card_for_symbol("TEST")
+
+    assert card is not None
+    assert card["data_stale"] is True
+    assert card["data_stale_sessions"] == 2
+    assert "متأخرة 2 جلسة" in card["data_freshness_message"]
+    scanner.close()
+
