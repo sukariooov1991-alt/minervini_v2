@@ -763,7 +763,7 @@ class MinerviniScanner:
             "ready_title": (
                 "جاهز للمراقبة اللحظية" if is_ready
                 else "نتيجة تشخيصية — غير مؤهل حالياً"
-                if stage in {"TREND_TEMPLATE_FAILED", "STAGE2_NOT_CONFIRMED", "STAGE1_NOT_CONFIRMED"}
+                if stage in {"TREND_TEMPLATE_FAILED", "STAGE1_NOT_CONFIRMED"}
                 else "التحليل مستمر"
             ),
             "ready_subtitle": (
