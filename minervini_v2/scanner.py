@@ -667,6 +667,11 @@ class MinerviniScanner:
                 "target_2": None,
                 "target_3": None,
             }
+        # A visible candidate card means the three daily qualification gates
+        # have passed. Failed Stage 1/2/Trend Template symbols remain available
+        # through the manual-search response message, not as dashboard cards.
+        if stage in {"STAGE1_NOT_CONFIRMED", "STAGE2_NOT_CONFIRMED", "TREND_TEMPLATE_FAILED"}:
+            return None
         if not include_waiting and stage != "READY_FOR_LIVE_MONITORING":
             return None
 
