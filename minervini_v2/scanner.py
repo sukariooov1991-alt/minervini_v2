@@ -113,6 +113,7 @@ class _QuoteOnlyMonitor:
             "latest_alert": {
                 "last_price": float(price),
                 "last_volume": float(volume) if volume_available else None,
+                "price_is_live": True,
                 "volume_is_live": volume_available,
                 "updated_at": str(timestamp),
             }
@@ -457,6 +458,7 @@ class _WaitingCandidateMonitor:
                         **entry_kwargs,
                     )
                     result["latest_alert"] = alert.to_dict()
+                    result["latest_alert"]["price_is_live"] = True
                 except Exception as exc:
                     logger.exception(
                         "LIVE_WAITING_ENTRY_MODEL_RECALCULATION_FAILED | symbol=%s",
@@ -466,6 +468,7 @@ class _WaitingCandidateMonitor:
                     result["latest_alert"] = {
                         "last_price": float(price),
                         "last_volume": float(volume) if volume_available else None,
+                        "price_is_live": True,
                         "volume_is_live": volume_available,
                     }
                 logger.info("LIVE_WAITING_ENTRY_MODEL_RECALCULATED | symbol=%s | last_price=%s | stop_loss=%s | entry_low=%s | entry_high=%s | target=%s", self.symbol, result["latest_alert"].get("last_price"), result["latest_alert"].get("stop_loss"), result["latest_alert"].get("entry_zone_low"), result["latest_alert"].get("entry_zone_high"), result["latest_alert"].get("target"))
@@ -526,6 +529,7 @@ class _WaitingCandidateMonitor:
                     result["latest_alert"] = {
                         "last_price": float(price),
                         "last_volume": float(volume) if volume_available else None,
+                        "price_is_live": True,
                         "volume_is_live": volume_available,
                     }
                 result["retained_setup_path"] = confirmed["setup_path"]
