@@ -59,3 +59,58 @@ def test_stale_cache_fallback_exposes_age_to_scanner(monkeypatch, tmp_path):
     assert result.attrs["data_stale"] is True
     assert result.attrs["stale_sessions"] == 1
     assert result.attrs["expected_latest_session"] == str(expected)
+
+
+
+def test_undersized_current_cache_is_a_same_session_cache_hit(monkeypatch, tmp_path):
+    frame = _cached_frame(rows=200)
+    expected = frame.index[-1].date()
+    monkeypatch.setattr(candle_store, "_ensure_cache_version", lambda _path: None)
+    monkeypatch.setattr(candle_store, "_load_raw", lambda _symbol, _path: frame)
+    monkeypatch.setattr(candle_store, "_latest_completed_session", lambda: expected)
+    monkeypatch.setattr(
+        candle_store,
+        "fetch_ohlcv",
+        lambda *args, **kwargs: (_ for _ in ()).throw(
+            AssertionError("a current undersized cache must not fetch again")
+        ),
+    )
+
+    result = candle_store.sync_symbol("NEWIPO", store_dir=str(tmp_path))
+
+    assert len(result) == 200
+    assert result.index[-1].date() == expected
+    assert result.attrs["data_stale"] is False
+
+
+def test_undersized_stale_cache_uses_incremental_yahoo_refresh(monkeypatch, tmp_path):
+    frame = _cached_frame(rows=200)
+    expected = frame.index[-1].date() + timedelta(days=1)
+    fresh = pd.DataFrame(
+        {
+            "open": [121.0],
+            "high": [123.0],
+            "low": [120.0],
+            "close": [122.0],
+            "volume": [1_200_000.0],
+        },
+        index=pd.DatetimeIndex([expected]),
+    )
+    requested = {}
+    monkeypatch.setattr(candle_store, "_ensure_cache_version", lambda _path: None)
+    monkeypatch.setattr(candle_store, "_load_raw", lambda _symbol, _path: frame)
+    monkeypatch.setattr(candle_store, "_latest_completed_session", lambda: expected)
+    monkeypatch.setattr(candle_store, "_sessions_between", lambda _start, _end: 1)
+
+    def fake_fetch(_symbol, period, **_kwargs):
+        requested["period"] = period
+        return fresh
+
+    monkeypatch.setattr(candle_store, "fetch_ohlcv", fake_fetch)
+
+    result = candle_store.sync_symbol("NEWIPO", store_dir=str(tmp_path))
+
+    assert requested["period"] == "1mo"
+    assert len(result) == 201
+    assert result.index[-1].date() == expected
+    assert result.attrs["stale_sessions"] == 0
