@@ -48,7 +48,7 @@ class EntryAlert:
     status: str
     setup_type: str
     trailing_stop_sma50: float
-    volume_is_live: bool = True
+    volume_is_live: bool = False
 
     def to_dict(self) -> dict:
         return asdict(self)
