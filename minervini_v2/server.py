@@ -47,6 +47,7 @@ logger.propagate = False
 
 WEB_DIR = os.path.join(os.path.dirname(__file__), "web")
 WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
+MAX_WEBSOCKET_FRAME_BYTES = 64 * 1024
 
 
 def _should_auto_monitor(result: Dict[str, Any]) -> bool:
@@ -613,6 +614,9 @@ def _handle_ws_upgrade(handler: SimpleHTTPRequestHandler, state: ScannerAppState
             opcode = b1 & 0x0F
             masked = bool(b2 & 0x80)
             length = b2 & 0x7F
+            if (b1 & 0x70) != 0 or not masked:
+                state.ws_hub.send_frame(conn, struct.pack("!BBH", 0x88, 2, 1002))
+                break
             if length == 126:
                 ext = _recv_exact(conn, 2)
                 if ext is None:
@@ -623,20 +627,32 @@ def _handle_ws_upgrade(handler: SimpleHTTPRequestHandler, state: ScannerAppState
                 if ext is None:
                     break
                 length = struct.unpack("!Q", ext)[0]
-            mask = _recv_exact(conn, 4) if masked else b""
+            if length > MAX_WEBSOCKET_FRAME_BYTES:
+                state.ws_hub.send_frame(conn, struct.pack("!BBH", 0x88, 2, 1009))
+                break
+            if opcode >= 0x8 and (not (b1 & 0x80) or length > 125):
+                state.ws_hub.send_frame(conn, struct.pack("!BBH", 0x88, 2, 1002))
+                break
+            mask = _recv_exact(conn, 4)
             if mask is None:
                 break
-            remaining = length
-            while remaining > 0:
-                chunk = conn.recv(min(remaining, 4096))
-                if not chunk:
-                    remaining = -1
-                    break
-                remaining -= len(chunk)
-            if remaining < 0 or opcode == 0x8:
+            payload = _recv_exact(conn, length)
+            if payload is None:
+                break
+            payload = bytes(value ^ mask[index % 4] for index, value in enumerate(payload))
+            if opcode == 0x8:
+                close_payload = payload[:125]
+                state.ws_hub.send_frame(
+                    conn,
+                    bytes((0x88, len(close_payload))) + close_payload,
+                )
                 break
             if opcode == 0x9:
-                state.ws_hub.send_frame(conn, struct.pack("!BB", 0x8A, 0))
+                # RFC 6455 requires the Pong payload to echo the Ping payload.
+                state.ws_hub.send_frame(
+                    conn,
+                    bytes((0x8A, len(payload))) + payload,
+                )
     except OSError as exc:
         logger.debug(
             "انغلاق أو انقطاع اتصال WebSocket | الموقع: _handle_ws_upgrade | السبب: %s",
