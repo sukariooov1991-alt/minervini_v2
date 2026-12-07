@@ -8,6 +8,8 @@ import traceback
 import time
 from typing import Any, Callable, Dict, Optional
 
+import pandas as pd
+
 logger = logging.getLogger("minervini_v2.scanner")
 if not logger.handlers:
     _handler = logging.StreamHandler()
@@ -20,8 +22,6 @@ if not logger.handlers:
     logger.addHandler(_handler)
 logger.setLevel(logging.INFO)
 logger.propagate = False
-
-import pandas as pd
 
 from minervini_v2.analysis import (
     evaluate_stock,
