@@ -5,7 +5,6 @@ import pandas as pd
 import pytest
 
 from minervini_v2.analysis.stage1 import find_prior_stage1_base, evaluate_stage1_accumulation
-from minervini_v2.analysis.stage2 import check_stage2
 from minervini_v2.analysis.trend_template import check_trend_template
 from minervini_v2.analysis.trade_plan import generate_trade_plan
 from minervini_v2.analysis.vcp import analyze_vcp, vcp_path_passed
@@ -105,23 +104,6 @@ def test_stage1_lookback_minimum_is_exact_and_prior_bar_is_used():
     assert result["status"] == "PRIOR_STAGE1_CONFIRMED"
     assert result["bars_ago"] == 1
     assert result["base_date"] == str(frame.index[-2])
-
-
-def test_stage2_reuses_three_existing_trend_template_conditions():
-    close = pd.Series([100.0 + i * 0.5 for i in range(300)])
-    result = check_stage2(_ohlcv(close))
-    assert result["total_criteria"] == 3
-    assert len(result["criteria"]) == 3
-    assert result["score"] == 3
-    assert result["passed"] is True
-
-
-def test_stage2_does_not_pass_when_existing_200_day_slope_rule_fails():
-    close = pd.Series([100.0] * 79 + [250.0] * 21 + [150.0] * 50 + [220.0] * 129 + [210.0] * 20 + [230.0])
-    result = check_stage2(_ohlcv(close))
-    assert result["score"] == 2
-    assert result["passed"] is False
-    assert result["criteria"]["ma200_trending_up_for_at_least_one_month"] is False
 
 
 def test_stage1_requires_existing_base_and_accumulation_results(monkeypatch):
@@ -297,13 +279,11 @@ def test_pipeline_stops_in_order_when_stage1_fails(monkeypatch):
     )
     monkeypatch.setattr(
         pipeline,
-        "check_stage2",
-        lambda _df: (_ for _ in ()).throw(AssertionError("Stage 2 ran before Stage 1 passed")),
     )
     monkeypatch.setattr(
         pipeline,
         "check_trend_template",
-        lambda _df: (_ for _ in ()).throw(AssertionError("Trend Template ran before Stage 2")),
+        lambda _df: (_ for _ in ()).throw(AssertionError("Trend Template ran before Stage 1 passed")),
     )
     result = pipeline.evaluate_stock(
         "TEST",
@@ -311,30 +291,6 @@ def test_pipeline_stops_in_order_when_stage1_fails(monkeypatch):
         _ohlcv(pd.Series([100.0] * 300)),
     )
     assert result["stage"] == "STAGE1_NOT_CONFIRMED"
-    assert result["stage2"] is None
-    assert result["trend_template"] is None
-    assert result["vcp"] is None
-    assert result["pullback"] is None
-
-
-def test_pipeline_stops_before_trend_template_when_stage2_fails(monkeypatch):
-    monkeypatch.setattr(
-        pipeline,
-        "check_stage2",
-        lambda _df: {"passed": False, "status": "NOT_PASSED", "score": 2, "score_text": "2/3"},
-    )
-    monkeypatch.setattr(
-        pipeline,
-        "check_trend_template",
-        lambda _df: (_ for _ in ()).throw(AssertionError("Trend Template ran before Stage 2 passed")),
-    )
-    result = pipeline.evaluate_stock(
-        "TEST",
-        _ohlcv(pd.Series([100.0] * 300)),
-        _ohlcv(pd.Series([100.0] * 300)),
-        stage1_override={"passed": True, "status": "STAGE1_ACCUMULATION_CONFIRMED"},
-    )
-    assert result["stage"] == "STAGE2_NOT_CONFIRMED"
     assert result["trend_template"] is None
     assert result["vcp"] is None
     assert result["pullback"] is None
@@ -366,7 +322,6 @@ def test_pipeline_keeps_qualified_stock_waiting_until_a_setup_path_passes(monkey
         stock_df=frame,
         index_df=frame,
         stage1_override={"passed": True, "base_date": "prior", "bars_ago": 1},
-        stage2_override={"passed": True, "score": 3, "total_criteria": 3, "score_text": "3/3"},
         trend_template_override={"passed": True, "score": 7, "total_criteria": 7},
         market_session="REGULAR",
     )
