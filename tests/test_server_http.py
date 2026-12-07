@@ -1,7 +1,12 @@
 from io import BytesIO
 from types import SimpleNamespace
 
-from minervini_v2.server import MAX_REQUEST_BODY_BYTES, ScannerAppState, _read_json_payload
+from minervini_v2.server import (
+    MAX_REQUEST_BODY_BYTES,
+    ScannerAppState,
+    _origin_is_allowed,
+    _read_json_payload,
+)
 
 
 def _handler(body: bytes, content_length: str | None = None):
@@ -77,4 +82,17 @@ def test_session_transition_marks_previous_longbridge_tick_non_live():
     assert state._latest_live_quotes == {}
     assert refreshed == ["AAPL"]
     assert broadcasts == [{"type": "market_session", "session": "AFTER_HOURS"}]
+
+def test_origin_guard_allows_same_origin_and_rejects_cross_origin():
+    same_origin = _handler(b"{}")
+    same_origin.headers.update({"Origin": "https://example.com", "Host": "example.com"})
+    assert _origin_is_allowed(same_origin) is True
+
+    cross_origin = _handler(b"{}")
+    cross_origin.headers.update({"Origin": "https://attacker.example", "Host": "example.com"})
+    assert _origin_is_allowed(cross_origin) is False
+
+    malformed = _handler(b"{}")
+    malformed.headers.update({"Origin": "not a valid origin", "Host": "example.com"})
+    assert _origin_is_allowed(malformed) is False
 
