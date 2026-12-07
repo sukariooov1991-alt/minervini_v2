@@ -1011,6 +1011,8 @@
               live_monitor_created: false,
               live_monitor_subscribed: false,
               live_monitor_error: null,
+              price_is_live: false,
+              volume_is_live: false,
               status_label: "بطاقة محفوظة — أعد البحث لاستئناف المراقبة"
             });
           }
@@ -1155,10 +1157,7 @@
         const symCode = document.createElement("span");
         symCode.className = "symbol-code";
         symCode.textContent = symbol;
-        const symName = document.createElement("span");
-        symName.className = "symbol-name";
         symBlock.appendChild(symCode);
-        symBlock.appendChild(symName);
 
         const priceBlock = document.createElement("div");
         priceBlock.className = "price-block";
@@ -1167,22 +1166,17 @@
         pLbl.textContent = "السعر اللحظي";
         const pVal = document.createElement("span");
         pVal.className = "price-value";
-        const pChg = document.createElement("span");
-        pChg.className = "price-change up";
         priceBlock.appendChild(pLbl);
         priceBlock.appendChild(pVal);
-        priceBlock.appendChild(pChg);
 
         const volBlock = document.createElement("div");
         volBlock.className = "volume-block";
         const vLbl = document.createElement("span");
         vLbl.className = "col-label";
         vLbl.textContent = "حجم التداول";
-        const vBars = createVolumeBars();
         const vVal = document.createElement("span");
         vVal.className = "vol-value";
         volBlock.appendChild(vLbl);
-        volBlock.appendChild(vBars);
         volBlock.appendChild(vVal);
 
         const statusCol = document.createElement("div");
@@ -1258,32 +1252,6 @@
         diagnosticBox.appendChild(diagnosticSummary);
         diagnosticBox.appendChild(diagnosticDetails);
 
-        const geminiBox = document.createElement("section");
-        geminiBox.className = "gemini-audit";
-        geminiBox.setAttribute("aria-label", "مراجعة Gemini المستقلة");
-
-        const geminiHead = document.createElement("div");
-        geminiHead.className = "gemini-audit-head";
-        const geminiTitle = document.createElement("div");
-        geminiTitle.className = "gemini-audit-title";
-        geminiTitle.textContent = "✦ القراءة الذكية — مراجعة Gemini";
-        const geminiStatus = document.createElement("span");
-        geminiStatus.className = "gemini-audit-status";
-        const geminiSummary = document.createElement("div");
-        geminiSummary.className = "gemini-audit-summary";
-        const geminiDetails = document.createElement("details");
-        geminiDetails.className = "gemini-audit-details";
-        const geminiDetailsLabel = document.createElement("summary");
-        geminiDetailsLabel.textContent = "تفاصيل الاختلافات والمراجعة";
-        const geminiList = document.createElement("ul");
-        geminiDetails.appendChild(geminiDetailsLabel);
-        geminiDetails.appendChild(geminiList);
-        geminiHead.appendChild(geminiTitle);
-        geminiHead.appendChild(geminiStatus);
-        geminiBox.appendChild(geminiHead);
-        geminiBox.appendChild(geminiSummary);
-        geminiBox.appendChild(geminiDetails);
-
         card.appendChild(headerGrid);
         card.appendChild(criteriaRow);
         card.appendChild(diagnosticBox);
@@ -1292,11 +1260,10 @@
         const refs = {
           card,
           symCode,
-          symName,
           pVal,
-          pChg,
+          pLbl,
           vVal,
-          vBars,
+          vLbl,
           statusPill,
           cStage1Badge: cStage1.badge,
           cStage2Badge: cStage2.badge,
@@ -1325,7 +1292,11 @@
             "نتيجة شروط المرحلة الثانية: $1 من $2. يجب اجتياز جميع الشروط."],
           [/At least 252 daily candles required; received (\d+)\./gi,
             "يلزم توفر 252 شمعة يومية على الأقل؛ المتوفر حالياً $1 شمعة."],
-          [/Stage 1 is not confirmed/gi, "لم يتم تأكيد مرحلة الإهمال والتماسك بعد."],
+          [/Stage 1 is not confirmed/gi, "لم يتم تأكيد التجميع وبناء القاعدة بعد."],
+          [/Stage 1 accumulation\/base is not confirmed\./gi, "لم يتم تأكيد التجميع وبناء القاعدة بعد."],
+          [/Stage 2 advancing structure is not yet confirmed\./gi, "مرحلة الصعود لم تتأكد بعد."],
+          [/Stage 2 advancing structure confirmed using existing Trend Template rules 1-3\./gi, "تم تأكيد مرحلة الصعود وفق الشروط الموجودة."],
+          [/Trend Template score is (\d+)\/(\d+); all seven existing criteria are required\./gi, "نتيجة شروط الاتجاه الصاعد: $1 من $2."],
           [/VCP reference conditions not all satisfied:/gi, "لم تكتمل شروط نموذج الانكماش السعري (VCP):"],
           [/All five VCP reference conditions passed, including breakout\./gi, "اجتازت جميع شروط نموذج الانكماش السعري، بما فيها الاختراق."],
           [/pullback depth is outside 3%-12%/gi, "عمق التراجع خارج النطاق المطلوب (3% إلى 12%)."],
@@ -1383,22 +1354,12 @@
 
       function updateCardInPlace(refs, item) {
         const symbol = item.symbol || refs.symCode.textContent || "AAPL";
-        const nameText = item.company_name || item.name || item.symbol || "";
         if (refs.symCode.textContent !== symbol) refs.symCode.textContent = symbol;
-        if (refs.symName.textContent !== nameText) refs.symName.textContent = nameText;
+        refs.pLbl.textContent = item.price_is_live ? "السعر اللحظي" : "آخر إغلاق يومي";
+        refs.vLbl.textContent = item.volume_is_live ? "حجم التداول اللحظي" : "حجم آخر جلسة";
 
         const priceStr = formatPrice(item.price ?? item.last_price ?? item.reference_price);
         if (refs.pVal.textContent !== priceStr) refs.pVal.textContent = priceStr;
-
-        const chgVal = item.change_text || item.reference_change_text || (
-          item.change != null && item.change_pct != null
-            ? `${Number(item.change) >= 0 ? "▲ +" : "▼ "}${Number(item.change).toFixed(2)} (${Number(item.change_pct) >= 0 ? "+" : ""}${Number(item.change_pct).toFixed(2)}%)`
-            : ""
-        );
-        const isDown = String(chgVal).includes("-") || String(chgVal).includes("▼");
-        const nextChgClass = `price-change ${isDown ? "down" : "up"}`;
-        if (refs.pChg.className !== nextChgClass) refs.pChg.className = nextChgClass;
-        if (refs.pChg.textContent !== chgVal) refs.pChg.textContent = chgVal;
 
         const volStr = formatVolume(item.volume ?? item.last_volume ?? item.reference_volume);
         if (refs.vVal.textContent !== volStr) refs.vVal.textContent = volStr;
@@ -1566,17 +1527,20 @@
         const cached = liveQuoteCards.get(symbol) || {};
         cached.price = price;
         cached.last_price = price;
+        cached.price_is_live = true;
         cached.live_quote_timestamp = msg.timestamp || null;
         liveQuoteCards.set(symbol, cached);
         const item = cardsBySymbol.get(symbol);
         if (item) {
           item.price = price;
           item.last_price = price;
+          item.price_is_live = true;
         }
         const refs = cardDomBySymbol.get(symbol);
         if (refs) {
           const value = formatPrice(price);
           if (refs.pVal.textContent !== value) refs.pVal.textContent = value;
+          refs.pLbl.textContent = "السعر اللحظي";
         }
         persistCardsState();
       }
@@ -1587,19 +1551,21 @@
         const cached = liveQuoteCards.get(symbol) || {};
         cached.volume = volume;
         cached.last_volume = volume;
+        cached.volume_is_live = true;
         cached.live_quote_timestamp = msg.timestamp || null;
         liveQuoteCards.set(symbol, cached);
         const item = cardsBySymbol.get(symbol);
         if (item) {
           item.volume = volume;
           item.last_volume = volume;
+          item.volume_is_live = true;
         }
         const refs = cardDomBySymbol.get(symbol);
         if (refs) {
           const value = formatVolume(volume);
           if (refs.vVal.textContent !== value) refs.vVal.textContent = value;
+          refs.vLbl.textContent = "حجم التداول اللحظي";
           // Mark the live volume display as refreshed without rebuilding the card.
-          refs.vBars.dataset.liveVolume = String(volume);
         }
         persistCardsState();
       }
@@ -1623,6 +1589,10 @@
         cardsBySymbol.forEach((item, symbol) => {
           const resetItem = { ...item };
           LIVE_QUOTE_FIELDS.forEach((key) => { delete resetItem[key]; });
+          resetItem.price_is_live = false;
+          resetItem.volume_is_live = false;
+          resetItem.price_is_live = false;
+          resetItem.volume_is_live = false;
           if (resetItem.reference_price != null) {
             resetItem.price = resetItem.reference_price;
           }
