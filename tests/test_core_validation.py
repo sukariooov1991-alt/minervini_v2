@@ -258,7 +258,8 @@ def test_pipeline_keeps_qualified_stock_waiting_until_a_setup_path_passes(monkey
         pipeline,
         "detect_pullback",
         lambda *args, **kwargs: SimpleNamespace(
-            to_dict=lambda: {"resume_signal": False}
+            resume_signal=False,
+            to_dict=lambda: {"resume_signal": False},
         ),
     )
 
