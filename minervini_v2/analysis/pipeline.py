@@ -11,7 +11,6 @@ logger = logging.getLogger("minervini_v2.scanner")
 
 from .trend_template import check_trend_template
 from .stage1 import evaluate_stage1_accumulation
-from .stage2 import check_stage2
 from .vcp import analyze_vcp, vcp_path_passed
 from .pullback import detect_pullback, pullback_path_passed
 from .market_filter import check_market_regime
@@ -79,19 +78,18 @@ def evaluate_stock(
     breadth_pct: float = None,
     trend_template_override: Optional[Dict[str, Any]] = None,
     stage1_override: Optional[Dict[str, Any]] = None,
-    stage2_override: Optional[Dict[str, Any]] = None,
     market_session: Optional[str] = None,
 ) -> Dict[str, Any]:
     """Run the stock filters in their strategy order.
 
-    Stage 1 accumulation/base -> Stage 2 advance -> seven-rule Trend Template
-    -> VCP/Pullback. The general market assessment remains warning-only.
+    Stage 1 accumulation/base -> seven-rule Trend Template -> VCP/Pullback.
+    Stage 2 is a broader market phase, not a separate duplicated stock filter.
+    The general market assessment remains warning-only.
     """
     result = {
         "symbol": symbol,
         "stage": "UNKNOWN",
         "stage1": None,
-        "stage2": None,
         "trend_template": None,
         "institutional_accumulation": None,
         "vcp": None,
@@ -133,30 +131,7 @@ def evaluate_stock(
         logger.info("STOCK_FILTER_STOP | symbol=%s | stopped_at=STAGE1", symbol)
         return result
 
-    # 2) Stage 2: advancing structure, reusing only the first three
-    # already-existing Trend Template rules. This is not a new rule set.
-    stage_started = time.perf_counter()
-    stage2 = (
-        dict(stage2_override)
-        if stage2_override is not None
-        else check_stage2(stock_df)
-    )
-    result["stage2"] = stage2
-    logger.info(
-        "STAGE2_ADVANCING_RESULT | symbol=%s | passed=%s | score=%s | elapsed_seconds=%.3f",
-        symbol, stage2.get("passed"), stage2.get("score_text"),
-        time.perf_counter() - stage_started,
-    )
-    if not stage2.get("passed", False):
-        result["stage"] = "STAGE2_NOT_CONFIRMED"
-        result["reason"] = stage2.get(
-            "reason", "Stage 2 advancing phase is not confirmed."
-        )
-        result["diagnostic_only"] = True
-        logger.info("STOCK_FILTER_STOP | symbol=%s | stopped_at=STAGE2", symbol)
-        return result
-
-    # 3) The existing Trend Template is evaluated unchanged: exactly 7 rules.
+    # 2) Evaluate the existing seven-rule Trend Template exactly once.
     stage_started = time.perf_counter()
     trend = (
         dict(trend_template_override)
@@ -184,7 +159,6 @@ def evaluate_stock(
         symbol,
         stage1.get("base_date"),
         stage1.get("bars_ago"),
-        stage2.get("score_text"),
         trend.get("score_text"),
     )
 
@@ -239,7 +213,7 @@ def evaluate_stock(
 
     if not candidates:
         result["reason"] = (
-            "اجتاز السهم التجميع والمرحلة الثانية وشروط Trend Template السبعة؛ "
+            "اجتاز السهم التجميع وشروط Trend Template السبعة؛ "
             "بانتظار تأكيد أحد مساري VCP أو Pullback."
         )
     else:
