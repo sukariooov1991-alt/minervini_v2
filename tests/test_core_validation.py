@@ -1624,7 +1624,7 @@ def test_longbridge_resets_cached_quote_fields_when_session_changes_same_day(mon
     after_hours_quote = provider.dispatch_quote(
         "AAPL.US",
         SimpleNamespace(
-            timestamp=datetime(2024, 1, 2, 20, 5, tzinfo=ZoneInfo("UTC")),
+            timestamp=datetime(2024, 1, 2, 21, 5, tzinfo=ZoneInfo("UTC")),
             sequence=1,
             last_done=100.5,
         ),
