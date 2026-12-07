@@ -28,6 +28,7 @@ from minervini_v2.analysis import (
     calculate_entry_alert,
 )
 from minervini_v2.analysis.entry_alerts import _merge_live_bar
+from minervini_v2.analysis.trend_template import check_trend_template
 from minervini_v2.data import (
     sync_symbol,
     LongbridgeLiveProvider,
@@ -70,7 +71,12 @@ class _WaitingCandidateMonitor:
         self.base_df = self.historical_df.copy()
         initial_result = scanner.results.get(self.symbol) or {}
         self.stage1 = dict(initial_result.get("stage1") or {})
-        self.trend_template = dict(initial_result.get("trend_template") or {})
+        initial_trend = initial_result.get("trend_template")
+        self.trend_template = dict(initial_trend) if initial_trend is not None else None
+        if self.trend_template is None and self.stage1.get("passed"):
+            self.trend_template = check_trend_template(self.base_df)
+        self.entry_monitor = None
+        self.entry_monitor_setup_path = None
         self.current_session_date = None
         self.current_session = None
         self.last_regular_df = self.base_df.copy()
@@ -87,12 +93,15 @@ class _WaitingCandidateMonitor:
                 market_session="CLOSED",
             )
             self.stage1 = dict(daily_result.get("stage1") or {})
-            self.trend_template = dict(daily_result.get("trend_template") or {})
+            daily_trend = daily_result.get("trend_template")
+            if daily_trend is None and self.stage1.get("passed"):
+                daily_trend = check_trend_template(self.base_df)
+            self.trend_template = dict(daily_trend) if daily_trend is not None else None
             logger.info(
                 "LIVE_MONITOR_DAILY_FILTERS_REFRESHED | symbol=%s | stage1=%s | trend=%s",
                 self.symbol,
                 self.stage1.get("passed"),
-                self.trend_template.get("score_text"),
+                (self.trend_template or {}).get("score_text"),
             )
         except Exception:
             logger.exception(
@@ -215,15 +224,19 @@ class _WaitingCandidateMonitor:
 
         if result.get("stage") == "READY_FOR_LIVE_MONITORING":
             entry_kwargs = _build_entry_kwargs(result)
-            entry_monitor = create_live_monitor(
-                symbol=self.symbol,
-                historical_df=self.historical_df,
-                **entry_kwargs,
-            )
+            setup_path = result.get("setup_path")
+            if self.entry_monitor is None or self.entry_monitor_setup_path != setup_path:
+                self.entry_monitor = create_live_monitor(
+                    symbol=self.symbol,
+                    historical_df=self.historical_df,
+                    **entry_kwargs,
+                )
+                self.entry_monitor_setup_path = setup_path
             result["live_monitor_created"] = True
-            self.scanner.live_monitors[self.symbol] = entry_monitor
-            self.scanner.longbridge.register_monitor(self.symbol, entry_monitor)
-            alert = entry_monitor.update_live(
+            # Keep this waiting-candidate monitor registered with Longbridge.
+            # It must continue rechecking Stage 1/2, Trend Template, VCP and
+            # Pullback on every push; the entry monitor is only its calculator.
+            alert = self.entry_monitor.update_live(
                 timestamp=timestamp,
                 price=price,
                 high=high_value,
@@ -246,6 +259,7 @@ class _WaitingCandidateMonitor:
                 alert = calculate_entry_alert(
                     df=combined,
                     symbol=self.symbol,
+                    market_session=market_session,
                     volume_is_live=volume_available,
                     **entry_kwargs,
                 )
@@ -260,6 +274,8 @@ class _WaitingCandidateMonitor:
             result["live_monitor_created"] = True
             return result
 
+        self.entry_monitor = None
+        self.entry_monitor_setup_path = None
         # Even when an earlier daily gate fails, keep the card price live.
         # The failed gate changes eligibility, never the quote subscription.
         result["latest_alert"] = {
