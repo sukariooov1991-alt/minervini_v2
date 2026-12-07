@@ -252,6 +252,16 @@ def next_trading_day(value: date) -> date:
     return candidate
 
 
+def last_trading_day_of_week(value: date) -> date | None:
+    """Return the final scheduled NYSE session in the date's Monday-Friday week."""
+    monday = value - timedelta(days=value.weekday())
+    for offset in range(4, -1, -1):
+        candidate = monday + timedelta(days=offset)
+        if is_trading_day(candidate):
+            return candidate
+    return None
+
+
 def previous_trading_day(value: date) -> date:
     candidate = value - timedelta(days=1)
 
