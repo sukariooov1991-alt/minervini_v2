@@ -4,6 +4,7 @@ Mark Minervini - Trend Template
 
 from typing import Any, Dict
 import math
+import numpy as np
 import pandas as pd
 
 
@@ -54,6 +55,8 @@ def check_trend_template(
         data[column] = pd.to_numeric(data[column], errors="coerce")
 
     data = data.dropna(subset=["Close", "High", "Low"])
+    if not np.isfinite(data[["Close", "High", "Low"]].to_numpy(dtype=float)).all():
+        raise ValueError("OHLC prices must be finite")
 
     if len(data) < 252:
         return {
