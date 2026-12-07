@@ -330,7 +330,7 @@ def analyze_institutional_accumulation(
         if (
             expected_last_session is not None
             and not weekly.empty
-            and weekly.index[-1].date() == current_week_end.date()
+            and weekly.index[-1].date() == pd.Timestamp(current_week_end).date()
             and data.index[-1].date() < expected_last_session
         ):
             weekly = weekly[weekly.index < pd.Timestamp(current_week_end)]
