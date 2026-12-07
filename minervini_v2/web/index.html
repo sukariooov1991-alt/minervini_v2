@@ -1380,7 +1380,8 @@
         if (refs.cStage1Badge.textContent !== stage1BadgeTxt) refs.cStage1Badge.textContent = stage1BadgeTxt;
 
         const stage2Ok = item.stage2_ok === true;
-        const stage2BadgeCls = `mini-badge ${stage2Ok ? "ok" : "no"}`;
+        const stage2Evaluated = item.stage2_evaluated === true;
+        const stage2BadgeCls = `mini-badge ${stage2Ok ? "ok" : stage2Evaluated ? "no" : "wait"}`;
         const stage2BadgeTxt = item.stage2_label || (stage2Ok ? "اجتاز ✓" : "لم يجتز");
         if (refs.cStage2Badge.className !== stage2BadgeCls) refs.cStage2Badge.className = stage2BadgeCls;
         if (refs.cStage2Badge.textContent !== stage2BadgeTxt) refs.cStage2Badge.textContent = stage2BadgeTxt;
