@@ -16,7 +16,7 @@ import sys
 import threading
 import traceback
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
-from typing import Any, Callable, Dict, Set
+from typing import Any, Callable, Dict, Optional, Set
 
 from dotenv import load_dotenv
 
@@ -52,6 +52,36 @@ WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 def _should_auto_monitor(result: Dict[str, Any]) -> bool:
     """Every visible manual-search card receives live market data, regardless of filters."""
     return isinstance(result, dict) and bool(result.get("stage"))
+
+
+MAX_REQUEST_BODY_BYTES = 4096
+
+
+def _read_json_payload(handler) -> Optional[Dict[str, Any]]:
+    try:
+        content_length = int(handler.headers.get("Content-Length", "0") or "0")
+    except (TypeError, ValueError):
+        handler._send_json({"error": "Invalid Content-Length."}, status=400)
+        return None
+    if content_length < 0:
+        handler._send_json({"error": "Invalid Content-Length."}, status=400)
+        return None
+    if content_length > MAX_REQUEST_BODY_BYTES:
+        handler._send_json({"error": "Request body is too large."}, status=413)
+        return None
+    raw = handler.rfile.read(content_length) if content_length else b"{}"
+    if len(raw) != content_length and content_length:
+        handler._send_json({"error": "Incomplete request body."}, status=400)
+        return None
+    try:
+        payload = json.loads(raw.decode("utf-8") or "{}")
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        handler._send_json({"error": "Invalid JSON request body."}, status=400)
+        return None
+    if not isinstance(payload, dict):
+        handler._send_json({"error": "JSON request body must be an object."}, status=400)
+        return None
+    return payload
 
 
 class WebSocketHub:
@@ -707,9 +737,9 @@ def create_handler(state: ScannerAppState) -> Callable[..., SimpleHTTPRequestHan
             path = self.path.split("?", 1)[0]
             if path == "/api/analyze":
                 try:
-                    content_len = int(self.headers.get("Content-Length", "0") or "0")
-                    body = self.rfile.read(content_len).decode("utf-8") if content_len > 0 else "{}"
-                    payload = json.loads(body or "{}")
+                    payload = _read_json_payload(self)
+                    if payload is None:
+                        return
                     symbol = str(payload.get("symbol") or "").strip()
                     if not symbol:
                         self._send_json({"error": "أدخل رمز السهم أولاً."}, status=400)
@@ -782,9 +812,9 @@ def create_handler(state: ScannerAppState) -> Callable[..., SimpleHTTPRequestHan
                 return
             if path == "/api/cards/delete":
                 try:
-                    content_len = int(self.headers.get("Content-Length", "0") or "0")
-                    body = self.rfile.read(content_len).decode("utf-8") if content_len > 0 else "{}"
-                    payload = json.loads(body or "{}")
+                    payload = _read_json_payload(self)
+                    if payload is None:
+                        return
                     symbol = str(payload.get("symbol") or "").strip()
                     if symbol:
                         canonical = state.scanner._canonical_symbol(symbol)
