@@ -753,6 +753,13 @@ class MinerviniScanner:
             live_volume_available = bool(
                 latest_alert.get("volume_is_live", latest_alert.get("last_volume") is not None)
             )
+            quality = item.get("data_quality") or {}
+            data_stale = bool(quality.get("data_stale"))
+            stale_sessions = int(quality.get("stale_sessions") or 0)
+            freshness_message = (
+                f"تحذير: الشموع التاريخية متأخرة {stale_sessions} جلسة تداول."
+                if data_stale else None
+            )
             saved = self._saved_cards.get(canonical)
             if saved is not None:
                 stale_card = dict(saved)
@@ -770,7 +777,9 @@ class MinerviniScanner:
                     "status_label": "خطأ في البيانات",
                     "ready_title": "تعذر إكمال التحليل",
                     "ready_subtitle": item.get("reason") or "تعذر جلب البيانات أو تحليلها.",
-                    "data_stale": True,
+                    "data_stale": data_stale,
+                    "data_stale_sessions": stale_sessions,
+                    "data_freshness_message": freshness_message,
                     "live_monitor_active": bool(item.get("live_monitor_subscribed")),
                     "live_quote_received": latest_alert.get("last_price") is not None,
                     "live_monitor_created": bool(item.get("live_monitor_created")),
@@ -790,6 +799,9 @@ class MinerviniScanner:
                 "live_monitor_subscribed": bool(item.get("live_monitor_subscribed")),
                 "live_monitor_active": bool(item.get("live_monitor_subscribed")),
                 "live_quote_received": latest_alert.get("last_price") is not None,
+                "data_stale": data_stale,
+                "data_stale_sessions": stale_sessions,
+                "data_freshness_message": freshness_message,
                 "live_monitor_error": item.get("live_monitor_error"),
                 "confirmed": False,
                 "diagnostic_only": True,
@@ -892,6 +904,13 @@ class MinerviniScanner:
         live_monitor_created = bool(item.get("live_monitor_created"))
         live_monitor_active = bool(item.get("live_monitor_subscribed"))
         live_quote_received = latest_alert.get("last_price") is not None
+        quality = item.get("data_quality") or {}
+        data_stale = bool(quality.get("data_stale"))
+        stale_sessions = int(quality.get("stale_sessions") or 0)
+        freshness_message = (
+            f"تحذير: الشموع التاريخية متأخرة {stale_sessions} جلسة تداول."
+            if data_stale else None
+        )
 
         card_payload = {
             "symbol": canonical,
@@ -922,6 +941,9 @@ class MinerviniScanner:
             ),
             "live_monitor_active": live_monitor_active,
             "live_quote_received": live_quote_received,
+            "data_stale": data_stale,
+            "data_stale_sessions": stale_sessions,
+            "data_freshness_message": freshness_message,
             "live_monitor_created": live_monitor_created,
             "live_monitor_subscribed": live_monitor_active,
             "live_monitor_error": item.get("live_monitor_error"),
