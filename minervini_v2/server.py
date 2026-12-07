@@ -566,8 +566,12 @@ def _recv_exact(conn: socket.socket, size: int) -> bytes | None:
 def _handle_ws_upgrade(handler: SimpleHTTPRequestHandler, state: ScannerAppState) -> None:
     origin = handler.headers.get("Origin")
     if origin:
-        parsed_origin = urlsplit(origin)
-        origin_host = parsed_origin.netloc.lower()
+        try:
+            parsed_origin = urlsplit(origin)
+            origin_host = parsed_origin.netloc.lower()
+        except ValueError:
+            handler.send_error(HTTPStatus.FORBIDDEN, "WebSocket origin is not allowed")
+            return
         request_host = str(handler.headers.get("Host") or "").lower()
         if (
             parsed_origin.scheme not in {"http", "https"}
