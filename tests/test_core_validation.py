@@ -270,6 +270,7 @@ def test_pipeline_keeps_qualified_stock_waiting_until_a_setup_path_passes(monkey
         stock_df=frame,
         index_df=frame,
         stage1_override={"passed": True, "base_date": "prior", "bars_ago": 1},
+        stage2_override={"passed": True, "score": 3, "total_criteria": 3, "score_text": "3/3"},
         trend_template_override={"passed": True, "score": 7, "total_criteria": 7},
         market_session="REGULAR",
     )
