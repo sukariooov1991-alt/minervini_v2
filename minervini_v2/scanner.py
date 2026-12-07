@@ -621,6 +621,10 @@ class MinerviniScanner:
             return None
 
         df = self._stock_data.get(canonical)
+        monitor = self.live_monitors.get(canonical)
+        reference_df = getattr(monitor, "historical_df", None) if monitor is not None else None
+        if reference_df is None:
+            reference_df = df
         latest_alert = item.get("latest_alert") or {}
         stage1 = item.get("stage1") or {}
         stage2 = item.get("stage2") or {}
@@ -629,7 +633,10 @@ class MinerviniScanner:
         pullback = item.get("pullback") or {}
 
         price = latest_alert.get("last_price")
-        volume = latest_alert.get("last_volume")
+        live_volume_available = bool(
+            latest_alert.get("volume_is_live", latest_alert.get("last_volume") is not None)
+        )
+        volume = latest_alert.get("last_volume") if live_volume_available else None
         reference_price = None
         reference_volume = None
 
@@ -637,14 +644,14 @@ class MinerviniScanner:
         # The browser may discard persisted live-quote fields after reload, but
         # it must never lose the last-session close/volume shown while markets
         # are closed or before a fresh Longbridge quote arrives.
-        if df is not None and not df.empty and "close" in df.columns:
-            close_series = pd.to_numeric(df["close"], errors="coerce").dropna()
+        if reference_df is not None and not reference_df.empty and "close" in reference_df.columns:
+            close_series = pd.to_numeric(reference_df["close"], errors="coerce").dropna()
             if len(close_series) >= 1:
                 reference_price = float(close_series.iloc[-1])
                 if price is None:
                     price = reference_price
-            if "volume" in df.columns:
-                vol_series = pd.to_numeric(df["volume"], errors="coerce").dropna()
+            if "volume" in reference_df.columns:
+                vol_series = pd.to_numeric(reference_df["volume"], errors="coerce").dropna()
                 if len(vol_series) >= 1:
                     reference_volume = float(vol_series.iloc[-1])
                     if volume is None:
@@ -695,7 +702,7 @@ class MinerviniScanner:
             "price": price,
             "volume": volume,
             "price_is_live": latest_alert.get("last_price") is not None,
-            "volume_is_live": latest_alert.get("last_volume") is not None,
+            "volume_is_live": live_volume_available and latest_alert.get("last_volume") is not None,
             "reference_price": reference_price,
             "reference_volume": reference_volume,
             "confirmed": bool(is_ready),
