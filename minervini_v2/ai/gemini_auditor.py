@@ -135,6 +135,10 @@ with scanner_result_to_audit. Do not invent missing values. If you cannot
 reliably reproduce a complex pattern from the available specification, mark
 that section UNABLE_TO_VERIFY rather than guessing.
 
+AUDIT SCOPE: independently review only Trend Template, VCP, and Pullback.
+Stage 1 and Stage 2 are supplied for context, but are not independently
+recalculated in this audit. Never imply that either stage was verified.
+
 TREND TEMPLATE MUST use exactly these 7 rules (there is no eighth rule):
 1. latest close > SMA150 and > SMA200
 2. SMA150 > SMA200
@@ -291,6 +295,12 @@ def audit_symbol(symbol: str, stock_df, scanner_result: dict) -> dict:
         audit = json.loads(_extract_output_text(response_data))
         audit["model"] = model
         audit["checked_at"] = datetime.now(timezone.utc).isoformat()
+        audit["scope"] = [
+            "Trend Template",
+            "VCP",
+            "Pullback",
+        ]
+        audit["not_independently_verified"] = ["Stage 1", "Stage 2"]
         audit["status"] = audit.get("status", "UNABLE_TO_VERIFY")
 
         # Deterministic guardrails: flag a direct 7/7 mismatch even if the
