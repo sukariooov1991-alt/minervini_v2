@@ -924,10 +924,13 @@ def test_completed_daily_signal_gate_respects_data_session_type(
     assert result["stage"] == "WAITING"
 
 
-def test_weekly_accumulation_requires_the_full_reference_window():
-    from minervini_v2.analysis.stage1 import analyze_institutional_accumulation
+def test_weekly_accumulation_requires_the_full_reference_window(monkeypatch):
+    import minervini_v2.analysis.stage1 as stage1_module
 
-    frame = _ohlcv(pd.Series([100.0 + i * 0.1 for i in range(65)]))
-    result = analyze_institutional_accumulation(frame)
+    frame = _ohlcv(pd.Series([100.0 + i * 0.1 for i in range(115)]))
+    monkeypatch.setattr(stage1_module, "current_trading_week_is_complete", lambda: False)
+    monkeypatch.setattr(stage1_module, "today_et", lambda: date(2024, 6, 7))
+    result = stage1_module.analyze_institutional_accumulation(frame)
     assert result["status"] == "INSUFFICIENT_DATA"
+    assert result["daily"]["available"] is True
     assert result["weekly"]["available"] is False
