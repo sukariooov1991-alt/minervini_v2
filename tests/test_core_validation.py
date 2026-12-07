@@ -1,3 +1,4 @@
+from concurrent.futures import Future
 from datetime import date, datetime
 from zoneinfo import ZoneInfo
 
@@ -654,4 +655,50 @@ def test_scanner_uses_explicit_result_and_live_alert_callbacks(monkeypatch):
     assert result_events == [("TEST", "STAGE1_NOT_CONFIRMED")]
     assert alert_events[0][0] == "TEST"
     assert scanner.results["TEST"]["latest_alert"]["last_price"] == 123.0
+    scanner.close()
+
+
+def test_candidate_monitor_schedules_official_daily_refresh_without_promoting_partial_bar(monkeypatch):
+    frame = _ohlcv(pd.Series([100.0 + i * 0.1 for i in range(300)]))
+    scanner = MinerviniScanner()
+    scanner.index_df = frame
+    scanner.results["TEST"] = {
+        "stage": "STAGE1_NOT_CONFIRMED",
+        "stage1": {"passed": False},
+        "trend_template": None,
+        "live_monitor_created": True,
+        "live_monitor_subscribed": True,
+    }
+    monitor = _WaitingCandidateMonitor(scanner, "TEST", frame)
+    monitor.current_session_date = pd.Timestamp("2024-01-02")
+    monitor.current_session = "REGULAR"
+    future = Future()
+    scheduled = []
+    scanner._schedule_daily_refresh = lambda symbol: (scheduled.append(symbol) or future)
+    monkeypatch.setattr(
+        scanner_module,
+        "evaluate_stock",
+        lambda **kwargs: {
+            "stage": "STAGE1_NOT_CONFIRMED",
+            "stage1": {"passed": False},
+            "stage2": None,
+            "trend_template": None,
+        },
+    )
+
+    monitor.update_live(
+        timestamp=datetime(2024, 1, 3, 15, 0, tzinfo=ZoneInfo("UTC")),
+        price=105.0,
+        high=106.0,
+        low=104.0,
+        volume=0.0,
+        open_price=100.0,
+        session="REGULAR",
+        volume_available=False,
+    )
+
+    assert scheduled == ["TEST"]
+    assert monitor.base_df.equals(frame)
+    assert monitor.current_df.index.max() == pd.Timestamp("2024-01-03")
+    assert monitor.daily_refresh_future is future
     scanner.close()
