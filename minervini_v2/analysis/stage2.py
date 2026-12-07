@@ -50,7 +50,7 @@ def check_stage2(df: pd.DataFrame) -> dict[str, Any]:
             "total_criteria": 3,
             "score_text": None,
             "criteria": {},
-            "reason": f"At least 221 daily candles required; received {len(data)}.",
+            "reason": f"بيانات المرحلة الثانية غير كافية؛ يلزم 221 شمعة يومية على الأقل، والمتاح {len(data)}.",
         }
 
     if (data[["Close", "High", "Low"]] <= 0).any().any():
@@ -98,8 +98,8 @@ def check_stage2(df: pd.DataFrame) -> dict[str, Any]:
             "ma200_one_month_end": round(float(ma200_month.iloc[-1]), 4),
         },
         "reason": (
-            "Stage 2 advancing structure confirmed using existing Trend Template rules 1-3."
-            if passed else "Stage 2 advancing structure is not yet confirmed."
+            "تأكدت مرحلة الصعود وفق الشروط الثلاثة الأولى الموجودة في Trend Template."
+            if passed else "لم تتأكد مرحلة الصعود بعد وفق الشروط الموجودة."
         ),
     }
 
