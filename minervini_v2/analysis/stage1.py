@@ -213,10 +213,11 @@ def analyze_institutional_accumulation(
     weekly_window: int = 10,
     weekly_bars: int = 13,
 ) -> Dict[str, Any]:
-    """Measure high-volume up/down participation as Stage 1 volume context.
+    """Measure high-volume up/down participation for Stage 1.
 
-    This is a descriptive diagnostic only. It does not add a Stage 1 gate,
-    change the Trend Template score, or control card visibility/monitoring.
+    This function returns the daily/weekly evidence. The Stage 1 wrapper
+    evaluate_stage1_accumulation uses FAVORABLE as its existing qualification
+    gate; this helper itself does not decide card visibility or monitoring.
     """
     if not isinstance(df, pd.DataFrame):
         raise TypeError("df must be a pandas DataFrame")
