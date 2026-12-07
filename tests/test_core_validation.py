@@ -765,17 +765,15 @@ def test_candidate_monitor_schedules_official_daily_refresh_without_promoting_pa
         ),
     ],
 )
-def test_automatic_monitoring_starts_only_after_stage1_stage2_and_seven_trend_rules(
-    result, expected
-):
-    assert _should_auto_monitor(result) is expected
+def test_every_manual_search_result_starts_live_market_data_monitoring(result, expected):
+    assert _should_auto_monitor(result) is True
 
 
 @pytest.mark.parametrize(
     "stage",
     ["STAGE1_NOT_CONFIRMED", "STAGE2_NOT_CONFIRMED", "TREND_TEMPLATE_FAILED"],
 )
-def test_unqualified_manual_search_does_not_create_dashboard_card(stage):
+def test_unqualified_manual_search_still_creates_dashboard_card(stage):
     scanner = MinerviniScanner()
     scanner.results["TEST"] = {
         "symbol": "TEST",
@@ -788,5 +786,7 @@ def test_unqualified_manual_search_does_not_create_dashboard_card(stage):
             "total_criteria": 7,
         },
     }
-    assert scanner.build_card_for_symbol("TEST") is None
+    card = scanner.build_card_for_symbol("TEST")
+    assert card is not None
+    assert card["diagnostic_only"] is True
     scanner.close()
