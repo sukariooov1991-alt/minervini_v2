@@ -8,6 +8,8 @@ from minervini_v2.analysis.stage1 import find_prior_stage1_base, evaluate_stage1
 from minervini_v2.analysis.trend_template import check_trend_template
 from minervini_v2.analysis.trade_plan import generate_trade_plan
 from minervini_v2.analysis.entry_alerts import calculate_entry_alert
+from minervini_v2.scanner import MinerviniScanner, _WaitingCandidateMonitor
+import minervini_v2.scanner as scanner_module
 from minervini_v2.analysis.vcp import analyze_vcp, vcp_path_passed
 from minervini_v2.analysis.pullback import detect_pullback
 from minervini_v2.analysis import pipeline
@@ -575,3 +577,59 @@ def test_entry_alert_requires_live_volume_for_volume_confirmation():
     assert historical_only.breakout_volume_ratio == pytest.approx(2.0)
     assert historical_only.volume_confirmed is False
     assert live.volume_confirmed is True
+
+
+def test_candidate_monitor_remains_registered_after_setup_is_confirmed(monkeypatch):
+    frame = _ohlcv(pd.Series([100.0 + i * 0.1 for i in range(300)]))
+    scanner = MinerviniScanner()
+    scanner.index_df = frame
+    scanner.results["TEST"] = {
+        "stage": "STAGE2_NOT_CONFIRMED",
+        "stage1": {"passed": True},
+        "stage2": {"passed": False},
+        "trend_template": None,
+        "live_monitor_created": True,
+        "live_monitor_subscribed": True,
+    }
+    scanner._stock_data["TEST"] = frame
+    monitor = _WaitingCandidateMonitor(scanner, "TEST", frame)
+    scanner.live_monitors["TEST"] = monitor
+    scanner.longbridge.register_monitor("TEST", monitor)
+
+    class FakeEntryMonitor:
+        def update_live(self, **kwargs):
+            return SimpleNamespace(to_dict=lambda: {"last_price": kwargs["price"]})
+
+    monkeypatch.setattr(
+        scanner_module,
+        "evaluate_stock",
+        lambda **kwargs: {
+            "stage": "READY_FOR_LIVE_MONITORING",
+            "setup_path": "PULLBACK_PATH",
+            "stage1": {"passed": True},
+            "stage2": {"passed": True},
+            "trend_template": {"passed": True, "score": 7, "total_criteria": 7},
+            "vcp": {"is_vcp": False},
+            "pullback": {"resume_signal": True},
+            "setup_candidates": [],
+        },
+    )
+    monkeypatch.setattr(scanner_module, "create_live_monitor", lambda **kwargs: FakeEntryMonitor())
+
+    result = monitor.update_live(
+        timestamp=datetime(2024, 1, 2, 15, 0, tzinfo=ZoneInfo("UTC")),
+        price=105.0,
+        high=106.0,
+        low=104.0,
+        volume=2_000_000.0,
+        open_price=100.0,
+        session="REGULAR",
+        volume_available=True,
+    )
+
+    assert result["stage"] == "READY_FOR_LIVE_MONITORING"
+    assert result["latest_alert"]["last_price"] == 105.0
+    assert scanner.longbridge.get_monitor("TEST") is monitor
+    assert scanner.live_monitors["TEST"] is monitor
+    assert monitor.trend_template is not None
+    scanner.close()
