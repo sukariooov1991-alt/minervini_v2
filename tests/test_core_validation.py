@@ -117,8 +117,8 @@ def test_stage2_reuses_three_existing_trend_template_conditions():
 
 
 def test_stage2_does_not_pass_when_existing_200_day_slope_rule_fails():
-    close = pd.Series([100.0] * 300)
-    result = check_stage2(_ohlcv(close))
+    close = pd.Series([100.0] * 200 + [200.0] * 78 + [190.0] * 21 + [220.0])
+    result = check_stage2(_ohlcv(pd.Series(close)))
     assert result["score"] == 2
     assert result["passed"] is False
     assert result["criteria"]["ma200_trending_up_for_at_least_one_month"] is False
