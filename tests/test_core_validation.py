@@ -279,9 +279,6 @@ def test_pipeline_stops_in_order_when_stage1_fails(monkeypatch):
     )
     monkeypatch.setattr(
         pipeline,
-    )
-    monkeypatch.setattr(
-        pipeline,
         "check_trend_template",
         lambda _df: (_ for _ in ()).throw(AssertionError("Trend Template ran before Stage 1 passed")),
     )
