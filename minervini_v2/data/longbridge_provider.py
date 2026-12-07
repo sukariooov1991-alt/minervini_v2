@@ -9,7 +9,7 @@ from datetime import datetime, timezone
 from typing import Callable, Dict, Optional
 from zoneinfo import ZoneInfo
 
-from minervini_v2.data.market_time import next_trading_day, session_for_time
+from minervini_v2.data.market_time import next_trading_day, now_et, session_for_time
 
 
 class LongbridgeLiveProvider:
@@ -259,6 +259,27 @@ class LongbridgeLiveProvider:
         session = session_for_time(local_timestamp)
         if session in {"OVERNIGHT", "MAINTENANCE"} and local_timestamp.hour >= 20:
             session_date = next_trading_day(session_date)
+
+        # A process restart clears the per-symbol timestamp history. Without
+        # this guard, the first delayed quote from yesterday could be accepted
+        # and labeled live during today's session. Accept only quotes belonging
+        # to the exchange session currently in progress.
+        current_local = now_et()
+        current_session = session_for_time(current_local)
+        current_session_date = current_local.date()
+        if current_session in {"OVERNIGHT", "MAINTENANCE"} and current_local.hour >= 20:
+            current_session_date = next_trading_day(current_session_date)
+        if (
+            current_session in {"CLOSED", "MAINTENANCE"}
+            or session != current_session
+            or session_date != current_session_date
+        ):
+            logger.warning(
+                "LONGBRIDGE_STALE_SESSION_QUOTE_IGNORED | symbol=%s | quote_session=%s | quote_session_date=%s | current_session=%s | current_session_date=%s | timestamp=%s",
+                normalized, session, session_date, current_session,
+                current_session_date, timestamp.isoformat(),
+            )
+            return None
 
         previous_session_date = self._session_dates.get(normalized)
         if previous_session_date is not None and previous_session_date != session_date:
