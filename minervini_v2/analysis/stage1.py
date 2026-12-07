@@ -1,10 +1,9 @@
 """
-Historical Stage 1 base detector.
+Stage 1 base and accumulation analysis.
 
-Stage 1 is treated as a prior sideways/base phase that must occur
-before the current Stage 2 Trend Template confirmation. The detector
-searches backward for a qualifying base instead of requiring a flat
-200-day average and a fully established Stage 2 uptrend on the same bar.
+The existing base detector identifies the sideways base; the existing
+institutional-volume analysis measures accumulation. evaluate_stage1_accumulation
+combines those two existing analyses into the Stage 1 qualification gate.
 """
 
 from __future__ import annotations
@@ -82,10 +81,10 @@ def find_prior_stage1_base(
     - Price near the 200-day SMA and a relatively tight 65-bar range.
     - Volume context is reported for diagnostics only, not used as a Stage 1 gate.
 
-    Minervini describes Stage 1 as the neglect/consolidation phase and Stage 2
-    as the advancing/accumulation phase. A Vol50 < Vol250 comparison is not
-    stated as a Stage 1 rule in the source, so it must not reject an otherwise
-    qualifying price base. The volume comparison remains visible as context.
+    The base detector retains the project's existing price-base rules.
+    Institutional accumulation is evaluated separately by
+    analyze_institutional_accumulation and combined by
+    evaluate_stage1_accumulation; no new numeric thresholds are introduced.
     """
     if lookback_bars < 1:
         raise ValueError("lookback_bars must be >= 1")
@@ -129,9 +128,8 @@ def find_prior_stage1_base(
     base_range = (high_65 - low_65) / low_65
     sideways_base = (price_distance <= 0.06) & (base_range <= 0.22)
 
-    # Volume is retained as descriptive context only. The source separates
-    # Stage 1 neglect/consolidation from Stage 2 institutional accumulation;
-    # Vol50 < Vol250 is not a published Stage 1 qualification rule.
+    # Volume context is calculated here for display. The full existing
+    # institutional-accumulation analysis is combined by the Stage 1 wrapper.
     volume_50 = volume.rolling(50, min_periods=50).mean()
     volume_250 = volume.rolling(250, min_periods=250).mean()
     quiet_volume = (volume_50 < volume_250).fillna(False)
