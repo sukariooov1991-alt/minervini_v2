@@ -326,6 +326,9 @@ class ScannerAppState:
 
     def _publish_live_field(self, symbol: str, field: str, payload: Dict[str, Any]) -> None:
         """Cache and broadcast one exchange field without coupling other fields."""
+        # Apply a session transition before caching the first tick from the
+        # new session, so an emitter race cannot immediately clear that tick.
+        self._publish_session_if_changed()
         canonical = self.scanner._canonical_symbol(symbol)
         value = payload.get(field)
         if value is None:
@@ -415,6 +418,7 @@ class ScannerAppState:
     def _publish_session_if_changed(self) -> None:
         """Broadcast market-session transitions."""
         session = self.current_session()
+        symbols_to_refresh = []
         with self._lock:
             if session == self._last_session:
                 return
@@ -422,10 +426,18 @@ class ScannerAppState:
             self._last_session = session
             if previous_session is not None:
                 # Never replay a quote from a different market session as if
-                # it were current. Cards retain their independent daily-close
-                # reference values as the fallback until fresh ticks arrive.
+                # it were current. Keep the last value for diagnostics, but
+                # mark it non-live until a quote arrives in this session.
                 self._latest_live_quotes.clear()
+                for symbol, result in self.scanner.results.items():
+                    latest_alert = result.get("latest_alert")
+                    if isinstance(latest_alert, dict):
+                        latest_alert["price_is_live"] = False
+                        latest_alert["volume_is_live"] = False
+                        symbols_to_refresh.append(symbol)
         self.ws_hub.broadcast({"type": "market_session", "session": session})
+        for symbol in symbols_to_refresh:
+            self._publish_symbol_update(symbol)
 
     def _publish_symbol_update(self, symbol: str, is_live_quote: bool = False) -> None:
         # Publish cards immediately after manual analysis and live updates.
