@@ -966,3 +966,77 @@ def test_weekly_accumulation_reports_numeric_reference_window(monkeypatch):
     assert result["weekly"]["reference_window_weeks"] == 10
     assert isinstance(result["weekly"]["reference_window_weeks"], int)
 
+def test_trend_template_rechecks_live_price_against_completed_moving_averages():
+    frame = _ohlcv(pd.Series([100.0 + i * 0.5 for i in range(300)]))
+    completed = check_trend_template(frame)
+    ma50 = completed["moving_averages"]["ma50"]
+    live_price = ma50 - 1.0
+
+    live = check_trend_template(
+        frame,
+        current_price=live_price,
+        current_high=ma50,
+        current_low=live_price,
+    )
+
+    assert completed["passed"] is True
+    assert live["price"] == pytest.approx(live_price)
+    assert live["moving_averages"]["ma50"] == completed["moving_averages"]["ma50"]
+    assert live["criteria"]["5_price_above_ma50"] is False
+    assert live["passed"] is False
+
+
+def test_candidate_monitor_recalculates_trend_and_uses_completed_weekly_history(monkeypatch):
+    frame = _ohlcv(pd.Series([100.0 + i * 0.1 for i in range(600)]))
+    scanner = MinerviniScanner()
+    scanner.index_df = frame
+    scanner._stock_data["TEST"] = frame
+    scanner.results["TEST"] = {
+        "symbol": "TEST",
+        "stage": "STAGE2_NOT_CONFIRMED",
+        "stage1": {"passed": True},
+        "trend_template": {"passed": True, "score": 7, "total_criteria": 7},
+    }
+    monitor = _WaitingCandidateMonitor(scanner, "TEST", frame)
+    captured = {}
+
+    def fake_trend(_history, **kwargs):
+        captured.update(kwargs)
+        return {
+            "passed": False,
+            "score": 6,
+            "total_criteria": 7,
+            "score_text": "6/7",
+            "criteria": {},
+        }
+
+    def fake_evaluate(**kwargs):
+        captured["evaluate_kwargs"] = kwargs
+        return {
+            "stage": "TREND_TEMPLATE_FAILED",
+            "stage1": {"passed": True},
+            "stage2": {"passed": True},
+            "trend_template": kwargs["trend_template_override"],
+        }
+
+    monkeypatch.setattr(scanner_module, "check_trend_template", fake_trend)
+    monkeypatch.setattr(scanner_module, "evaluate_stock", fake_evaluate)
+
+    monitor.update_live(
+        timestamp=datetime(2024, 1, 2, 15, 0, tzinfo=ZoneInfo("UTC")),
+        price=105.0,
+        high=106.0,
+        low=104.0,
+        volume=2_000_000.0,
+        open_price=100.0,
+        session="REGULAR",
+        volume_available=True,
+    )
+
+    assert captured["current_price"] == 105.0
+    assert captured["current_high"] == 106.0
+    assert captured["current_low"] == 100.0
+    assert captured["evaluate_kwargs"]["trend_template_override"]["score"] == 6
+    assert captured["evaluate_kwargs"]["completed_history_df"].equals(frame)
+    scanner.close()
+
