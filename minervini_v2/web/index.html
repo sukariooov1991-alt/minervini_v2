@@ -1076,7 +1076,7 @@
         box.className = "criterion-box";
         if (kind) {
           box.dataset.kind = kind;
-          const stepNumbers = { stage1: "1", trend: "2", vcp: "3", pullback: "4", market: "5" };
+          const stepNumbers = { stage1: "1", trend: "2", accumulation: "", vcp: "3", pullback: "4", market: "5" };
           box.dataset.step = stepNumbers[kind] || "";
         }
 
@@ -1222,6 +1222,7 @@
 
         const cStage1 = createCriterionBox("المرحلة الأولى: التجميع", "تكوين قاعدة سعرية", "stage1");
         const cTrend = createCriterionBox("المرحلة الثانية: الصعود", "شروط الاتجاه الصاعد — 7 شروط", "trend");
+        const cAccumulation = createCriterionBox("التجميع المؤسسي", "تشخيص مستقل لسلوك السعر والحجم", "accumulation");
         const cVcp = createCriterionBox("نموذج الانكماش VCP", "التحقق من نموذج الدخول", "vcp");
         const cPullback = createCriterionBox("نموذج التراجع Pullback", "التحقق من نموذج الدخول", "pullback");
         const cMarket = createCriterionBox("حالة السوق", "تنبيه عام — لا يمنع تأهل السهم", "market");
@@ -1229,6 +1230,7 @@
         criteriaRow.setAttribute("aria-label", "مراحل التحليل المستمر");
         criteriaRow.appendChild(cStage1.box);
         criteriaRow.appendChild(cTrend.box);
+        criteriaRow.appendChild(cAccumulation.box);
         criteriaRow.appendChild(cVcp.box);
         criteriaRow.appendChild(cPullback.box);
         criteriaRow.appendChild(cMarket.box);
@@ -1302,6 +1304,7 @@
           cMarketBadge: cMarket.badge,
           cStage1Badge: cStage1.badge,
           cTrendBadge: cTrend.badge,
+          cAccumulationBadge: cAccumulation.badge,
           cVcpBadge: cVcp.badge,
           cPullbackBadge: cPullback.badge,
           diagnosticBox,
@@ -1432,6 +1435,14 @@
         if (refs.cTrendBadge.className !== tBadgeCls) refs.cTrendBadge.className = tBadgeCls;
         if (refs.cTrendBadge.textContent !== tBadgeTxt) refs.cTrendBadge.textContent = tBadgeTxt;
 
+        const accumulation = item.institutional_accumulation || {};
+        const accumulationStatus = String(accumulation.status || "INSUFFICIENT_DATA").toUpperCase();
+        const accumulationClass = accumulationStatus === "FAVORABLE" ? "ok" : accumulationStatus === "UNFAVORABLE" ? "no" : "wait";
+        const accumulationLabel = accumulationStatus === "FAVORABLE" ? "طلب مؤسسي ظاهر" : accumulationStatus === "UNFAVORABLE" ? "ضغط بيع ظاهر" : accumulationStatus === "MIXED" ? "إشارات مختلطة" : "بيانات غير كافية";
+        const accumulationBadgeClass = `mini-badge ${accumulationClass}`;
+        if (refs.cAccumulationBadge.className !== accumulationBadgeClass) refs.cAccumulationBadge.className = accumulationBadgeClass;
+        if (refs.cAccumulationBadge.textContent !== accumulationLabel) refs.cAccumulationBadge.textContent = accumulationLabel;
+
         const vcpOk = item.vcp_ok === true || item.setup_path === "VCP_PATH";
         const vBadgeCls = `mini-badge ${vcpOk ? "ok" : item.diagnostic_only ? "no" : "wait"}`;
         const vBadgeTxt = vcpOk ? "تحقق ✓" : "لم يتحقق";
@@ -1447,6 +1458,7 @@
         const diagnosticReasons = [
           ["مرحلة التجميع", item.stage1_reason],
           ["المرحلة الثانية: الصعود", item.trend_reason],
+          ["التجميع المؤسسي", accumulation.reason],
           ["الانكماش السعري", item.vcp_reason],
           ["التراجع", item.pullback_reason]
         ].filter(([, reason]) => reason);
@@ -1458,6 +1470,13 @@
         };
         appendChecks("مرحلة التجميع", item.stage1_conditions);
         appendChecks("المرحلة الثانية: الصعود", item.trend_criteria);
+        if (accumulation.daily || accumulation.weekly) {
+          const daily = accumulation.daily || {};
+          const weekly = accumulation.weekly || {};
+          diagnosticChecks.push(`التجميع المؤسسي / يومي: صعود بحجم أعلى من المتوسط ${daily.up_volume_days ?? 0} مقابل هبوط ${daily.down_volume_days ?? 0}`);
+          diagnosticChecks.push(`التجميع المؤسسي / أسبوعي: صعود بحجم أعلى من المتوسط ${weekly.up_volume_weeks ?? 0} مقابل هبوط ${weekly.down_volume_weeks ?? 0}`);
+          diagnosticChecks.push(`التجميع المؤسسي / تراجعات بحجم أخف: يومي ${daily.low_volume_down_days ?? 0}، أسبوعي ${weekly.low_volume_down_weeks ?? 0}`);
+        }
         appendChecks("الانكماش السعري", item.vcp_conditions);
         appendChecks("التراجع", item.pullback_diagnostics);
         refs.diagnosticSummary.textContent = `${item.ready_title || "نتيجة التحليل"} — ${translateDiagnosticText(item.ready_subtitle || "لا توجد رسالة إضافية")}`;
