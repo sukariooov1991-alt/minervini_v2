@@ -797,7 +797,15 @@ class MinerviniScanner:
             "trend_criteria": trend.get("criteria") or {},
             "vcp_ok": vcp_ok,
             "vcp_evaluated": item.get("vcp") is not None,
-            "vcp_label": "اختراق مؤكد ✓" if vcp_ok else (vcp.get("pattern_state") or ("تعذر التقييم" if vcp.get("diagnostic_error") else "لم يتحقق")),
+            "vcp_label": (
+                "اختراق مؤكد ✓" if vcp_ok else
+                {
+                    "VCP_WAITING_BREAKOUT": "نموذج الانكماش مكتمل — بانتظار الاختراق",
+                    "VCP_FORMING": "نموذج الانكماش قيد التكوين",
+                    "NO_VCP_DETECTED": "لم يظهر نموذج انكماش مكتمل",
+                    "INSUFFICIENT_DATA_OR_INVALID": "بيانات غير كافية",
+                }.get(vcp.get("pattern_state"), "تعذر التقييم" if vcp.get("diagnostic_error") else "لم يتحقق")
+            ),
             "vcp_reason": vcp.get("reason"),
             "vcp_conditions": vcp.get("conditions") or {},
             "pullback_ok": pullback_ok,
