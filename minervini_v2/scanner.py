@@ -122,6 +122,22 @@ class _QuoteOnlyMonitor:
 class _WaitingCandidateMonitor:
     """Monitor every scanned card and refresh setup checks on Longbridge quote pushes."""
 
+    @staticmethod
+    def _confirmed_setup_snapshot(result: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+        path = result.get("setup_path")
+        if (
+            result.get("stage") != "READY_FOR_LIVE_MONITORING"
+            or path not in {"VCP_PATH", "PULLBACK_PATH"}
+        ):
+            return None
+        return {
+            "setup_path": path,
+            "vcp": result.get("vcp"),
+            "pullback": result.get("pullback"),
+            "setup_candidates": result.get("setup_candidates") or [],
+            "entry_preview": result.get("entry_preview"),
+        }
+
     def __init__(self, scanner: "MinerviniScanner", symbol: str, historical_df: pd.DataFrame):
         self.scanner = scanner
         self.symbol = LongbridgeLiveProvider.canonical_symbol(symbol)
@@ -129,6 +145,7 @@ class _WaitingCandidateMonitor:
         self.base_df = self.historical_df.copy()
         self.data_quality = _data_quality_from_frame(self.base_df)
         initial_result = scanner.results.get(self.symbol) or {}
+        self.confirmed_setup = self._confirmed_setup_snapshot(initial_result)
         self.stage1 = dict(initial_result.get("stage1") or {})
         initial_trend = initial_result.get("trend_template")
         self.trend_template = dict(initial_trend) if initial_trend is not None else None
@@ -153,6 +170,7 @@ class _WaitingCandidateMonitor:
                 market_session="CLOSED",
                 allow_completed_signal_confirmation=True,
             )
+            self.confirmed_setup = self._confirmed_setup_snapshot(daily_result)
             self.stage1 = dict(daily_result.get("stage1") or {})
             daily_trend = daily_result.get("trend_template")
             if daily_trend is None and self.stage1.get("passed"):
@@ -331,25 +349,33 @@ class _WaitingCandidateMonitor:
             completed_history_df=self.base_df,
             allow_completed_signal_confirmation=False,
         )
-        previous_path = previous_result.get("setup_path")
+        session_is_regular = str(market_session).upper() == "REGULAR"
+        if result.get("stage") == "READY_FOR_LIVE_MONITORING":
+            self.confirmed_setup = self._confirmed_setup_snapshot(result)
+        elif session_is_regular or result.get("stage") == "STAGE1_NOT_CONFIRMED":
+            # A regular-session recheck or a failed daily Stage 1 invalidates
+            # the remembered setup path; outside regular hours, retain it so
+            # a temporary Stage 2/Trend Template price dip can recover.
+            self.confirmed_setup = None
+
         if (
-            str(market_session).upper() != "REGULAR"
-            and previous_result.get("stage") == "READY_FOR_LIVE_MONITORING"
-            and previous_path in {"VCP_PATH", "PULLBACK_PATH"}
+            not session_is_regular
+            and self.confirmed_setup is not None
             and result.get("stage") == "WAITING"
         ):
             # A setup confirmed during the regular session remains confirmed
             # outside it. Extended-hours quotes update the entry model, but
-            # cannot create a new breakout/resume signal or erase yesterday's
+            # cannot create a new breakout/resume signal or erase the stored
             # confirmed path solely because confirmation is session-gated.
+            confirmed = self.confirmed_setup
             result["stage"] = "READY_FOR_LIVE_MONITORING"
-            result["setup_path"] = previous_path
-            result["setup_candidates"] = previous_result.get("setup_candidates") or []
-            result["entry_preview"] = previous_result.get("entry_preview")
-            if previous_path == "VCP_PATH":
-                result["vcp"] = previous_result.get("vcp") or result.get("vcp")
+            result["setup_path"] = confirmed["setup_path"]
+            result["setup_candidates"] = confirmed["setup_candidates"]
+            result["entry_preview"] = confirmed["entry_preview"]
+            if confirmed["setup_path"] == "VCP_PATH":
+                result["vcp"] = confirmed["vcp"] or result.get("vcp")
             else:
-                result["pullback"] = previous_result.get("pullback") or result.get("pullback")
+                result["pullback"] = confirmed["pullback"] or result.get("pullback")
             result["diagnostic_only"] = False
             result["reason"] = (
                 "تم تأكيد مسار الإعداد في الجلسة النظامية؛ "
@@ -357,7 +383,7 @@ class _WaitingCandidateMonitor:
             )
             logger.info(
                 "LIVE_CONFIRMED_SETUP_PRESERVED_OUTSIDE_REGULAR_SESSION | symbol=%s | path=%s | session=%s",
-                self.symbol, previous_path, market_session,
+                self.symbol, confirmed["setup_path"], market_session,
             )
         result["market_filter"] = dict(self.scanner.market_status)
         result["data_quality"] = dict(self.data_quality)
