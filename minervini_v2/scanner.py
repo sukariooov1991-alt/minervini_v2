@@ -22,7 +22,7 @@ from minervini_v2.data import (
     sync_symbol,
     LongbridgeLiveProvider,
 )
-from minervini_v2.data.market_time import session_for_time, next_trading_day, now_et
+from minervini_v2.data.market_time import session_for_time, next_trading_day
 
 logger = logging.getLogger("minervini_v2.scanner")
 if not logger.handlers:
