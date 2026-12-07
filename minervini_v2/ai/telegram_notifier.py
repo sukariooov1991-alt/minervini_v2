@@ -28,8 +28,13 @@ def build_candidate_message(symbol: str, result: dict, audit: dict | None = None
     setup_path = result.get("setup_path") or "WAITING"
     audit = audit or {}
     audit_status = audit.get("status", "NOT_RUN")
+    headline = (
+        "MINERVINI V2 — إعداد مؤكد"
+        if stage == "READY_FOR_LIVE_MONITORING"
+        else "MINERVINI V2 — مرشح قيد المراقبة"
+    )
     lines = [
-        "MINERVINI V2 — سهم مؤهل",
+        headline,
         f"الرمز: {symbol}",
         f"الحالة: {stage}",
         f"المسار: {setup_path}",
