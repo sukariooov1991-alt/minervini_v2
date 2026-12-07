@@ -567,8 +567,6 @@ class MinerviniScanner:
                 "trend_ok": False,
                 "vcp_ok": False,
                 "pullback_ok": False,
-                "market_favorable": False,
-                "market_label": "غير متاح",
                 "stage1_label": "غير متاح",
                 "stage2_label": "غير متاح",
                 "trend_label": "غير متاح",
@@ -591,7 +589,6 @@ class MinerviniScanner:
         trend = item.get("trend_template") or {}
         vcp = item.get("vcp") or {}
         pullback = item.get("pullback") or {}
-        market = item.get("market_filter") or self.market_status or {}
 
         price = latest_alert.get("last_price")
         volume = latest_alert.get("last_volume")
@@ -663,7 +660,6 @@ class MinerviniScanner:
                 item["entry_preview_calculated"] = True
 
         alert_data = latest_alert or alert_preview or {}
-        market_fav = bool(market.get("market_favorable"))
         trend_ok = bool(trend.get("passed"))
         vcp_ok = item.get("setup_path") == "VCP_PATH" or bool(vcp.get("is_vcp"))
         pullback_confirmed = (
@@ -683,6 +679,8 @@ class MinerviniScanner:
             "price": price,
             "change_text": change_text,
             "volume": volume,
+            "price_is_live": latest_alert.get("last_price") is not None,
+            "volume_is_live": latest_alert.get("last_volume") is not None,
             "reference_price": reference_price,
             "reference_volume": reference_volume,
             "reference_date": reference_date,
@@ -697,7 +695,7 @@ class MinerviniScanner:
                 else "جاهز للمراقبة ✓" if is_ready and live_monitor_active
                 else "جاهز — اشتراك Longbridge غير نشط" if is_ready and live_monitor_created
                 else "جاهز للمراقبة — دون سعر حي" if is_ready
-                else "تشخيص فقط — غير مؤهل" if stage in {"TREND_TEMPLATE_FAILED", "STAGE1_NOT_CONFIRMED"}
+                else "تشخيص فقط — غير مؤهل" if stage in {"TREND_TEMPLATE_FAILED", "STAGE2_NOT_CONFIRMED", "STAGE1_NOT_CONFIRMED"}
                 else "مراقبة لحظية" if live_monitor_active
                 else "تحليل مستمر" if stage == "WAITING"
                 else "نتيجة التحليل"
@@ -706,15 +704,6 @@ class MinerviniScanner:
             "live_monitor_created": live_monitor_created,
             "live_monitor_subscribed": live_monitor_active,
             "live_monitor_error": item.get("live_monitor_error"),
-            "market_favorable": market_fav,
-            "market_warning": not market_fav,
-            "market_regime": market.get("regime", "UNKNOWN"),
-            "market_label": (
-                "صاعد ↑" if market_fav
-                else "غير معروف" if market.get("regime") == "UNKNOWN"
-                else "غير مكتمل" if not market.get("breadth_available")
-                else "حذر"
-            ),
             "stage1_ok": bool(stage1.get("passed")),
             "stage1_label": "التجميع مؤكد ✓" if stage1.get("passed") else ("بيانات غير كافية" if stage1.get("status") == "INSUFFICIENT_DATA" else "التجميع غير مؤكد"),
             "stage1_reason": stage1.get("reason"),
