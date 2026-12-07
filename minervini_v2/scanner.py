@@ -331,6 +331,34 @@ class _WaitingCandidateMonitor:
             completed_history_df=self.base_df,
             allow_completed_signal_confirmation=False,
         )
+        previous_path = previous_result.get("setup_path")
+        if (
+            str(market_session).upper() != "REGULAR"
+            and previous_result.get("stage") == "READY_FOR_LIVE_MONITORING"
+            and previous_path in {"VCP_PATH", "PULLBACK_PATH"}
+            and result.get("stage") == "WAITING"
+        ):
+            # A setup confirmed during the regular session remains confirmed
+            # outside it. Extended-hours quotes update the entry model, but
+            # cannot create a new breakout/resume signal or erase yesterday's
+            # confirmed path solely because confirmation is session-gated.
+            result["stage"] = "READY_FOR_LIVE_MONITORING"
+            result["setup_path"] = previous_path
+            result["setup_candidates"] = previous_result.get("setup_candidates") or []
+            result["entry_preview"] = previous_result.get("entry_preview")
+            if previous_path == "VCP_PATH":
+                result["vcp"] = previous_result.get("vcp") or result.get("vcp")
+            else:
+                result["pullback"] = previous_result.get("pullback") or result.get("pullback")
+            result["diagnostic_only"] = False
+            result["reason"] = (
+                "تم تأكيد مسار الإعداد في الجلسة النظامية؛ "
+                "تتم متابعة السعر الحي خارجها."
+            )
+            logger.info(
+                "LIVE_CONFIRMED_SETUP_PRESERVED_OUTSIDE_REGULAR_SESSION | symbol=%s | path=%s | session=%s",
+                self.symbol, previous_path, market_session,
+            )
         result["market_filter"] = dict(self.scanner.market_status)
         result["data_quality"] = dict(self.data_quality)
         # Re-evaluation must not erase the subscription state established
