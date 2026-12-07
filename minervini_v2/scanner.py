@@ -587,8 +587,16 @@ class MinerviniScanner:
         logger.info("LIVE_ALERT_RECEIVED_BY_SCANNER | symbol=%s | alert_type=%s", canonical, type(alert_or_result).__name__)
         if hasattr(alert_or_result, "to_dict"):
             result["latest_alert"] = alert_or_result.to_dict()
-        elif isinstance(alert_or_result, dict) and "latest_alert" in alert_or_result:
-            result["latest_alert"] = alert_or_result["latest_alert"]
+        elif isinstance(alert_or_result, dict):
+            if "stage" in alert_or_result:
+                # The waiting monitor returns the complete re-evaluated
+                # pipeline result on every quote. Merge it so live Stage 2,
+                # Trend Template, VCP/Pullback, and setup-path changes reach
+                # the card instead of updating only the quote fields.
+                result.update(alert_or_result)
+            elif "latest_alert" in alert_or_result:
+                # Quote-only fallback has no strategy fields to merge.
+                result["latest_alert"] = alert_or_result["latest_alert"]
         monitor = self.live_monitors.get(canonical)
         if monitor is not None and hasattr(monitor, "current_df"):
             self._stock_data[canonical] = monitor.current_df
