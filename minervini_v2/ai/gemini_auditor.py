@@ -304,8 +304,14 @@ def audit_symbol(symbol: str, stock_df, scanner_result: dict) -> dict:
             audit.setdefault("discrepancies", []).append(
                 f"Trend Template score differs: scanner={expected_score}/7, Gemini={actual_score}/7."
             )
+        # A strategy gate can intentionally stop before Trend Template.
+        # Do not call an unevaluated scanner stage a mismatch.
         expected_pass = bool(expected_trend.get("passed"))
-        if isinstance(gemini_trend.get("passed"), bool) and gemini_trend["passed"] != expected_pass:
+        if (
+            expected_trend
+            and isinstance(gemini_trend.get("passed"), bool)
+            and gemini_trend["passed"] != expected_pass
+        ):
             audit["status"] = "DISCREPANCY"
             audit.setdefault("discrepancies", []).append("Trend Template pass/fail result differs.")
 
@@ -336,6 +342,10 @@ def audit_symbol(symbol: str, stock_df, scanner_result: dict) -> dict:
         expected_pullback = scanner_result.get("pullback") or {}
         actual_pullback = audit.get("pullback") or {}
         for field in ("pullback_active", "resume_signal"):
+            # Pullback is deliberately not evaluated until Stage 1, Stage 2,
+            # and all seven Trend Template rules pass.
+            if field not in expected_pullback:
+                continue
             actual_value = actual_pullback.get(field)
             if (
                 isinstance(actual_value, bool)
