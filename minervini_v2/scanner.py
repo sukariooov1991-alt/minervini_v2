@@ -722,7 +722,7 @@ class MinerviniScanner:
                 return stale_card
             return {
                 "symbol": canonical,
-                    "stage": stage,
+                "stage": stage,
                 "setup_path": None,
                 "price": latest_alert.get("last_price"),
                 "volume": latest_alert.get("last_volume") if live_volume_available else None,
