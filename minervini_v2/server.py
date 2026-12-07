@@ -51,7 +51,7 @@ WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 
 def _should_auto_monitor(result: Dict[str, Any]) -> bool:
     """Every visible manual-search card receives live market data, regardless of filters."""
-    return isinstance(result, dict) and bool(result.get("symbol"))
+    return isinstance(result, dict) and bool(result.get("stage"))
 
 
 class WebSocketHub:
