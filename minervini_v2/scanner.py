@@ -303,17 +303,29 @@ class _WaitingCandidateMonitor:
             # Keep this waiting-candidate monitor registered with Longbridge.
             # It must continue rechecking Stage 1/2, Trend Template, VCP and
             # Pullback on every push; the entry monitor is only its calculator.
-            alert = self.entry_monitor.update_live(
-                timestamp=timestamp,
-                price=price,
-                high=high_value,
-                low=low_value,
-                volume=volume,
-                open_price=open_value,
-                session=market_session,
-                volume_available=volume_available,
-            )
-            result["latest_alert"] = alert.to_dict() if hasattr(alert, "to_dict") else alert
+            try:
+                alert = self.entry_monitor.update_live(
+                    timestamp=timestamp,
+                    price=price,
+                    high=high_value,
+                    low=low_value,
+                    volume=volume,
+                    open_price=open_value,
+                    session=market_session,
+                    volume_available=volume_available,
+                )
+                result["latest_alert"] = alert.to_dict() if hasattr(alert, "to_dict") else alert
+            except Exception as exc:
+                logger.exception(
+                    "LIVE_ENTRY_MODEL_RECALCULATION_FAILED | symbol=%s",
+                    self.symbol,
+                )
+                result["entry_model_error"] = str(exc)
+                result["latest_alert"] = {
+                    "last_price": float(price),
+                    "last_volume": float(volume) if volume_available else None,
+                    "volume_is_live": volume_available,
+                }
             logger.info("LIVE_ENTRY_MODEL_RECALCULATED | symbol=%s | last_price=%s | stop_loss=%s | entry_low=%s | entry_high=%s | target=%s", self.symbol, (result.get("latest_alert") or {}).get("last_price"), (result.get("latest_alert") or {}).get("stop_loss"), (result.get("latest_alert") or {}).get("entry_zone_low"), (result.get("latest_alert") or {}).get("entry_zone_high"), (result.get("latest_alert") or {}).get("target"))
             return result
 
@@ -325,14 +337,26 @@ class _WaitingCandidateMonitor:
             # inventing a VCP entry trigger from an unrelated ten-bar high.
             entry_kwargs = _build_entry_kwargs(result)
             if entry_kwargs:
-                alert = calculate_entry_alert(
-                    df=combined,
-                    symbol=self.symbol,
-                    market_session=market_session,
-                    volume_is_live=volume_available,
-                    **entry_kwargs,
-                )
-                result["latest_alert"] = alert.to_dict()
+                try:
+                    alert = calculate_entry_alert(
+                        df=combined,
+                        symbol=self.symbol,
+                        market_session=market_session,
+                        volume_is_live=volume_available,
+                        **entry_kwargs,
+                    )
+                    result["latest_alert"] = alert.to_dict()
+                except Exception as exc:
+                    logger.exception(
+                        "LIVE_WAITING_ENTRY_MODEL_RECALCULATION_FAILED | symbol=%s",
+                        self.symbol,
+                    )
+                    result["entry_model_error"] = str(exc)
+                    result["latest_alert"] = {
+                        "last_price": float(price),
+                        "last_volume": float(volume) if volume_available else None,
+                        "volume_is_live": volume_available,
+                    }
                 logger.info("LIVE_WAITING_ENTRY_MODEL_RECALCULATED | symbol=%s | last_price=%s | stop_loss=%s | entry_low=%s | entry_high=%s | target=%s", self.symbol, result["latest_alert"].get("last_price"), result["latest_alert"].get("stop_loss"), result["latest_alert"].get("entry_zone_low"), result["latest_alert"].get("entry_zone_high"), result["latest_alert"].get("target"))
             else:
                 result["latest_alert"] = {
@@ -663,10 +687,21 @@ class MinerviniScanner:
             # Never hide the requested symbol when its provider or analysis
             # fails. Preserve a previous card as stale when possible;
             # otherwise show an explicit diagnostic error card.
+            latest_alert = item.get("latest_alert") or {}
+            live_volume_available = bool(
+                latest_alert.get("volume_is_live", latest_alert.get("last_volume") is not None)
+            )
             saved = self._saved_cards.get(canonical)
             if saved is not None:
                 stale_card = dict(saved)
                 stale_card.update({
+                    "price": latest_alert.get("last_price", stale_card.get("reference_price")),
+                    "volume": (
+                        latest_alert.get("last_volume")
+                        if live_volume_available else stale_card.get("reference_volume")
+                    ),
+                    "price_is_live": latest_alert.get("last_price") is not None,
+                    "volume_is_live": live_volume_available and latest_alert.get("last_volume") is not None,
                     "stage": "STALE_DATA",
                     "confirmed": False,
                     "diagnostic_only": True,
@@ -684,8 +719,14 @@ class MinerviniScanner:
                 "symbol": canonical,
                     "stage": stage,
                 "setup_path": None,
-                "price": None,
-                "volume": None,
+                "price": latest_alert.get("last_price"),
+                "volume": latest_alert.get("last_volume") if live_volume_available else None,
+                "price_is_live": latest_alert.get("last_price") is not None,
+                "volume_is_live": live_volume_available and latest_alert.get("last_volume") is not None,
+                "live_monitor_created": bool(item.get("live_monitor_created")),
+                "live_monitor_subscribed": bool(item.get("live_monitor_subscribed")),
+                "live_monitor_active": bool(item.get("live_monitor_subscribed")),
+                "live_monitor_error": item.get("live_monitor_error"),
                 "confirmed": False,
                 "diagnostic_only": True,
                 "status_label": "خطأ في البيانات",
