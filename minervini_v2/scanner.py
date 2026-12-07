@@ -552,8 +552,7 @@ class MinerviniScanner:
                 return stale_card
             return {
                 "symbol": canonical,
-                "company_name": canonical,
-                "stage": stage,
+                    "stage": stage,
                 "setup_path": None,
                 "price": None,
                 "volume": None,
@@ -677,14 +676,11 @@ class MinerviniScanner:
             "stage": stage,
             "setup_path": item.get("setup_path"),
             "price": price,
-            "change_text": change_text,
             "volume": volume,
             "price_is_live": latest_alert.get("last_price") is not None,
             "volume_is_live": latest_alert.get("last_volume") is not None,
             "reference_price": reference_price,
             "reference_volume": reference_volume,
-            "reference_date": reference_date,
-            "reference_change_text": reference_change_text,
             "confirmed": bool(is_ready),
             "diagnostic_only": bool(
                 item.get("diagnostic_only")
@@ -708,19 +704,23 @@ class MinerviniScanner:
             "stage1_label": "التجميع مؤكد ✓" if stage1.get("passed") else ("بيانات غير كافية" if stage1.get("status") == "INSUFFICIENT_DATA" else "التجميع غير مؤكد"),
             "stage1_reason": stage1.get("reason"),
             "stage1_conditions": stage1.get("conditions") or {},
+            "stage1_accumulation": stage1.get("institutional_accumulation") or {},
             "stage2_ok": bool(stage2.get("passed")),
-            "stage2_label": (stage2.get("score_text") or "غير مكتمل") + (" — اجتاز ✓" if stage2.get("passed") else " — لم يجتز"),
+            "stage2_label": (stage2.get("score_text") + (" — اجتاز ✓" if stage2.get("passed") else " — لم يجتز")) if stage2.get("score_text") else ("بانتظار اجتياز التجميع" if not stage1.get("passed") else "بيانات غير كافية"),
             "stage2_reason": stage2.get("reason"),
             "stage2_criteria": stage2.get("criteria") or {},
             "trend_ok": trend_ok,
+            "trend_evaluated": item.get("trend_template") is not None,
             "trend_label": "متوافق ✓" if trend_ok else f"{trend.get('score_text') or 'غير مكتمل'}",
             "trend_reason": trend.get("reason"),
             "trend_criteria": trend.get("criteria") or {},
             "vcp_ok": vcp_ok,
+            "vcp_evaluated": item.get("vcp") is not None,
             "vcp_label": "اختراق مؤكد ✓" if vcp_ok else (vcp.get("pattern_state") or ("تعذر التقييم" if vcp.get("diagnostic_error") else "لم يتحقق")),
             "vcp_reason": vcp.get("reason"),
             "vcp_conditions": vcp.get("conditions") or {},
             "pullback_ok": pullback_ok,
+            "pullback_evaluated": item.get("pullback") is not None,
             "pullback_label": (
                 "إشارة ارتداد مؤكدة ✓" if pullback_ok
                 else "تراجع نشط" if pullback.get("pullback_active")
