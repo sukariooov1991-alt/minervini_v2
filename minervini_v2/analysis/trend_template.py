@@ -3,6 +3,7 @@ Mark Minervini - Trend Template
 """
 
 from typing import Any, Dict
+import math
 import pandas as pd
 
 
@@ -25,7 +26,13 @@ def _normalize_columns(df: pd.DataFrame) -> pd.DataFrame:
     return out
 
 
-def check_trend_template(df: pd.DataFrame) -> Dict[str, Any]:
+def check_trend_template(
+    df: pd.DataFrame,
+    *,
+    current_price: float | None = None,
+    current_high: float | None = None,
+    current_low: float | None = None,
+) -> Dict[str, Any]:
     if not isinstance(df, pd.DataFrame):
         raise TypeError("df must be a pandas DataFrame")
 
@@ -81,7 +88,17 @@ def check_trend_template(df: pd.DataFrame) -> Dict[str, Any]:
     ma150 = close.rolling(150, min_periods=150).mean()
     ma200 = close.rolling(200, min_periods=200).mean()
 
-    price = float(close.iloc[-1])
+    price = float(close.iloc[-1]) if current_price is None else float(current_price)
+    live_high = price if current_high is None else float(current_high)
+    live_low = price if current_low is None else float(current_low)
+    if (
+        not all(math.isfinite(value) and value > 0 for value in (price, live_high, live_low))
+        or live_high < price
+        or live_low > price
+        or live_high < live_low
+    ):
+        raise ValueError("Live Trend Template price/high/low values are invalid")
+
     current_ma50 = float(ma50.iloc[-1])
     current_ma150 = float(ma150.iloc[-1])
     current_ma200 = float(ma200.iloc[-1])
@@ -100,8 +117,8 @@ def check_trend_template(df: pd.DataFrame) -> Dict[str, Any]:
     ma200_rising_month = ma200_month_end > ma200_month_start
 
     last_252 = data.tail(252)
-    low_52w = float(last_252["Low"].min())
-    high_52w = float(last_252["High"].max())
+    low_52w = min(float(last_252["Low"].min()), live_low)
+    high_52w = max(float(last_252["High"].max()), live_high)
 
     criteria = {
         "1_price_above_ma150_and_ma200": (
