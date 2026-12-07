@@ -602,6 +602,8 @@ class MinerviniScanner:
             close_series = pd.to_numeric(df["close"], errors="coerce").dropna()
             if len(close_series) >= 1:
                 reference_price = float(close_series.iloc[-1])
+                if price is None:
+                    price = reference_price
             if "volume" in df.columns:
                 vol_series = pd.to_numeric(df["volume"], errors="coerce").dropna()
                 if len(vol_series) >= 1:
@@ -721,7 +723,7 @@ class MinerviniScanner:
             "ready_title": (
                 "جاهز للمراقبة اللحظية" if is_ready
                 else "نتيجة تشخيصية — غير مؤهل حالياً"
-                if stage in {"TREND_TEMPLATE_FAILED", "STAGE1_NOT_CONFIRMED"}
+                if stage in {"TREND_TEMPLATE_FAILED", "STAGE2_NOT_CONFIRMED", "STAGE1_NOT_CONFIRMED"}
                 else "التحليل مستمر"
             ),
             "ready_subtitle": (
