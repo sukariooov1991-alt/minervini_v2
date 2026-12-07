@@ -52,6 +52,10 @@ class YahooSymbolNormalizationTests(unittest.TestCase):
         self.assertEqual(ticker_calls, ["AAPL", "AAPL", "AAPL"])
         self.assertEqual(result["Close"].iloc[0], 100.0)
         self.assertEqual(cooldown.call_count, 2)
+        self.assertEqual(
+            [call.args[0] for call in cooldown.call_args_list],
+            [30, 60],
+        )
 
     def test_normal_symbols_are_not_modified(self):
         self.assertEqual(_yahoo_symbol("AAPL"), "AAPL")
