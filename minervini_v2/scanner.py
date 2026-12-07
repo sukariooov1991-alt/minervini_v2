@@ -77,6 +77,32 @@ class _WaitingCandidateMonitor:
         self.last_regular_df = self.base_df.copy()
         self.current_df = self.base_df
 
+    def _refresh_daily_qualification(self) -> None:
+        """Refresh daily stages only when a new completed daily base is available."""
+        try:
+            daily_result = evaluate_stock(
+                symbol=self.symbol,
+                stock_df=self.base_df,
+                index_df=self.scanner.index_df,
+                breadth_pct=self.scanner.breadth_pct,
+                market_session="CLOSED",
+            )
+            self.stage1 = dict(daily_result.get("stage1") or {})
+            self.stage2 = dict(daily_result.get("stage2") or {})
+            self.trend_template = dict(daily_result.get("trend_template") or {})
+            logger.info(
+                "LIVE_MONITOR_DAILY_FILTERS_REFRESHED | symbol=%s | stage1=%s | stage2=%s | trend=%s",
+                self.symbol,
+                self.stage1.get("passed"),
+                self.stage2.get("passed"),
+                self.trend_template.get("score_text"),
+            )
+        except Exception:
+            logger.exception(
+                "LIVE_MONITOR_DAILY_FILTER_REFRESH_FAILED | symbol=%s",
+                self.symbol,
+            )
+
     @staticmethod
     def _session_date(timestamp) -> pd.Timestamp:
         if isinstance(timestamp, (int, float)):
@@ -143,6 +169,7 @@ class _WaitingCandidateMonitor:
         if reset_base:
             self.base_df = self.last_regular_df.copy()
             self.historical_df = self.last_regular_df.copy()
+            self._refresh_daily_qualification()
 
         self.current_session_date = session_date
         self.current_session = market_session
