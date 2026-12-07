@@ -295,6 +295,9 @@ class ScannerAppState:
         self._last_session: str | None = None
         # Buffer exchange ticks that arrive before the post-scan card snapshot.
         self._latest_live_quotes: Dict[str, Dict[str, Any]] = {}
+        # Prevent a slow optional Gemini review from being attached to a
+        # newer manual analysis of the same symbol.
+        self._symbol_service_generation: Dict[str, int] = {}
 
         self.scanner.on_result = self._on_scan_result
         self.scanner.on_live_alert = self._on_live_alert
@@ -521,20 +524,36 @@ class ScannerAppState:
                 "cards": cards,
             }
 
-    def _start_symbol_services(self, symbol: str) -> None:
+    def begin_symbol_analysis(self, symbol: str) -> int:
+        """Return a generation token for this symbol's latest manual analysis."""
+        with self._lock:
+            generation = self._symbol_service_generation.get(symbol, 0) + 1
+            self._symbol_service_generation[symbol] = generation
+            return generation
+
+    def invalidate_symbol_services(self, symbol: str) -> None:
+        """Invalidate optional work already running for a dismissed symbol."""
+        with self._lock:
+            self._symbol_service_generation[symbol] = (
+                self._symbol_service_generation.get(symbol, 0) + 1
+            )
+
+    def _start_symbol_services(self, symbol: str, generation: int) -> None:
         """Run optional Gemini review and Telegram notification for one manual search."""
         if not (gemini_is_configured() or telegram_is_configured()):
             return
         threading.Thread(
             target=self._run_symbol_services,
-            args=(symbol,),
+            args=(symbol, generation),
             name=f"symbol-services-{symbol}",
             daemon=True,
         ).start()
 
-    def _run_symbol_services(self, symbol: str) -> None:
+    def _run_symbol_services(self, symbol: str, generation: int) -> None:
         try:
             with self._lock:
+                if self._symbol_service_generation.get(symbol) != generation:
+                    return
                 source_result = self.scanner.results.get(symbol)
                 source_frame = self.scanner._stock_data.get(symbol)
                 if source_result is None:
@@ -555,6 +574,14 @@ class ScannerAppState:
                 }
 
             with self._lock:
+                # Ignore results from an older analysis, even if the symbol
+                # was searched again before the previous request completed.
+                if self._symbol_service_generation.get(symbol) != generation:
+                    logger.info(
+                        "SYMBOL_SERVICES_RESULT_IGNORED_STALE_GENERATION | symbol=%s | generation=%d",
+                        symbol, generation,
+                    )
+                    return
                 # A slow Gemini response must not resurrect a card after the
                 # user has explicitly dismissed that symbol.
                 if symbol not in self.scanner._card_order:
@@ -814,6 +841,7 @@ def create_handler(state: ScannerAppState) -> Callable[..., SimpleHTTPRequestHan
                         self._send_json({"error": "رمز السهم غير صالح."}, status=400)
                         return
                     canonical = state.scanner._canonical_symbol(symbol)
+                    service_generation = state.begin_symbol_analysis(canonical)
                     result = state.scanner.scan_symbol(canonical)
 
                     # Card visibility and strategy qualification are independent.
@@ -853,7 +881,7 @@ def create_handler(state: ScannerAppState) -> Callable[..., SimpleHTTPRequestHan
                     state._publish_symbol_update(canonical)
                     card = state.scanner.build_card_for_symbol(canonical, include_waiting=True)
                     if card is not None:
-                        state._start_symbol_services(canonical)
+                        state._start_symbol_services(canonical, service_generation)
                     message = None
                     if card is None:
                         message = result.get("reason") or (
@@ -884,6 +912,7 @@ def create_handler(state: ScannerAppState) -> Callable[..., SimpleHTTPRequestHan
                     symbol = str(payload.get("symbol") or "").strip()
                     if symbol:
                         canonical = state.scanner._canonical_symbol(symbol)
+                        state.invalidate_symbol_services(canonical)
                         state.scanner.dismiss_card(canonical)
                         with state._lock:
                             state._emitted_symbols.discard(canonical)
