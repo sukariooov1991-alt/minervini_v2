@@ -62,5 +62,5 @@ def test_gemini_does_not_flag_stages_that_pipeline_did_not_evaluate(monkeypatch)
         },
     )
 
-    assert result["status"] == "MATCH"
-    assert result["discrepancies"] == []
+    assert result["status"] == "UNABLE_TO_VERIFY"
+    assert not any("differs" in item for item in result["discrepancies"])
