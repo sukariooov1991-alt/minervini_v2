@@ -68,6 +68,34 @@ def _build_entry_kwargs(result: Dict[str, Any]) -> Dict[str, Any]:
 
 
 
+class _QuoteOnlyMonitor:
+    """Keep quote delivery available when historical candles cannot be loaded."""
+
+    def __init__(self, symbol: str):
+        self.symbol = LongbridgeLiveProvider.canonical_symbol(symbol)
+        self.current_df = pd.DataFrame()
+
+    def update_live(
+        self,
+        timestamp,
+        price: float,
+        high: float,
+        low: float,
+        volume: float,
+        open_price: Optional[float] = None,
+        **kwargs,
+    ) -> Dict[str, Any]:
+        volume_available = bool(kwargs.get("volume_available", False))
+        return {
+            "latest_alert": {
+                "last_price": float(price),
+                "last_volume": float(volume) if volume_available else None,
+                "volume_is_live": volume_available,
+                "updated_at": str(timestamp),
+            }
+        }
+
+
 class _WaitingCandidateMonitor:
     """Monitor every scanned card and refresh setup checks on Longbridge quote pushes."""
 
@@ -492,15 +520,11 @@ class MinerviniScanner:
         try:
             stock_df = sync_symbol(canonical)
         except Exception as exc:
-            # A failed re-search must not leave an earlier qualified monitor
-            # subscribed after the symbol has become diagnostic-only.
+            # A historical-provider outage does not revoke the user's request
+            # for live market data. Keep an existing quote subscription; if
+            # there is none, start_live_monitoring will install a quote-only
+            # monitor that does not depend on Yahoo candles.
             unsubscribe_ok = True
-            normalized_symbol = LongbridgeLiveProvider.normalize_symbol(canonical)
-            if (
-                canonical in self.live_monitors
-                or normalized_symbol in self.longbridge._subscribed_symbols
-            ):
-                unsubscribe_ok = self.stop_live_monitoring(canonical)
             logger.error(
                 "خطأ في جلب بيانات السهم | الموقع: MinerviniScanner.scan_symbol | الرمز: %s | السبب: %s\n%s",
                 canonical,
@@ -517,7 +541,8 @@ class MinerviniScanner:
                 "market_filter": dict(self.market_status),
                 "live_monitor_created": False,
                 "live_monitor_subscribed": (
-                    normalized_symbol in self.longbridge._subscribed_symbols
+                    LongbridgeLiveProvider.normalize_symbol(canonical)
+                    in self.longbridge._subscribed_symbols
                 ),
                 "reason": str(exc),
             }
@@ -557,15 +582,26 @@ class MinerviniScanner:
         if result is None:
             raise ValueError(f"{canonical} has not been scanned")
 
-        monitor = self.live_monitors.get(canonical)
-        if monitor is None:
-            stock_df = self._stock_data.get(canonical)
-            if stock_df is None:
+        # Rebuild the model monitor from the newest completed history on every
+        # explicit manual search. If Yahoo is unavailable, quote-only monitoring
+        # still subscribes and updates the visible diagnostic card.
+        stock_df = self._stock_data.get(canonical)
+        if stock_df is None:
+            try:
                 stock_df = sync_symbol(canonical)
                 self._stock_data[canonical] = stock_df
+            except Exception:
+                logger.exception(
+                    "SCANNER_QUOTE_ONLY_MONITOR_FALLBACK | symbol=%s",
+                    canonical,
+                )
+                monitor = _QuoteOnlyMonitor(canonical)
+            else:
+                monitor = _WaitingCandidateMonitor(self, canonical, stock_df)
+        else:
             monitor = _WaitingCandidateMonitor(self, canonical, stock_df)
-            self.live_monitors[canonical] = monitor
 
+        self.live_monitors[canonical] = monitor
         self.longbridge.register_monitor(canonical, monitor)
         result["live_monitor_created"] = True
         result["live_monitor_subscribed"] = False
