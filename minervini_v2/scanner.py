@@ -706,6 +706,7 @@ class MinerviniScanner:
             "stage1_conditions": stage1.get("conditions") or {},
             "stage1_accumulation": stage1.get("institutional_accumulation") or {},
             "stage2_ok": bool(stage2.get("passed")),
+            "stage2_evaluated": item.get("stage2") is not None,
             "stage2_label": (stage2.get("score_text") + (" — اجتاز ✓" if stage2.get("passed") else " — لم يجتز")) if stage2.get("score_text") else ("بانتظار اجتياز التجميع" if not stage1.get("passed") else "بيانات غير كافية"),
             "stage2_reason": stage2.get("reason"),
             "stage2_criteria": stage2.get("criteria") or {},
