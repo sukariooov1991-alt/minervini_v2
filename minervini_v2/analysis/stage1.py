@@ -80,11 +80,12 @@ def find_prior_stage1_base(
     A Stage 1 base is screened with the project's current quantitative heuristic; the exact numeric thresholds below are implementation choices, not numeric rules stated verbatim in Minervini's Stage 1 description:
     - Flat 200-day SMA (within 2% over the 65-bar base window).
     - Price near the 200-day SMA and a relatively tight 65-bar range.
-    - Quiet volume relative to the longer 250-session baseline.
+    - Volume context is reported for diagnostics only, not used as a Stage 1 gate.
 
-    Stage 1 does not require accumulation days; the source describes
-    contracting/light volume in this phase. The heuristic's volume baselines include
-    the evaluated session in both the 50-day and 250-day averages.
+    Minervini describes Stage 1 as the neglect/consolidation phase and Stage 2
+    as the advancing/accumulation phase. A Vol50 < Vol250 comparison is not
+    stated as a Stage 1 rule in the source, so it must not reject an otherwise
+    qualifying price base. The volume comparison remains visible as context.
     """
     if lookback_bars < 1:
         raise ValueError("lookback_bars must be >= 1")
@@ -128,17 +129,16 @@ def find_prior_stage1_base(
     base_range = (high_65 - low_65) / low_65
     sideways_base = (price_distance <= 0.06) & (base_range <= 0.22)
 
-    # Apply the project's current Stage 1 heuristic: Vol_50 includes the
-    # evaluated session, and quiet volume compares it with the trailing
-    # 250-session average at that same session.
+    # Volume is retained as descriptive context only. The source separates
+    # Stage 1 neglect/consolidation from Stage 2 institutional accumulation;
+    # Vol50 < Vol250 is not a published Stage 1 qualification rule.
     volume_50 = volume.rolling(50, min_periods=50).mean()
     volume_250 = volume.rolling(250, min_periods=250).mean()
-    quiet_volume = volume_50 < volume_250
+    quiet_volume = (volume_50 < volume_250).fillna(False)
 
     stage1_mask = (
         flat_200
         & sideways_base
-        & quiet_volume
     ).fillna(False)
 
     # Exclude the current Stage 2 bar while preserving each candidate's
@@ -183,8 +183,8 @@ def find_prior_stage1_base(
         "passed": True,
         "status": "PRIOR_STAGE1_CONFIRMED",
         "reason": (
-            f"A qualifying Stage 1 base was found {bars_ago} bars ago; "
-            "the current Stage 2 Trend Template can now be evaluated."
+            f"A qualifying Stage 1 price base was found {bars_ago} bars ago; "
+            "volume is reported as context, not as a Stage 1 qualification gate."
         ),
         "lookback_bars": lookback_bars,
         "base_date": str(base_index),
@@ -201,6 +201,10 @@ def find_prior_stage1_base(
         ),
         "volume_50": _rounded(volume_50, base_index),
         "volume_250": _rounded(volume_250, base_index),
+        "volume_context": {
+            "quiet_vs_250d": bool(quiet_volume.loc[base_index]),
+            "qualification_role": "diagnostic_only",
+        },
         "conditions": base_conditions,
     }
 
