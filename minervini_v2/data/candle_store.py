@@ -230,16 +230,16 @@ def sync_symbol(
 
     expected_latest = _latest_completed_session()
 
-    # A complete, current cache is authoritative: no Yahoo request.
-    if (
-        len(existing) == WINDOW_SIZE
-        and existing.index[-1].date() == expected_latest
-    ):
+    # Any cache that already contains the latest completed session is
+    # authoritative for today, even when a newly listed symbol has fewer than
+    # WINDOW_SIZE candles. Re-fetching its full history on every search only
+    # increases Yahoo traffic and rate-limit exposure.
+    if not existing.empty and existing.index[-1].date() == expected_latest:
         logger.info("CANDLE_CACHE_HIT | symbol=%s | rows=%d | latest=%s | expected_latest=%s | elapsed_seconds=%.3f", symbol, len(existing), existing.index[-1], expected_latest, time.perf_counter() - started_at)
         return _attach_freshness(existing, expected_latest, 0)
 
     fetch_period = "3y"
-    if len(existing) == WINDOW_SIZE:
+    if not existing.empty:
         last_cached_date = existing.index[-1].date()
         missing_sessions = _sessions_between(last_cached_date, expected_latest)
         if 0 < missing_sessions <= MAX_INCREMENTAL_GAP_SESSIONS:
