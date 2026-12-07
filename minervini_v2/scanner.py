@@ -69,8 +69,9 @@ class _WaitingCandidateMonitor:
         self.historical_df = historical_df.copy().sort_index()
         self.base_df = self.historical_df.copy()
         initial_result = scanner.results.get(self.symbol) or {}
-        self.trend_template = dict(initial_result.get("trend_template") or {})
         self.stage1 = dict(initial_result.get("stage1") or {})
+        self.stage2 = dict(initial_result.get("stage2") or {})
+        self.trend_template = dict(initial_result.get("trend_template") or {})
         self.current_session_date = None
         self.current_session = None
         self.last_regular_df = self.base_df.copy()
@@ -168,8 +169,9 @@ class _WaitingCandidateMonitor:
             stock_df=combined,
             index_df=self.scanner.index_df,
             breadth_pct=self.scanner.breadth_pct,
-            trend_template_override=self.trend_template,
             stage1_override=self.stage1,
+            stage2_override=self.stage2,
+            trend_template_override=self.trend_template,
             market_session=market_session,
         )
         result["market_filter"] = dict(self.scanner.market_status)
@@ -561,12 +563,14 @@ class MinerviniScanner:
                 "ready_title": "تعذر إكمال التحليل",
                 "ready_subtitle": item.get("reason") or "تعذر جلب البيانات أو تحليلها.",
                 "stage1_ok": False,
+                "stage2_ok": False,
                 "trend_ok": False,
                 "vcp_ok": False,
                 "pullback_ok": False,
                 "market_favorable": False,
                 "market_label": "غير متاح",
                 "stage1_label": "غير متاح",
+                "stage2_label": "غير متاح",
                 "trend_label": "غير متاح",
                 "vcp_label": "غير متاح",
                 "pullback_label": "غير متاح",
@@ -583,6 +587,7 @@ class MinerviniScanner:
         df = self._stock_data.get(canonical)
         latest_alert = item.get("latest_alert") or {}
         stage1 = item.get("stage1") or {}
+        stage2 = item.get("stage2") or {}
         trend = item.get("trend_template") or {}
         vcp = item.get("vcp") or {}
         pullback = item.get("pullback") or {}
@@ -685,7 +690,7 @@ class MinerviniScanner:
             "confirmed": bool(is_ready),
             "diagnostic_only": bool(
                 item.get("diagnostic_only")
-                or stage in {"TREND_TEMPLATE_FAILED", "STAGE1_NOT_CONFIRMED"}
+                or stage in {"TREND_TEMPLATE_FAILED", "STAGE2_NOT_CONFIRMED", "STAGE1_NOT_CONFIRMED"}
             ),
             "status_label": (
                 "تعذر اشتراك Longbridge" if item.get("live_monitor_error")
@@ -711,13 +716,14 @@ class MinerviniScanner:
                 else "حذر"
             ),
             "stage1_ok": bool(stage1.get("passed")),
-            "stage1_label": "قاعدة Stage 1 سابقة ✓" if stage1.get("passed") else ("بيانات غير كافية" if stage1.get("status") == "INSUFFICIENT_DATA" else "Stage 1 غير مثبت"),
+            "stage1_label": "التجميع مؤكد ✓" if stage1.get("passed") else ("بيانات غير كافية" if stage1.get("status") == "INSUFFICIENT_DATA" else "التجميع غير مؤكد"),
             "stage1_reason": stage1.get("reason"),
             "stage1_conditions": stage1.get("conditions") or {},
-            "stage1_base_date": stage1.get("base_date"),
-            "stage1_bars_ago": stage1.get("bars_ago"),
+            "stage2_ok": bool(stage2.get("passed")),
+            "stage2_label": (stage2.get("score_text") or "غير مكتمل") + (" — اجتاز ✓" if stage2.get("passed") else " — لم يجتز"),
+            "stage2_reason": stage2.get("reason"),
+            "stage2_criteria": stage2.get("criteria") or {},
             "trend_ok": trend_ok,
-        "institutional_accumulation": item.get("institutional_accumulation") or {},
             "trend_label": "متوافق ✓" if trend_ok else f"{trend.get('score_text') or 'غير مكتمل'}",
             "trend_reason": trend.get("reason"),
             "trend_criteria": trend.get("criteria") or {},
