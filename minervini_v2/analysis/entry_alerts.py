@@ -186,7 +186,7 @@ def calculate_entry_alert(
     min_resistance_distance_pct: float = 0.50,
     tick_size: float = 0.01,
     market_session: Optional[str] = None,
-    volume_is_live: bool = True,
+    volume_is_live: bool = False,
     vcp_pivot_price: float | None = None,
     vcp_stop_price: float | None = None,
 ) -> EntryAlert:
@@ -255,6 +255,7 @@ def calculate_entry_alert(
     )
     volume_confirmed = bool(
         regular_session
+        and volume_is_live
         and volume_ratio is not None
         and volume_ratio > breakout_volume_ratio
     )
@@ -461,7 +462,7 @@ class LiveEntryAlertMonitor:
         **kwargs,
     ) -> EntryAlert:
         provided_session = kwargs.pop("session", None)
-        volume_available = bool(kwargs.pop("volume_available", True))
+        volume_available = bool(kwargs.pop("volume_available", False))
         live_df = self._build_live_df(
             timestamp=timestamp,
             price=price,
