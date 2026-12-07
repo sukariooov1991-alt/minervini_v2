@@ -1040,3 +1040,18 @@ def test_candidate_monitor_recalculates_trend_and_uses_completed_weekly_history(
     assert captured["evaluate_kwargs"]["completed_history_df"].equals(frame)
     scanner.close()
 
+def test_failed_repeat_yahoo_search_preserves_existing_history_backed_monitor(monkeypatch):
+    frame = _ohlcv(pd.Series([100.0 + i * 0.1 for i in range(300)]))
+    scanner = MinerviniScanner()
+    scanner._stock_data["TEST"] = frame
+    scanner.results["TEST"] = {"symbol": "TEST", "stage": "DATA_ERROR"}
+    existing = _WaitingCandidateMonitor(scanner, "TEST", frame)
+    scanner.live_monitors["TEST"] = existing
+    scanner.longbridge.register_monitor("TEST", existing)
+    monkeypatch.setattr(scanner.longbridge, "subscribe_many", lambda symbols: ["TEST"])
+
+    assert scanner.start_live_monitoring("TEST", subscribe=True) is True
+    assert scanner.live_monitors["TEST"] is existing
+    assert scanner.longbridge.get_monitor("TEST") is existing
+    scanner.close()
+
