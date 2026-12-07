@@ -1076,7 +1076,7 @@
         box.className = "criterion-box";
         if (kind) {
           box.dataset.kind = kind;
-          const stepNumbers = { stage1: "1", trend: "2", accumulation: "", vcp: "3", pullback: "4", market: "5" };
+          const stepNumbers = { stage1: "1", stage2: "2", trend: "3", vcp: "4", pullback: "5" };
           box.dataset.step = stepNumbers[kind] || "";
         }
 
@@ -1220,20 +1220,18 @@
         const criteriaRow = document.createElement("div");
         criteriaRow.className = "criteria-row";
 
-        const cStage1 = createCriterionBox("المرحلة الأولى: الإهمال والتماسك", "تكوين قاعدة سعرية", "stage1");
-        const cTrend = createCriterionBox("المرحلة الثانية: الصعود", "شروط الاتجاه الصاعد — 7 شروط", "trend");
-        const cAccumulation = createCriterionBox("التجميع المؤسسي", "تشخيص مستقل لسلوك السعر والحجم", "accumulation");
-        const cVcp = createCriterionBox("نموذج الانكماش VCP", "التحقق من نموذج الدخول", "vcp");
-        const cPullback = createCriterionBox("نموذج التراجع Pullback", "التحقق من نموذج الدخول", "pullback");
-        const cMarket = createCriterionBox("حالة السوق", "تنبيه عام — لا يمنع تأهل السهم", "market");
+        const cStage1 = createCriterionBox("المرحلة الأولى: التجميع", "بناء القاعدة وإشارات التجميع", "stage1");
+        const cStage2 = createCriterionBox("المرحلة الثانية: الصعود", "تأكيد مرحلة التقدم", "stage2");
+        const cTrend = createCriterionBox("Trend Template", "الشروط السبعة — 7/7", "trend");
+        const cVcp = createCriterionBox("نموذج الانكماش VCP", "نموذج الدخول الأول", "vcp");
+        const cPullback = createCriterionBox("نموذج التراجع Pullback", "نموذج الدخول الثاني", "pullback");
 
         criteriaRow.setAttribute("aria-label", "مراحل التحليل المستمر");
         criteriaRow.appendChild(cStage1.box);
+        criteriaRow.appendChild(cStage2.box);
         criteriaRow.appendChild(cTrend.box);
-        criteriaRow.appendChild(cAccumulation.box);
         criteriaRow.appendChild(cVcp.box);
         criteriaRow.appendChild(cPullback.box);
-        criteriaRow.appendChild(cMarket.box);
 
         const footer = document.createElement("div");
         footer.className = "entry-footer";
@@ -1289,7 +1287,6 @@
         card.appendChild(headerGrid);
         card.appendChild(criteriaRow);
         card.appendChild(diagnosticBox);
-        card.appendChild(geminiBox);
         card.appendChild(footer);
 
         const refs = {
@@ -1301,20 +1298,15 @@
           vVal,
           vBars,
           statusPill,
-          cMarketBadge: cMarket.badge,
           cStage1Badge: cStage1.badge,
+          cStage2Badge: cStage2.badge,
           cTrendBadge: cTrend.badge,
-          cAccumulationBadge: cAccumulation.badge,
           cVcpBadge: cVcp.badge,
           cPullbackBadge: cPullback.badge,
           diagnosticBox,
           diagnosticSummary,
           diagnosticDetails,
           diagnosticList,
-          geminiStatus,
-          geminiSummary,
-          geminiDetails,
-          geminiList,
           stopVal: mStop.val,
           zoneVal: mZone.val,
           targetVal: mTarget.val
@@ -1350,6 +1342,12 @@
         phrases.forEach(([pattern, replacement]) => { text = text.replace(pattern, replacement); });
         const keyLabels = {
           "1_price_above_ma150_and_ma200": "السعر أعلى من متوسطَي 150 و200",
+          "price_above_ma150_and_ma200": "السعر أعلى من متوسطَي 150 و200",
+          "ma150_above_ma200": "متوسط 150 أعلى من متوسط 200",
+          "ma200_trending_up_for_at_least_one_month": "متوسط 200 صاعد منذ شهر",
+          "flat_200": "استقرار متوسط 200",
+          "sideways_base": "تماسك السعر داخل القاعدة",
+          "quiet_volume": "انخفاض حجم التداول داخل القاعدة",
           "2_ma150_above_ma200": "متوسط 150 أعلى من متوسط 200",
           "3_ma200_trending_up_for_at_least_one_month": "متوسط 200 في اتجاه صاعد منذ شهر",
           "4_ma50_above_ma150_and_ma200": "متوسط 50 أعلى من متوسطَي 150 و200",
@@ -1372,7 +1370,7 @@
           text = text.replaceAll(key, label);
         });
         text = text
-          .replaceAll("Stage 1", "مرحلة الإهمال والتماسك")
+          .replaceAll("Stage 1", "مرحلة التجميع وبناء القاعدة")
           .replaceAll("Stage 2", "المرحلة الثانية")
           .replaceAll("Trend Template", "شروط الاتجاه الصاعد")
           .replaceAll("Pullback", "التراجع")
@@ -1414,17 +1412,17 @@
         if (refs.statusPill.className !== nextPillClass) refs.statusPill.className = nextPillClass;
         if (refs.statusPill.textContent !== nextPillText) refs.statusPill.textContent = nextPillText;
 
-        const marketFavorable = item.market_favorable !== false;
-        const mBadgeCls = `mini-badge ${marketFavorable ? "ok" : "wait"}`;
-        const mBadgeTxt = item.market_label || (marketFavorable ? "صاعد ↑" : "حذر");
-        if (refs.cMarketBadge.className !== mBadgeCls) refs.cMarketBadge.className = mBadgeCls;
-        if (refs.cMarketBadge.textContent !== mBadgeTxt) refs.cMarketBadge.textContent = mBadgeTxt;
-
         const stage1Ok = item.stage1_ok === true;
         const stage1BadgeCls = `mini-badge ${stage1Ok ? "ok" : "no"}`;
         const stage1BadgeTxt = stage1Ok ? "اجتاز ✓" : (item.stage1_label ? translateDiagnosticText(item.stage1_label) : "لم يجتز");
         if (refs.cStage1Badge.className !== stage1BadgeCls) refs.cStage1Badge.className = stage1BadgeCls;
         if (refs.cStage1Badge.textContent !== stage1BadgeTxt) refs.cStage1Badge.textContent = stage1BadgeTxt;
+
+        const stage2Ok = item.stage2_ok === true;
+        const stage2BadgeCls = `mini-badge ${stage2Ok ? "ok" : "no"}`;
+        const stage2BadgeTxt = item.stage2_label || (stage2Ok ? "اجتاز ✓" : "لم يجتز");
+        if (refs.cStage2Badge.className !== stage2BadgeCls) refs.cStage2Badge.className = stage2BadgeCls;
+        if (refs.cStage2Badge.textContent !== stage2BadgeTxt) refs.cStage2Badge.textContent = stage2BadgeTxt;
 
         const trendOk = item.trend_ok === true;
         const trendChecks = Object.values(item.trend_criteria || {});
@@ -1434,14 +1432,6 @@
         const tBadgeTxt = `${trendPassedCount}/${trendTotalCount} — ${trendOk ? "اجتاز ✓" : "لم يجتز"}`;
         if (refs.cTrendBadge.className !== tBadgeCls) refs.cTrendBadge.className = tBadgeCls;
         if (refs.cTrendBadge.textContent !== tBadgeTxt) refs.cTrendBadge.textContent = tBadgeTxt;
-
-        const accumulation = item.institutional_accumulation || {};
-        const accumulationStatus = String(accumulation.status || "INSUFFICIENT_DATA").toUpperCase();
-        const accumulationClass = accumulationStatus === "FAVORABLE" ? "ok" : accumulationStatus === "UNFAVORABLE" ? "no" : "wait";
-        const accumulationLabel = accumulationStatus === "FAVORABLE" ? "طلب مؤسسي ظاهر" : accumulationStatus === "UNFAVORABLE" ? "ضغط بيع ظاهر" : accumulationStatus === "MIXED" ? "إشارات مختلطة" : "بيانات غير كافية";
-        const accumulationBadgeClass = `mini-badge ${accumulationClass}`;
-        if (refs.cAccumulationBadge.className !== accumulationBadgeClass) refs.cAccumulationBadge.className = accumulationBadgeClass;
-        if (refs.cAccumulationBadge.textContent !== accumulationLabel) refs.cAccumulationBadge.textContent = accumulationLabel;
 
         const vcpOk = item.vcp_ok === true || item.setup_path === "VCP_PATH";
         const vBadgeCls = `mini-badge ${vcpOk ? "ok" : item.diagnostic_only ? "no" : "wait"}`;
@@ -1456,11 +1446,11 @@
         if (refs.cPullbackBadge.textContent !== pBadgeTxt) refs.cPullbackBadge.textContent = pBadgeTxt;
 
         const diagnosticReasons = [
-          ["مرحلة الإهمال والتماسك", item.stage1_reason],
-          ["المرحلة الثانية: الصعود", item.trend_reason],
-          ["التجميع المؤسسي", accumulation.reason],
-          ["الانكماش السعري", item.vcp_reason],
-          ["التراجع", item.pullback_reason]
+          ["المرحلة الأولى: التجميع", item.stage1_reason],
+          ["المرحلة الثانية: الصعود", item.stage2_reason],
+          ["Trend Template", item.trend_reason],
+          ["VCP", item.vcp_reason],
+          ["Pullback", item.pullback_reason]
         ].filter(([, reason]) => reason);
         const diagnosticChecks = [];
         const appendChecks = (label, checks) => {
@@ -1468,15 +1458,9 @@
             diagnosticChecks.push(`${label} / ${translateDiagnosticText(key)}: ${passed === true ? "اجتاز" : passed === false ? "لم يجتز" : translateDiagnosticText(passed)}`);
           });
         };
-        appendChecks("مرحلة الإهمال والتماسك", item.stage1_conditions);
-        appendChecks("المرحلة الثانية: الصعود", item.trend_criteria);
-        if (accumulation.daily || accumulation.weekly) {
-          const daily = accumulation.daily || {};
-          const weekly = accumulation.weekly || {};
-          diagnosticChecks.push(`التجميع المؤسسي / يومي: صعود بحجم أعلى من المتوسط ${daily.up_volume_days ?? 0} مقابل هبوط ${daily.down_volume_days ?? 0}`);
-          diagnosticChecks.push(`التجميع المؤسسي / أسبوعي: صعود بحجم أعلى من المتوسط ${weekly.up_volume_weeks ?? 0} مقابل هبوط ${weekly.down_volume_weeks ?? 0}`);
-          diagnosticChecks.push(`التجميع المؤسسي / تراجعات بحجم أخف: يومي ${daily.low_volume_down_days ?? 0}، أسبوعي ${weekly.low_volume_down_weeks ?? 0}`);
-        }
+        appendChecks("المرحلة الأولى: التجميع", item.stage1_conditions);
+        appendChecks("المرحلة الثانية: الصعود", item.stage2_criteria);
+        appendChecks("Trend Template", item.trend_criteria);
         appendChecks("الانكماش السعري", item.vcp_conditions);
         appendChecks("التراجع", item.pullback_diagnostics);
         refs.diagnosticSummary.textContent = `${item.ready_title || "نتيجة التحليل"} — ${translateDiagnosticText(item.ready_subtitle || "لا توجد رسالة إضافية")}`;
@@ -1493,39 +1477,6 @@
         });
         refs.diagnosticDetails.hidden = diagnosticReasons.length === 0 && diagnosticChecks.length === 0;
         refs.diagnosticBox.hidden = !item.diagnostic_only && item.stage !== "WAITING";
-
-        const audit = item.gemini_audit || { status: "PENDING", summary: "بانتظار نتيجة مراجعة Gemini." };
-        const auditStatus = String(audit.status || "PENDING").toUpperCase();
-        const auditLabels = {
-          PENDING: "قيد المراجعة",
-          MATCH: "متوافق",
-          DISCREPANCY: "يوجد اختلاف",
-          UNABLE_TO_VERIFY: "تعذر التحقق",
-          NOT_CONFIGURED: "غير مفعّل",
-          NO_CANDLE_DATA: "البيانات غير متاحة",
-          ERROR: "تعذر التحليل"
-        };
-        const auditClass = auditStatus === "MATCH" ? "match"
-          : auditStatus === "DISCREPANCY" ? "discrepancy"
-          : auditStatus === "ERROR" ? "error" : "";
-        refs.geminiStatus.className = `gemini-audit-status ${auditClass}`;
-        refs.geminiStatus.textContent = auditLabels[auditStatus] || auditStatus;
-        refs.geminiSummary.textContent = audit.summary || "لم يقدّم Gemini ملخصاً للمراجعة.";
-        refs.geminiList.replaceChildren();
-        const discrepancies = Array.isArray(audit.discrepancies) ? audit.discrepancies : [];
-        const trendAudit = audit.trend_template || {};
-        const auditInfo = [];
-        if (trendAudit.score != null) auditInfo.push(`نتيجة شروط الاتجاه الصاعد لدى Gemini: ${trendAudit.score}/7`);
-        if (trendAudit.passed != null) auditInfo.push(`اجتياز شروط الاتجاه الصاعد: ${trendAudit.passed ? "نعم" : "لا"}`);
-        auditInfo.push(...discrepancies.slice(0, 8).map(value => String(value)));
-        if (!auditInfo.length) auditInfo.push("لا توجد تفاصيل إضافية.");
-        auditInfo.forEach(value => {
-          const li = document.createElement("li");
-          li.textContent = value;
-          refs.geminiList.appendChild(li);
-        });
-        refs.geminiDetails.hidden = auditInfo.length === 1 && discrepancies.length === 0
-          && !trendAudit.score && !trendAudit.passed;
 
         const stopText = item.stop_loss != null ? formatPrice(item.stop_loss) : "—";
         const zoneText = (item.entry_zone_low != null && item.entry_zone_high != null)
