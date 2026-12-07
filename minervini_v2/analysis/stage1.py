@@ -364,5 +364,46 @@ def analyze_institutional_accumulation(
     }
 
 
-__all__ = ["find_prior_stage1_base", "analyze_institutional_accumulation"]
+
+def evaluate_stage1_accumulation(df: pd.DataFrame) -> Dict[str, Any]:
+    """Evaluate Stage 1 using the existing base and accumulation analyses.
+
+    Stage 1 passes only when the existing Stage 1 base detector confirms a
+    base and the existing daily/weekly institutional-volume analysis reports
+    FAVORABLE. No new numeric thresholds are introduced here.
+    """
+    base = find_prior_stage1_base(df)
+    accumulation = analyze_institutional_accumulation(df)
+    accumulation_passed = accumulation.get("status") == "FAVORABLE"
+    passed = bool(base.get("passed") and accumulation_passed)
+
+    reasons = []
+    if not base.get("passed"):
+        reasons.append(base.get("reason") or "Stage 1 base is not confirmed.")
+    if not accumulation_passed:
+        reasons.append(
+            accumulation.get("reason")
+            or f"Institutional accumulation status is {accumulation.get('status', 'UNKNOWN')}."
+        )
+
+    return {
+        **base,
+        "passed": passed,
+        "status": "STAGE1_ACCUMULATION_CONFIRMED" if passed else "STAGE1_NOT_CONFIRMED",
+        "stage_name": "ACCUMULATION",
+        "accumulation_passed": accumulation_passed,
+        "institutional_accumulation": accumulation,
+        "qualification_role": "stage_gate",
+        "reason": (
+            "Stage 1 base and institutional accumulation are confirmed."
+            if passed else " ".join(reasons)
+        ),
+    }
+
+
+__all__ = [
+    "find_prior_stage1_base",
+    "analyze_institutional_accumulation",
+    "evaluate_stage1_accumulation",
+]
 
