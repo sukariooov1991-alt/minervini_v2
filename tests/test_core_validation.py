@@ -1396,3 +1396,45 @@ def test_off_hours_keeps_recalculating_entry_model_when_trend_template_temporari
     assert card["confirmed"] is False
     scanner.close()
 
+def test_live_monitor_pipeline_result_updates_card_qualification_without_losing_gemini_audit():
+    frame = _ohlcv(pd.Series([100.0 + i * 0.1 for i in range(300)]))
+    scanner = MinerviniScanner()
+    scanner.results["TEST"] = {
+        "symbol": "TEST",
+        "stage": "WAITING",
+        "setup_path": None,
+        "gemini_audit": {"status": "MATCH"},
+    }
+    scanner.live_monitors["TEST"] = SimpleNamespace(current_df=frame)
+
+    scanner._handle_live_alert(
+        "TEST",
+        {
+            "symbol": "TEST",
+            "stage": "READY_FOR_LIVE_MONITORING",
+            "setup_path": "VCP_PATH",
+            "stage2": {"passed": True},
+            "trend_template": {"passed": True, "score": 7},
+            "vcp": {"is_vcp": True},
+            "pullback": {"resume_signal": False},
+            "latest_alert": {"last_price": 125.0, "last_volume": 1_500_000.0},
+            "live_monitor_created": True,
+            "live_monitor_subscribed": True,
+        },
+    )
+
+    result = scanner.results["TEST"]
+    assert result["stage"] == "READY_FOR_LIVE_MONITORING"
+    assert result["setup_path"] == "VCP_PATH"
+    assert result["trend_template"]["score"] == 7
+    assert result["latest_alert"]["last_price"] == 125.0
+    assert result["gemini_audit"] == {"status": "MATCH"}
+
+    scanner._handle_live_alert(
+        "TEST",
+        {"latest_alert": {"last_price": 125.5, "volume_is_live": True}},
+    )
+    assert scanner.results["TEST"]["stage"] == "READY_FOR_LIVE_MONITORING"
+    assert scanner.results["TEST"]["latest_alert"]["last_price"] == 125.5
+    scanner.close()
+
