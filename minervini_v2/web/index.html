@@ -831,7 +831,8 @@
       async function resumeMissingCards(serverCards) {
         const serverSymbols = new Set(
           (Array.isArray(serverCards) ? serverCards : [])
-            .map((item) => item && String(item.symbol || "").toUpperCase())
+            .filter((item) => item && item.live_monitor_subscribed === true)
+            .map((item) => String(item.symbol || "").toUpperCase())
             .filter(Boolean)
         );
         // Cards restored from localStorage are snapshots, not active monitors.
@@ -854,7 +855,9 @@
             const data = await response.json();
             if (response.ok && data.card) {
               upsertCardIncremental(data.card);
-              serverSymbols.add(String(data.symbol || symbol).toUpperCase());
+              if (data.card.live_monitor_subscribed === true) {
+                serverSymbols.add(String(data.symbol || symbol).toUpperCase());
+              }
             }
           } catch (_) {
             // Keep the saved snapshot visible; the next reconnect can retry.
