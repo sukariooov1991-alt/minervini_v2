@@ -11,6 +11,8 @@ from minervini_v2.analysis.vcp import analyze_vcp, vcp_path_passed
 from minervini_v2.analysis.pullback import detect_pullback
 from minervini_v2.analysis import pipeline
 from types import SimpleNamespace
+from minervini_v2.data.yahoo_provider import _yahoo_symbol, _flatten_yahoo_columns, fetch_yahoo
+from minervini_v2.data.longbridge_provider import LongbridgeLiveProvider
 from minervini_v2.data.market_time import (
     early_closes_for_year,
     holidays_for_year,
@@ -296,3 +298,173 @@ def test_pullback_trade_plan_uses_previous_high_and_support_low():
     assert plan["valid_plan"] is True
     assert plan["entry"]["entry_price"] == pytest.approx(107.0)
     assert plan["risk_management"]["stop_loss"] == pytest.approx(102.9)
+
+
+
+def test_yahoo_share_class_symbol_mapping_preserves_exchange_suffixes():
+    assert _yahoo_symbol("BRK.B") == "BRK-B"
+    assert _yahoo_symbol("BF.B.US") == "BF-B"
+    assert _yahoo_symbol("7203.T") == "7203.T"
+    assert _yahoo_symbol("^GSPC") == "^GSPC"
+    with pytest.raises(ValueError):
+        _yahoo_symbol("  ")
+
+
+def test_yahoo_multilevel_columns_are_flattened_for_requested_symbol():
+    columns = pd.MultiIndex.from_product(
+        [["Open", "High", "Low", "Close", "Volume"], ["AAPL"]]
+    )
+    frame = pd.DataFrame([[10, 12, 9, 11, 1000]], columns=columns)
+    flattened = _flatten_yahoo_columns(frame, "AAPL")
+    assert list(flattened.columns) == ["Open", "High", "Low", "Close", "Volume"]
+    assert float(flattened.iloc[0]["Close"]) == 11.0
+
+
+def test_yahoo_rate_limit_retries_then_returns_data(monkeypatch):
+    import yfinance as yf
+    from yfinance.exceptions import YFRateLimitError
+
+    calls = {"count": 0}
+    expected = pd.DataFrame(
+        {"Open": [10.0], "High": [11.0], "Low": [9.0], "Close": [10.5], "Volume": [1000]},
+        index=pd.to_datetime(["2024-01-02"]),
+    )
+
+    class FakeTicker:
+        def __init__(self, symbol):
+            assert symbol == "AAPL"
+
+        def history(self, **kwargs):
+            calls["count"] += 1
+            if calls["count"] == 1:
+                raise YFRateLimitError("test rate limit")
+            return expected
+
+    monkeypatch.setattr(yf, "Ticker", FakeTicker)
+    monkeypatch.setattr("minervini_v2.data.yahoo_provider._wait_for_yahoo_cooldown", lambda: None)
+    monkeypatch.setattr("minervini_v2.data.yahoo_provider._extend_yahoo_cooldown", lambda _delay: None)
+    result = fetch_yahoo("AAPL")
+    assert calls["count"] == 2
+    pd.testing.assert_frame_equal(result, expected)
+
+
+def test_longbridge_quote_dispatch_updates_monitor_and_all_field_callbacks():
+    provider = LongbridgeLiveProvider()
+    updates = []
+    alerts = []
+    fields = {name: [] for name in ("price", "open", "high", "low", "volume")}
+
+    class FakeMonitor:
+        def update_live(self, **kwargs):
+            updates.append(kwargs)
+            return {"price": kwargs["price"]}
+
+    provider.register_monitor("BRK.B", FakeMonitor())
+    provider.on_alert = lambda symbol, alert: alerts.append((symbol, alert))
+    provider.on_price = lambda symbol, payload: fields["price"].append((symbol, payload))
+    provider.on_open = lambda symbol, payload: fields["open"].append((symbol, payload))
+    provider.on_high = lambda symbol, payload: fields["high"].append((symbol, payload))
+    provider.on_low = lambda symbol, payload: fields["low"].append((symbol, payload))
+    provider.on_volume = lambda symbol, payload: fields["volume"].append((symbol, payload))
+
+    timestamp = datetime(2024, 1, 2, 15, 0, tzinfo=ZoneInfo("UTC"))
+    alert = provider.dispatch_quote(
+        "BRK.B.US",
+        SimpleNamespace(
+            timestamp=timestamp,
+            sequence=1,
+            last_done=100.5,
+            open=99.0,
+            high=101.0,
+            low=98.0,
+            volume=2500,
+        ),
+    )
+    assert alert == {"price": 100.5}
+    assert len(updates) == 1
+    assert updates[0]["price"] == 100.5
+    assert updates[0]["volume"] == 2500.0
+    assert updates[0]["session"] == "REGULAR"
+    assert all(len(values) == 1 for values in fields.values())
+    assert alerts[0][0] == "BRK-B"
+
+
+def test_longbridge_ignores_duplicate_sequence_and_out_of_order_timestamp():
+    provider = LongbridgeLiveProvider()
+    updates = []
+
+    class FakeMonitor:
+        def update_live(self, **kwargs):
+            updates.append(kwargs)
+            return len(updates)
+
+    provider.register_monitor("AAPL", FakeMonitor())
+    first = datetime(2024, 1, 2, 15, 0, tzinfo=ZoneInfo("UTC"))
+    provider.dispatch_quote(
+        "AAPL.US",
+        SimpleNamespace(timestamp=first, sequence=10, last_done=100, volume=1000),
+    )
+    duplicate = provider.dispatch_quote(
+        "AAPL.US",
+        SimpleNamespace(
+            timestamp=first.replace(second=1),
+            sequence=10,
+            last_done=101,
+            volume=1100,
+        ),
+    )
+    stale = provider.dispatch_quote(
+        "AAPL.US",
+        SimpleNamespace(
+            timestamp=first.replace(second=0),
+            sequence=11,
+            last_done=99,
+            volume=900,
+        ),
+    )
+    assert duplicate is None
+    assert stale is None
+    assert len(updates) == 1
+
+
+def test_longbridge_sparse_volume_push_is_forwarded_without_price():
+    provider = LongbridgeLiveProvider()
+    received = []
+    provider.on_volume = lambda symbol, payload: received.append((symbol, payload))
+    result = provider.dispatch_quote(
+        "AAPL.US",
+        SimpleNamespace(
+            timestamp=datetime(2024, 1, 2, 15, 0, tzinfo=ZoneInfo("UTC")),
+            sequence=1,
+            volume=500,
+        ),
+    )
+    assert result is None
+    assert len(received) == 1
+    assert received[0][0] == "AAPL"
+    assert received[0][1]["volume"] == 500.0
+
+
+def test_longbridge_subscription_respects_500_symbol_batch_cap(monkeypatch):
+    provider = LongbridgeLiveProvider()
+
+    class FakeContext:
+        def __init__(self):
+            self.batches = []
+
+        def subscribe(self, symbols, sub_types):
+            self.batches.append((list(symbols), list(sub_types)))
+
+    context = FakeContext()
+
+    def fake_ensure_context():
+        provider._context = context
+        provider._sub_type = "Quote"
+
+    monkeypatch.setattr(provider, "_ensure_context", fake_ensure_context)
+    symbols = [f"T{i:03d}" for i in range(501)]
+    accepted = provider.subscribe_many(symbols)
+    assert len(accepted) == 500
+    assert len(context.batches) == 1
+    assert len(context.batches[0][0]) == 500
+    assert len(provider._subscribed_symbols) == 500
