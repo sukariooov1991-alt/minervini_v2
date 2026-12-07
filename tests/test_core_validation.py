@@ -10,7 +10,6 @@ from minervini_v2.analysis.trade_plan import generate_trade_plan
 from minervini_v2.analysis.entry_alerts import calculate_entry_alert
 from minervini_v2.scanner import MinerviniScanner, _WaitingCandidateMonitor
 import minervini_v2.scanner as scanner_module
-import minervini_v2.scanner as scanner_module
 from minervini_v2.analysis.vcp import analyze_vcp, vcp_path_passed
 from minervini_v2.analysis.pullback import detect_pullback
 from minervini_v2.analysis import pipeline
