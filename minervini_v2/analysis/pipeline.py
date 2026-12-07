@@ -82,6 +82,7 @@ def evaluate_stock(
     trend_template_override: Optional[Dict[str, Any]] = None,
     stage1_override: Optional[Dict[str, Any]] = None,
     market_session: Optional[str] = None,
+    completed_history_df: Optional[pd.DataFrame] = None,
 ) -> Dict[str, Any]:
     """Run the stock filters in their strategy order.
 
@@ -135,7 +136,15 @@ def evaluate_stock(
 
     # 2) Weinstein Stage 2: independent weekly-trend and base-breakout gate.
     stage_started = time.perf_counter()
-    stage2 = check_stage2(stock_df, stage1)
+    stage2 = (
+        check_stage2(stock_df, stage1)
+        if completed_history_df is None
+        else check_stage2(
+            stock_df,
+            stage1,
+            weekly_history_df=completed_history_df,
+        )
+    )
     result["stage2"] = stage2
     logger.info(
         "STAGE2_WEINSTEIN_RESULT | symbol=%s | passed=%s | conditions=%s | elapsed_seconds=%.3f",
