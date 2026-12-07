@@ -203,79 +203,6 @@
       gap: 10px;
     }
 
-    .gemini-audit {
-      display: flex !important;
-      visibility: visible !important;
-      opacity: 1 !important;
-      width: 100%;
-      box-sizing: border-box;
-      border: 1px solid var(--border-subtle);
-      border-radius: 12px;
-      background: var(--bg-card-soft);
-      padding: 10px 11px;
-      display: flex;
-      flex-direction: column;
-      gap: 7px;
-    }
-
-    .gemini-audit-head {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-      flex-wrap: wrap;
-    }
-
-    .gemini-audit-title {
-      font-size: 0.82rem;
-      font-weight: 800;
-      display: flex;
-      align-items: center;
-      gap: 6px;
-    }
-
-    .gemini-audit-status {
-      font-size: 0.7rem;
-      font-weight: 800;
-      border-radius: 999px;
-      padding: 4px 8px;
-      background: #eef2ff;
-      color: #475569;
-    }
-
-    .gemini-audit-status.match { background: #dcfce7; color: #166534; }
-    .gemini-audit-status.discrepancy { background: #fef3c7; color: #92400e; }
-    .gemini-audit-status.error { background: #fee2e2; color: #991b1b; }
-
-    .gemini-audit-summary {
-      font-size: 0.78rem;
-      line-height: 1.65;
-      color: var(--text-main);
-      overflow-wrap: anywhere;
-    }
-
-    .gemini-audit-details {
-      border-top: 1px solid var(--border-soft);
-      padding-top: 7px;
-      font-size: 0.75rem;
-    }
-
-    .gemini-audit-details summary {
-      cursor: pointer;
-      font-weight: 750;
-      color: var(--text-muted);
-      padding: 3px 0;
-    }
-
-    .gemini-audit-details ul {
-      margin: 7px 0 0;
-      padding: 0 18px 0 0;
-      line-height: 1.7;
-      color: var(--text-main);
-    }
-
-    .gemini-audit-details li { margin: 3px 0; overflow-wrap: anywhere; }
-
     .card-header-grid {
       display: grid;
       grid-template-columns: minmax(66px, auto) 1fr auto auto;
@@ -333,48 +260,10 @@
       unicode-bidi: isolate;
     }
 
-    .price-change {
-      font-size: 0.69rem;
-      font-weight: 600;
-      line-height: 1.25;
-      margin-top: 2px;
-      direction: ltr;
-      unicode-bidi: isolate;
-      white-space: nowrap;
-    }
-
-    .price-change.up {
-      color: var(--accent-green-text);
-    }
-
-    .price-change.down {
-      color: var(--accent-red-text);
-    }
-
     .volume-block {
       display: flex;
       flex-direction: column;
       align-items: center;
-    }
-
-    .vol-bars {
-      display: inline-flex;
-      align-items: flex-end;
-      gap: 2px;
-      height: 16px;
-      margin-bottom: 2px;
-    }
-
-    .vol-bar {
-      width: 3px;
-      border-radius: 1.5px;
-      background-color: var(--accent-blue-text);
-      opacity: 0.55;
-    }
-
-    .vol-bar.active {
-      opacity: 1;
-      background-color: #60a5fa;
     }
 
     .vol-value {
@@ -628,11 +517,8 @@
       .volume-block {
         display: flex;
       }
-
-      .symbol-name { max-width: 58px; font-size: 0.64rem; }
       .col-label { font-size: 0.62rem; }
       .price-value { font-size: 0.88rem; }
-      .price-change { font-size: 0.58rem; }
       .vol-value { font-size: 0.62rem; }
       .confirm-pill { font-size: 0.62rem; padding: 4px 6px; }
       .delete-btn { width: 25px; height: 25px; }
@@ -703,10 +589,8 @@
     .symbol-block, .price-block, .volume-block, .status-col { grid-area: auto; }
     .symbol-block { align-items: flex-start; gap: 1px; }
     .symbol-code { font-size: .88rem; }
-    .symbol-name { max-width: 70px; font-size: .59rem; }
     .price-block { align-items: flex-start; text-align: right; }
     .price-value { font-size: .86rem; }
-    .price-change { font-size: .57rem; margin-top: 1px; }
     .volume-block { align-items: center; }
     .vol-value { font-size: .6rem; }
     .status-col { align-items: center; justify-content: center; }
@@ -744,12 +628,7 @@
     }
     .diagnostic-summary { font-size: .66rem; line-height: 1.4; }
     .diagnostic-details { border-top: 1px solid #e7ecf4; padding-top: 5px; margin-top: 5px; }
-    .diagnostic-details summary, .gemini-audit-details summary { padding: 2px 0; }
-    .gemini-audit { border-radius: 8px; padding: 7px; gap: 5px; }
-    .gemini-audit-title { font-size: .68rem; }
-    .gemini-audit-status { font-size: .59rem; padding: 3px 6px; }
-    .gemini-audit-summary { font-size: .63rem; line-height: 1.45; }
-    .gemini-audit-details { padding-top: 5px; font-size: .62rem; }
+    .diagnostic-details summary { padding: 2px 0; }
 
     .entry-footer {
       grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -779,10 +658,8 @@
         gap: 4px;
       }
       .symbol-code { font-size: .82rem; }
-      .symbol-name { max-width: 56px; font-size: .54rem; }
       .col-label { font-size: .54rem; margin-bottom: 2px; }
       .price-value { font-size: .79rem; }
-      .price-change { font-size: .52rem; }
       .vol-value { font-size: .54rem; }
       .confirm-pill { font-size: .53rem; padding: 3px 4px; }
       .delete-btn { width: 21px; height: 21px; }
@@ -1058,19 +935,6 @@
       function formatPrice(val) {
         if (val == null || Number.isNaN(Number(val))) return "—";
         return Number(val).toFixed(2);
-      }
-
-      function createVolumeBars() {
-        const wrap = document.createElement("div");
-        wrap.className = "vol-bars";
-        const heights = [45, 70, 55, 85, 100, 65];
-        heights.forEach((h, idx) => {
-          const bar = document.createElement("span");
-          bar.className = `vol-bar ${idx >= 3 ? "active" : ""}`;
-          bar.style.height = `${h}%`;
-          wrap.appendChild(bar);
-        });
-        return wrap;
       }
 
       function createCriterionBox(title, subtitle, kind) {
