@@ -743,6 +743,7 @@ class MinerviniScanner:
                     "ready_subtitle": item.get("reason") or "تعذر جلب البيانات أو تحليلها.",
                     "data_stale": True,
                     "live_monitor_active": bool(item.get("live_monitor_subscribed")),
+                    "live_quote_received": latest_alert.get("last_price") is not None,
                     "live_monitor_created": bool(item.get("live_monitor_created")),
                     "live_monitor_subscribed": bool(item.get("live_monitor_subscribed")),
                     "live_monitor_error": item.get("live_monitor_error"),
@@ -759,6 +760,7 @@ class MinerviniScanner:
                 "live_monitor_created": bool(item.get("live_monitor_created")),
                 "live_monitor_subscribed": bool(item.get("live_monitor_subscribed")),
                 "live_monitor_active": bool(item.get("live_monitor_subscribed")),
+                "live_quote_received": latest_alert.get("last_price") is not None,
                 "live_monitor_error": item.get("live_monitor_error"),
                 "confirmed": False,
                 "diagnostic_only": True,
@@ -860,6 +862,7 @@ class MinerviniScanner:
         is_ready = stage == "READY_FOR_LIVE_MONITORING"
         live_monitor_created = bool(item.get("live_monitor_created"))
         live_monitor_active = bool(item.get("live_monitor_subscribed"))
+        live_quote_received = latest_alert.get("last_price") is not None
 
         card_payload = {
             "symbol": canonical,
@@ -878,15 +881,18 @@ class MinerviniScanner:
             ),
             "status_label": (
                 "تعذر اشتراك Longbridge" if item.get("live_monitor_error")
-                else "جاهز للمراقبة ✓" if is_ready and live_monitor_active
+                else "جاهز للمراقبة ✓" if is_ready and live_monitor_active and live_quote_received
+                else "جاهز — تم قبول الاشتراك وبانتظار أول سعر" if is_ready and live_monitor_active
                 else "جاهز — اشتراك Longbridge غير نشط" if is_ready and live_monitor_created
                 else "جاهز للمراقبة — دون سعر حي" if is_ready
-                else "تشخيص فقط — غير مؤهل" if stage in {"STAGE2_NOT_CONFIRMED", "TREND_TEMPLATE_FAILED", "STAGE1_NOT_CONFIRMED"}
+                else "تم قبول الاشتراك — بانتظار أول سعر" if live_monitor_active and not live_quote_received
                 else "مراقبة لحظية" if live_monitor_active
+                else "تشخيص فقط — غير مؤهل" if stage in {"STAGE2_NOT_CONFIRMED", "TREND_TEMPLATE_FAILED", "STAGE1_NOT_CONFIRMED"}
                 else "تحليل مستمر" if stage == "WAITING"
                 else "نتيجة التحليل"
             ),
             "live_monitor_active": live_monitor_active,
+            "live_quote_received": live_quote_received,
             "live_monitor_created": live_monitor_created,
             "live_monitor_subscribed": live_monitor_active,
             "live_monitor_error": item.get("live_monitor_error"),
