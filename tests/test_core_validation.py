@@ -17,8 +17,6 @@ from types import SimpleNamespace
 from minervini_v2.data.yahoo_provider import _yahoo_symbol, _flatten_yahoo_columns, fetch_yahoo
 from minervini_v2.data.longbridge_provider import LongbridgeLiveProvider
 from minervini_v2.data.market_time import (
-    early_closes_for_year,
-    holidays_for_year,
     is_early_close,
     is_holiday,
     is_market_open,
