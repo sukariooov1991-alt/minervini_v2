@@ -33,6 +33,7 @@ from minervini_v2.data.market_time import (
     regular_close_time,
     session_for_time,
     current_trading_week_is_complete,
+    last_trading_day_of_week,
 )
 
 
@@ -1113,4 +1114,42 @@ def test_card_exposes_stale_historical_candle_warning_without_hiding_card():
     assert card["data_stale_sessions"] == 2
     assert "متأخرة 2 جلسة" in card["data_freshness_message"]
     scanner.close()
+
+def test_last_trading_day_of_week_accounts_for_christmas_holiday():
+    assert last_trading_day_of_week(date(2026, 12, 11)) == date(2026, 12, 11)
+    assert last_trading_day_of_week(date(2026, 12, 25)) == date(2026, 12, 24)
+
+
+def test_weekly_accumulation_does_not_promote_thursday_when_friday_candle_is_missing(monkeypatch):
+    import minervini_v2.analysis.stage1 as stage1_module
+
+    frame = _ohlcv(pd.Series([100.0 + i * 0.1 for i in range(600)]))
+    frame.index = pd.bdate_range(end="2026-12-10", periods=len(frame))
+    monkeypatch.setattr(stage1_module, "today_et", lambda: date(2026, 12, 11))
+
+    monkeypatch.setattr(stage1_module, "current_trading_week_is_complete", lambda: True)
+    calendar_complete = analyze_institutional_accumulation(frame)
+    monkeypatch.setattr(stage1_module, "current_trading_week_is_complete", lambda: False)
+    calendar_incomplete = analyze_institutional_accumulation(frame)
+
+    assert calendar_complete["weekly"] == calendar_incomplete["weekly"]
+
+
+def test_stage2_does_not_use_thursday_as_completed_friday_weekly_close(monkeypatch):
+    import minervini_v2.analysis.stage2 as stage2_module
+
+    frame = _ohlcv(pd.Series([100.0 + i * 0.1 for i in range(180)]))
+    frame.index = pd.bdate_range(end="2026-12-10", periods=len(frame))
+    expected_friday = date(2026, 12, 11)
+    monkeypatch.setattr(stage2_module, "today_et", lambda: expected_friday)
+    monkeypatch.setattr(stage2_module, "current_trading_week_is_complete", lambda: True)
+    raw_weekly_count = len(frame["close"].resample("W-FRI").last().dropna())
+
+    result = stage2_module.check_stage2(
+        frame,
+        {"passed": True, "resistance_ceiling": 100.0},
+        weekly_history_df=frame,
+    )
+
+    assert result["weekly_bars"] == raw_weekly_count - 1
 
