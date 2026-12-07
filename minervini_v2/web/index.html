@@ -233,17 +233,6 @@
       direction: ltr;
     }
 
-    .symbol-name {
-      font-size: 0.72rem;
-      color: var(--text-muted);
-      line-height: 1.25;
-      margin-top: 1px;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      max-width: 78px;
-    }
-
     .price-block {
       display: flex;
       flex-direction: column;
@@ -835,10 +824,7 @@
       const cardDomBySymbol = new Map();
       // Latest quote-driven fields are protected from background/status snapshots.
       const liveQuoteCards = new Map();
-      const LIVE_QUOTE_FIELDS = [
-        "price", "last_price", "change", "change_pct", "change_text",
-        "volume", "last_volume"
-      ];
+      const LIVE_QUOTE_FIELDS = ["price", "volume"];
       const dismissedSymbols = new Set();
 
       function loadPersistedState() {
