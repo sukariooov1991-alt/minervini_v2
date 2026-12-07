@@ -125,8 +125,9 @@ def evaluate_stock(
     )
     result["trend_template"] = trend
 
-    # Independent Stage 2 volume/price diagnostic. It is informational only:
-    # it never changes the 7/7 qualification or card eligibility.
+    # Stage 1 institutional-volume context. The calculation lives in stage1.py
+    # and is attached to the Stage 1 result as diagnostic data only; it never
+    # changes Stage 1 qualification, the 7/7 Trend Template, or card eligibility.
     try:
         accumulation = analyze_institutional_accumulation(stock_df)
     except (ValueError, KeyError, TypeError) as exc:
@@ -135,6 +136,9 @@ def evaluate_stock(
             "qualification_role": "diagnostic_only",
             "reason": str(exc),
         }
+    stage1["institutional_accumulation"] = accumulation
+    result["stage1"] = stage1
+    # Keep the existing top-level field for backward-compatible card rendering.
     result["institutional_accumulation"] = accumulation
 
     # Run setup detectors for every manually searched symbol, even when the
