@@ -479,8 +479,13 @@ class MinerviniScanner:
         # Synchronize all currently eligible monitors through one shared
         # QuoteContext. subscribe_many sends only newly pending symbols, so
         # already-subscribed cards are never subscribed twice.
-        accepted = set(self.longbridge.subscribe_many(self.live_monitors.keys()))
-        for monitored_symbol in self.live_monitors:
+        symbols_to_subscribe = list(self.live_monitors.keys())
+        logger.info(
+            "SCANNER_LONGBRIDGE_BULK_SUBSCRIBE_BEGIN | requested=%d | symbols=%s",
+            len(symbols_to_subscribe), ",".join(symbols_to_subscribe),
+        )
+        accepted = set(self.longbridge.subscribe_many(symbols_to_subscribe))
+        for monitored_symbol in symbols_to_subscribe:
             monitored_result = self.results.get(monitored_symbol)
             if monitored_result is None:
                 continue
@@ -488,13 +493,23 @@ class MinerviniScanner:
             monitored_result["live_monitor_subscribed"] = is_subscribed
             if is_subscribed:
                 monitored_result.pop("live_monitor_error", None)
+            else:
+                monitored_result["live_monitor_error"] = (
+                    "Longbridge did not confirm this symbol in the accepted subscription set."
+                )
         subscribed = canonical in accepted
         if not subscribed:
-            result["live_monitor_error"] = (
-                "Longbridge did not accept the symbol subscription."
+            result["live_monitor_error"] = "Longbridge did not accept the symbol subscription."
+            logger.error(
+                "SCANNER_LONGBRIDGE_SUBSCRIBE_NOT_ACCEPTED | symbol=%s | requested=%s | accepted=%s",
+                canonical, ",".join(symbols_to_subscribe), ",".join(sorted(accepted)),
             )
         else:
             result.pop("live_monitor_error", None)
+            logger.info(
+                "SCANNER_LONGBRIDGE_SUBSCRIBE_CONFIRMED | symbol=%s | accepted_total=%d",
+                canonical, len(accepted),
+            )
         return subscribed
 
     def build_card_for_symbol(
