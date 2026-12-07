@@ -48,6 +48,7 @@ class EntryAlert:
     status: str
     setup_type: str
     trailing_stop_sma50: float
+    volume_is_live: bool = True
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -185,6 +186,7 @@ def calculate_entry_alert(
     min_resistance_distance_pct: float = 0.50,
     tick_size: float = 0.01,
     market_session: Optional[str] = None,
+    volume_is_live: bool = True,
     vcp_pivot_price: float | None = None,
     vcp_stop_price: float | None = None,
 ) -> EntryAlert:
@@ -350,6 +352,7 @@ def calculate_entry_alert(
         status=status,
         setup_type=normalized_setup,
         trailing_stop_sma50=trailing_stop_sma50,
+        volume_is_live=bool(volume_is_live),
     )
 
 
@@ -457,6 +460,7 @@ class LiveEntryAlertMonitor:
         **kwargs,
     ) -> EntryAlert:
         provided_session = kwargs.pop("session", None)
+        volume_available = bool(kwargs.pop("volume_available", True))
         live_df = self._build_live_df(
             timestamp=timestamp,
             price=price,
@@ -470,6 +474,7 @@ class LiveEntryAlertMonitor:
             **self.default_kwargs,
             **kwargs,
             "market_session": market_session,
+            "volume_is_live": volume_available,
         }
 
         alert = calculate_entry_alert(
