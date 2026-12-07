@@ -17,6 +17,7 @@ import threading
 import traceback
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any, Callable, Dict, Optional, Set
+from urllib.parse import urlsplit
 
 from dotenv import load_dotenv
 
@@ -563,6 +564,19 @@ def _recv_exact(conn: socket.socket, size: int) -> bytes | None:
 
 
 def _handle_ws_upgrade(handler: SimpleHTTPRequestHandler, state: ScannerAppState) -> None:
+    origin = handler.headers.get("Origin")
+    if origin:
+        parsed_origin = urlsplit(origin)
+        origin_host = parsed_origin.netloc.lower()
+        request_host = str(handler.headers.get("Host") or "").lower()
+        if (
+            parsed_origin.scheme not in {"http", "https"}
+            or not origin_host
+            or origin_host != request_host
+        ):
+            handler.send_error(HTTPStatus.FORBIDDEN, "WebSocket origin is not allowed")
+            return
+
     key = handler.headers.get("Sec-WebSocket-Key", "").strip()
     if not key:
         handler.send_error(400, "Missing Sec-WebSocket-Key")
