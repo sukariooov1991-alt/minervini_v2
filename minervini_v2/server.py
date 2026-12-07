@@ -15,6 +15,18 @@ import struct
 import sys
 import threading
 import traceback
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from typing import Any, Callable, Dict, Set
+
+from dotenv import load_dotenv
+
+from minervini_v2.data.market_time import now_et, session_for_time
+from minervini_v2.scanner import MinerviniScanner
+from minervini_v2.ai.gemini_auditor import audit_symbol, is_configured as gemini_is_configured
+from minervini_v2.ai.telegram_notifier import (
+    is_configured as telegram_is_configured,
+    send_candidate_notification,
+)
 
 logger = logging.getLogger("minervini_v2.server")
 if not logger.handlers:
@@ -28,20 +40,6 @@ if not logger.handlers:
     logger.addHandler(_srv_handler)
 logger.setLevel(logging.INFO)
 logger.propagate = False
-from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
-from typing import Any, Callable, Dict, Set
-
-from dotenv import load_dotenv
-
-load_dotenv()
-
-from minervini_v2.data.market_time import now_et, session_for_time
-from minervini_v2.scanner import MinerviniScanner
-from minervini_v2.ai.gemini_auditor import audit_symbol, is_configured as gemini_is_configured
-from minervini_v2.ai.telegram_notifier import (
-    is_configured as telegram_is_configured,
-    send_candidate_notification,
-)
 
 
 WEB_DIR = os.path.join(os.path.dirname(__file__), "web")
@@ -225,6 +223,7 @@ class WebSocketHub:
 
 class ScannerAppState:
     def __init__(self) -> None:
+        load_dotenv()
         self.scanner = MinerviniScanner()
         self.ws_hub = WebSocketHub()
         self._lock = threading.RLock()
