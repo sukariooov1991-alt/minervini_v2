@@ -45,6 +45,11 @@ def build_candidate_message(symbol: str, result: dict, audit: dict | None = None
         f"Pullback: {'نشط' if pullback.get('pullback_active') else 'غير نشط'}",
         f"مراجعة Gemini: {audit_status}",
     ]
+    if audit.get("scope"):
+        lines.append(
+            "نطاق Gemini: Trend Template وVCP وPullback فقط؛ "
+            "Stage 1 وStage 2 لم تتم مراجعتهما مستقلاً."
+        )
     discrepancies = audit.get("discrepancies") or []
     if discrepancies:
         lines.append("اختلافات تحتاج مراجعة:")
