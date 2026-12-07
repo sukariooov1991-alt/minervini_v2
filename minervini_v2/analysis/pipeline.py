@@ -10,6 +10,7 @@ import pandas as pd
 logger = logging.getLogger("minervini_v2.scanner")
 
 from .trend_template import check_trend_template
+from .institutional_accumulation import analyze_institutional_accumulation
 from .stage1 import find_prior_stage1_base
 from .vcp import analyze_vcp, vcp_path_passed
 from .pullback import detect_pullback, pullback_path_passed
@@ -85,6 +86,7 @@ def evaluate_stock(
         "stage": "UNKNOWN",
         "stage1": None,
         "trend_template": None,
+        "institutional_accumulation": None,
         "vcp": None,
         "pullback": None,
         "market_filter": None,
@@ -123,6 +125,18 @@ def evaluate_stock(
         else check_trend_template(stock_df)
     )
     result["trend_template"] = trend
+
+    # Independent Stage 2 volume/price diagnostic. It is informational only:
+    # it never changes the 7/7 qualification or card eligibility.
+    try:
+        accumulation = analyze_institutional_accumulation(stock_df)
+    except (ValueError, KeyError, TypeError) as exc:
+        accumulation = {
+            "status": "INSUFFICIENT_DATA_OR_INVALID",
+            "qualification_role": "diagnostic_only",
+            "reason": str(exc),
+        }
+    result["institutional_accumulation"] = accumulation
 
     # Run setup detectors for every manually searched symbol, even when the
     # Stage 1 / Trend Template gates fail. This is diagnostic-only information:
