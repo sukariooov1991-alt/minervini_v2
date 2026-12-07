@@ -1582,3 +1582,55 @@ def test_either_vcp_or_pullback_can_confirm_without_market_regime_gate(
     assert result["setup_path"] == path
     assert result["preview_setup_type"] == expected_setup
     assert result["market_warning"] is True
+
+
+def test_longbridge_resets_cached_quote_fields_when_session_changes_same_day(monkeypatch):
+    current_time = [
+        datetime(2024, 1, 2, 10, 0, tzinfo=ZoneInfo("America/New_York"))
+    ]
+    monkeypatch.setattr(
+        longbridge_provider_module, "now_et", lambda: current_time[0]
+    )
+    provider = LongbridgeLiveProvider()
+    updates = []
+
+    class FakeMonitor:
+        def update_live(self, **kwargs):
+            updates.append(kwargs)
+            return {
+                "last_price": kwargs["price"],
+                "last_volume": kwargs["volume"],
+                "volume_is_live": kwargs["volume_available"],
+            }
+
+    provider.register_monitor("AAPL", FakeMonitor())
+    regular_quote_time = datetime(2024, 1, 2, 15, 0, tzinfo=ZoneInfo("UTC"))
+    provider.dispatch_quote(
+        "AAPL.US",
+        SimpleNamespace(
+            timestamp=regular_quote_time,
+            sequence=10,
+            last_done=100.0,
+            open=99.0,
+            high=101.0,
+            low=98.0,
+            volume=2_000_000.0,
+        ),
+    )
+
+    current_time[0] = datetime(
+        2024, 1, 2, 16, 6, tzinfo=ZoneInfo("America/New_York")
+    )
+    after_hours_quote = provider.dispatch_quote(
+        "AAPL.US",
+        SimpleNamespace(
+            timestamp=datetime(2024, 1, 2, 20, 5, tzinfo=ZoneInfo("UTC")),
+            sequence=1,
+            last_done=100.5,
+        ),
+    )
+
+    assert after_hours_quote["volume_is_live"] is False
+    assert updates[-1]["volume_available"] is False
+    assert updates[-1]["volume"] == 0.0
+    assert provider._sessions["AAPL.US"] == "AFTER_HOURS"
