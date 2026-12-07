@@ -172,8 +172,8 @@ def evaluate_stock(
     if not trend.get("passed", False):
         result["stage"] = "TREND_TEMPLATE_FAILED"
         result["reason"] = (
-            f"Trend Template score is {trend.get('score')}/"
-            f"{trend.get('total_criteria', 7)}; all seven existing criteria are required."
+            f"نتيجة Trend Template هي {trend.get('score')}/"
+            f"{trend.get('total_criteria', 7)}؛ يجب اجتياز الشروط السبعة الموجودة."
         )
         result["diagnostic_only"] = True
         logger.info("STOCK_FILTER_STOP | symbol=%s | stopped_at=TREND_TEMPLATE", symbol)
@@ -239,8 +239,8 @@ def evaluate_stock(
 
     if not candidates:
         result["reason"] = (
-            "Stage 1 accumulation, Stage 2 advance, and the seven Trend Template "
-            "criteria passed; waiting for either VCP or Pullback confirmation."
+            "اجتاز السهم التجميع والمرحلة الثانية وشروط Trend Template السبعة؛ "
+            "بانتظار تأكيد أحد مساري VCP أو Pullback."
         )
     else:
         valid_candidates = [
@@ -254,8 +254,8 @@ def evaluate_stock(
             result["preview_setup_type"] = preview_candidate["kwargs"]["setup_type"]
             result["entry_preview"] = preview_candidate.get("entry_preview")
             result["reason"] = (
-                "VCP/Pullback pattern detected, but no trade plan currently "
-                "passes the existing maximum 7% risk rule; continuing to monitor."
+                "تم رصد VCP أو Pullback، لكن خطة الدخول الحالية لا تجتاز حد "
+                "المخاطرة الأقصى الموجود (7%)؛ تستمر المراقبة."
             )
         else:
             selected = max(
@@ -275,8 +275,8 @@ def evaluate_stock(
         result["market_warning"] = not market.get("market_favorable", False)
         if result["market_warning"]:
             result["reason"] = (
-                "Setup confirmed; general market conditions are cautious. "
-                "Market conditions are a warning, not an eligibility gate."
+                "تم تأكيد الإعداد، لكن حالة السوق العامة تستدعي الحذر. "
+                "هذا تنبيه سياقي وليس شرطًا لمنع تأهل السهم."
             )
     else:
         result["market_warning"] = not market.get("market_favorable", False)
