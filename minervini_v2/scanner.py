@@ -200,14 +200,21 @@ class _WaitingCandidateMonitor:
                 )
 
         if reset_base:
-            # Fetch the newly completed Yahoo daily candle asynchronously.
-            # Never promote an intraday Longbridge partial bar to a completed
-            # daily candle for Stage 1 / Trend Template qualification.
+            # Rebuild the entry model when the exchange session rolls over.
+            # The base dataframe remains the last completed daily history.
             self.entry_monitor = None
             self.entry_monitor_kwargs = None
-            if self.daily_refresh_session_date != session_date:
-                self.daily_refresh_session_date = session_date
-                self.daily_refresh_future = self.scanner._schedule_daily_refresh(self.symbol)
+
+        # Avoid requesting Yahoo's just-finished candle during the overnight
+        # window, when its daily bar may not yet be published. Refresh once at
+        # the first pre-market/regular quote of the new trading date.
+        if (
+            self.current_session_date is not None
+            and market_session in {"PRE_MARKET", "REGULAR"}
+            and self.daily_refresh_session_date != session_date
+        ):
+            self.daily_refresh_session_date = session_date
+            self.daily_refresh_future = self.scanner._schedule_daily_refresh(self.symbol)
 
         self.current_session_date = session_date
         self.current_session = market_session
