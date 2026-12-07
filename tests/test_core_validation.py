@@ -1438,3 +1438,30 @@ def test_live_monitor_pipeline_result_updates_card_qualification_without_losing_
     assert scanner.results["TEST"]["latest_alert"]["last_price"] == 125.5
     scanner.close()
 
+def test_card_uses_completed_daily_close_when_previous_session_quote_is_not_live():
+    frame = _ohlcv(pd.Series([100.0 + i * 0.1 for i in range(300)]))
+    scanner = MinerviniScanner()
+    scanner._stock_data["TEST"] = frame
+    scanner.results["TEST"] = {
+        "symbol": "TEST",
+        "stage": "WAITING",
+        "stage1": {"passed": True},
+        "stage2": {"passed": True},
+        "trend_template": {"passed": True, "score": 7, "total_criteria": 7},
+        "latest_alert": {
+            "last_price": 999.0,
+            "last_volume": 9_999_999.0,
+            "price_is_live": False,
+            "volume_is_live": False,
+        },
+    }
+
+    card = scanner.build_card_for_symbol("TEST")
+
+    assert card["price_is_live"] is False
+    assert card["volume_is_live"] is False
+    assert card["price"] == float(frame["close"].iloc[-1])
+    assert card["volume"] == float(frame["volume"].iloc[-1])
+    assert card["live_quote_received"] is False
+    scanner.close()
+
