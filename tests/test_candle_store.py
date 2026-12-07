@@ -104,7 +104,7 @@ def test_undersized_stale_cache_uses_incremental_yahoo_refresh(monkeypatch, tmp_
     monkeypatch.setattr(candle_store, "_ensure_cache_version", lambda _path: None)
     monkeypatch.setattr(candle_store, "_load_raw", lambda _symbol, _path: frame)
     monkeypatch.setattr(candle_store, "_latest_completed_session", lambda: expected)
-    monkeypatch.setattr(candle_store, "_sessions_between", lambda _start, _end: 1)
+    monkeypatch.setattr(candle_store, "_sessions_between", lambda start, end: 1 if start < end else 0)
 
     def fake_fetch(_symbol, period, **_kwargs):
         requested["period"] = period
