@@ -71,10 +71,6 @@ class _WaitingCandidateMonitor:
         initial_result = scanner.results.get(self.symbol) or {}
         self.trend_template = dict(initial_result.get("trend_template") or {})
         self.stage1 = dict(initial_result.get("stage1") or {})
-        if not self.trend_template.get("passed") or not self.stage1.get("passed"):
-            raise ValueError(
-                f"{self.symbol} must pass the prior Stage 1 base and Stage 2 Trend Template before live monitoring"
-            )
         self.current_session_date = None
         self.current_session = None
         self.last_regular_df = self.base_df.copy()
@@ -235,9 +231,6 @@ class _WaitingCandidateMonitor:
             result["live_monitor_created"] = True
             return result
 
-        if result.get("stage") not in {"WAITING", "READY_FOR_LIVE_MONITORING"}:
-            self.scanner.stop_live_monitoring(self.symbol)
-
         return result
 
 
@@ -365,11 +358,6 @@ class MinerviniScanner:
         result["market_filter"] = dict(self.market_status)
         self.results[canonical] = result
         self._record_card_order(canonical, result)
-        if (
-            result.get("stage") not in {"WAITING", "READY_FOR_LIVE_MONITORING"}
-            and canonical in self.live_monitors
-        ):
-            self.stop_live_monitoring(canonical)
         trend = result.get("trend_template") or {}
         vcp = result.get("vcp") or {}
         pullback = result.get("pullback") or {}
@@ -451,8 +439,8 @@ class MinerviniScanner:
     def create_live_monitor(self, symbol: str, historical_df: Optional[pd.DataFrame] = None) -> object:
         canonical = self._canonical_symbol(symbol)
         result = self.results.get(canonical)
-        if result is None or result.get("stage") != "READY_FOR_LIVE_MONITORING":
-            raise ValueError(f"{canonical} is not ready for live monitoring")
+        if result is None:
+            raise ValueError(f"{canonical} has not been scanned")
         stock_df = historical_df if historical_df is not None else self._stock_data.get(canonical)
         if stock_df is None:
             stock_df = sync_symbol(canonical)
@@ -475,17 +463,12 @@ class MinerviniScanner:
 
         monitor = self.live_monitors.get(canonical)
         if monitor is None:
-            if result.get("stage") == "WAITING":
-                stock_df = self._stock_data.get(canonical)
-                if stock_df is None:
-                    stock_df = sync_symbol(canonical)
-                    self._stock_data[canonical] = stock_df
-                monitor = _WaitingCandidateMonitor(self, canonical, stock_df)
-                self.live_monitors[canonical] = monitor
-            elif result.get("stage") == "READY_FOR_LIVE_MONITORING":
-                monitor = self.create_live_monitor(canonical)
-            else:
-                raise ValueError(f"{canonical} is not eligible for live monitoring")
+            stock_df = self._stock_data.get(canonical)
+            if stock_df is None:
+                stock_df = sync_symbol(canonical)
+                self._stock_data[canonical] = stock_df
+            monitor = _WaitingCandidateMonitor(self, canonical, stock_df)
+            self.live_monitors[canonical] = monitor
 
         self.longbridge.register_monitor(canonical, monitor)
         result["live_monitor_created"] = True
