@@ -427,6 +427,8 @@ class _WaitingCandidateMonitor:
                     volume_available=volume_available,
                 )
                 result["latest_alert"] = alert.to_dict() if hasattr(alert, "to_dict") else alert
+                if isinstance(result["latest_alert"], dict):
+                    result["latest_alert"]["price_is_live"] = True
             except Exception as exc:
                 logger.exception(
                     "LIVE_ENTRY_MODEL_RECALCULATION_FAILED | symbol=%s",
@@ -436,6 +438,7 @@ class _WaitingCandidateMonitor:
                 result["latest_alert"] = {
                     "last_price": float(price),
                     "last_volume": float(volume) if volume_available else None,
+                    "price_is_live": True,
                     "volume_is_live": volume_available,
                 }
             logger.info("LIVE_ENTRY_MODEL_RECALCULATED | symbol=%s | last_price=%s | stop_loss=%s | entry_low=%s | entry_high=%s | target=%s", self.symbol, (result.get("latest_alert") or {}).get("last_price"), (result.get("latest_alert") or {}).get("stop_loss"), (result.get("latest_alert") or {}).get("entry_zone_low"), (result.get("latest_alert") or {}).get("entry_zone_high"), (result.get("latest_alert") or {}).get("target"))
@@ -476,6 +479,7 @@ class _WaitingCandidateMonitor:
                 result["latest_alert"] = {
                     "last_price": float(price),
                     "last_volume": float(volume) if volume_available else None,
+                    "price_is_live": True,
                     "volume_is_live": volume_available,
                 }
             result["live_monitor_created"] = True
@@ -520,6 +524,8 @@ class _WaitingCandidateMonitor:
                     result["latest_alert"] = (
                         alert.to_dict() if hasattr(alert, "to_dict") else alert
                     )
+                    if isinstance(result["latest_alert"], dict):
+                        result["latest_alert"]["price_is_live"] = True
                 except Exception as exc:
                     logger.exception(
                         "LIVE_RETAINED_SETUP_ENTRY_RECALCULATION_FAILED | symbol=%s",
@@ -544,6 +550,7 @@ class _WaitingCandidateMonitor:
         result["latest_alert"] = {
             "last_price": float(price),
             "last_volume": float(volume) if volume_available else None,
+            "price_is_live": True,
             "volume_is_live": volume_available,
         }
         result["live_monitor_created"] = True
