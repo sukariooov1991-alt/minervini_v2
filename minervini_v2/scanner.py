@@ -11,6 +11,19 @@ from typing import Any, Callable, Dict, Optional
 
 import pandas as pd
 
+from minervini_v2.analysis import (
+    evaluate_stock,
+    create_live_monitor,
+    calculate_entry_alert,
+)
+from minervini_v2.analysis.entry_alerts import _merge_live_bar
+from minervini_v2.analysis.trend_template import check_trend_template
+from minervini_v2.data import (
+    sync_symbol,
+    LongbridgeLiveProvider,
+)
+from minervini_v2.data.market_time import session_for_time, next_trading_day, now_et
+
 logger = logging.getLogger("minervini_v2.scanner")
 if not logger.handlers:
     _handler = logging.StreamHandler()
@@ -24,18 +37,7 @@ if not logger.handlers:
 logger.setLevel(logging.INFO)
 logger.propagate = False
 
-from minervini_v2.analysis import (
-    evaluate_stock,
-    create_live_monitor,
-    calculate_entry_alert,
-)
-from minervini_v2.analysis.entry_alerts import _merge_live_bar
-from minervini_v2.analysis.trend_template import check_trend_template
-from minervini_v2.data import (
-    sync_symbol,
-    LongbridgeLiveProvider,
-)
-from minervini_v2.data.market_time import session_for_time, next_trading_day, now_et
+
 
 
 def _build_entry_kwargs(result: Dict[str, Any]) -> Dict[str, Any]:
