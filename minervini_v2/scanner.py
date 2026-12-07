@@ -61,7 +61,7 @@ def _build_entry_kwargs(result: Dict[str, Any]) -> Dict[str, Any]:
 
 
 class _WaitingCandidateMonitor:
-    """Re-evaluate a Trend Template candidate on each Longbridge quote push."""
+    """Monitor every scanned card and refresh setup checks on Longbridge quote pushes."""
 
     def __init__(self, scanner: "MinerviniScanner", symbol: str, historical_df: pd.DataFrame):
         self.scanner = scanner
@@ -505,7 +505,7 @@ class MinerviniScanner:
         if not subscribe:
             return False
 
-        # Synchronize all currently eligible monitors through one shared
+        # Synchronize all currently registered monitors through one shared
         # QuoteContext. subscribe_many sends only newly pending symbols, so
         # already-subscribed cards are never subscribed twice.
         symbols_to_subscribe = list(self.live_monitors.keys())
