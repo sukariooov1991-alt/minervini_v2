@@ -1,4 +1,6 @@
 from concurrent.futures import Future
+import subprocess
+import sys
 from datetime import date, datetime
 from zoneinfo import ZoneInfo
 
@@ -934,3 +936,17 @@ def test_weekly_accumulation_requires_the_full_reference_window(monkeypatch):
     assert result["status"] == "INSUFFICIENT_DATA"
     assert result["daily"]["available"] is True
     assert result["weekly"]["available"] is False
+
+
+
+def test_package_import_does_not_eagerly_import_scanner():
+    subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            "import sys, minervini_v2; assert 'minervini_v2.scanner' not in sys.modules",
+        ],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
