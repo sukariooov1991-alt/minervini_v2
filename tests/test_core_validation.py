@@ -670,7 +670,8 @@ def test_candidate_monitor_schedules_official_daily_refresh_without_promoting_pa
         "live_monitor_subscribed": True,
     }
     monitor = _WaitingCandidateMonitor(scanner, "TEST", frame)
-    monitor.current_session_date = pd.Timestamp("2024-01-02")
+    next_date = frame.index[-1] + pd.offsets.BDay(1)
+    monitor.current_session_date = frame.index[-1]
     monitor.current_session = "REGULAR"
     future = Future()
     scheduled = []
@@ -687,7 +688,7 @@ def test_candidate_monitor_schedules_official_daily_refresh_without_promoting_pa
     )
 
     monitor.update_live(
-        timestamp=datetime(2024, 1, 3, 15, 0, tzinfo=ZoneInfo("UTC")),
+        timestamp=datetime(next_date.year, next_date.month, next_date.day, 15, 0, tzinfo=ZoneInfo("UTC")),
         price=105.0,
         high=106.0,
         low=104.0,
@@ -699,6 +700,6 @@ def test_candidate_monitor_schedules_official_daily_refresh_without_promoting_pa
 
     assert scheduled == ["TEST"]
     assert monitor.base_df.equals(frame)
-    assert monitor.current_df.index.max() == pd.Timestamp("2024-01-03")
+    assert monitor.current_df.index.max() == next_date
     assert monitor.daily_refresh_future is future
     scanner.close()
