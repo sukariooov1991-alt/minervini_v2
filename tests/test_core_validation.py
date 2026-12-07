@@ -1055,3 +1055,31 @@ def test_failed_repeat_yahoo_search_preserves_existing_history_backed_monitor(mo
     assert scanner.longbridge.get_monitor("TEST") is existing
     scanner.close()
 
+def test_card_distinguishes_subscription_acceptance_from_first_live_quote():
+    frame = _ohlcv(pd.Series([100.0 + i * 0.1 for i in range(300)]))
+    scanner = MinerviniScanner()
+    scanner._stock_data["TEST"] = frame
+    scanner.results["TEST"] = {
+        "symbol": "TEST",
+        "stage": "WAITING",
+        "stage1": {"passed": True},
+        "stage2": {"passed": True},
+        "trend_template": {"passed": True, "score": 7, "score_text": "7/7", "criteria": {}},
+        "live_monitor_created": True,
+        "live_monitor_subscribed": True,
+    }
+
+    waiting = scanner.build_card_for_symbol("TEST")
+    assert waiting["live_quote_received"] is False
+    assert "بانتظار أول سعر" in waiting["status_label"]
+
+    scanner.results["TEST"]["latest_alert"] = {
+        "last_price": 105.0,
+        "last_volume": 2_000_000.0,
+        "volume_is_live": True,
+    }
+    received = scanner.build_card_for_symbol("TEST")
+    assert received["live_quote_received"] is True
+    assert received["status_label"] == "مراقبة لحظية"
+    scanner.close()
+
