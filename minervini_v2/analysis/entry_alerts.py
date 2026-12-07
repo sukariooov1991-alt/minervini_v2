@@ -431,6 +431,7 @@ class LiveEntryAlertMonitor:
         )
         if reset_base:
             self.base_df = self.last_regular_df.copy()
+            self.historical_df = self.last_regular_df.copy()
         self.current_session_date = ts
         self.current_session = session
 
