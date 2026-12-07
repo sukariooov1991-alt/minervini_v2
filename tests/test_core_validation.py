@@ -17,6 +17,7 @@ from minervini_v2.analysis import pipeline
 from types import SimpleNamespace
 from minervini_v2.data.yahoo_provider import _yahoo_symbol, _flatten_yahoo_columns, fetch_yahoo
 from minervini_v2.data.longbridge_provider import LongbridgeLiveProvider
+from minervini_v2.server import _should_auto_monitor
 from minervini_v2.data.market_time import (
     is_early_close,
     is_holiday,
@@ -703,3 +704,68 @@ def test_candidate_monitor_schedules_official_daily_refresh_without_promoting_pa
     assert monitor.current_df.index.max() == next_date
     assert monitor.daily_refresh_future is future
     scanner.close()
+
+
+@pytest.mark.parametrize(
+    "result, expected",
+    [
+        (
+            {
+                "stage": "WAITING",
+                "stage1": {"passed": True},
+                "stage2": {"passed": True},
+                "trend_template": {"passed": True, "score": 7, "total_criteria": 7},
+            },
+            True,
+        ),
+        (
+            {
+                "stage": "READY_FOR_LIVE_MONITORING",
+                "stage1": {"passed": True},
+                "stage2": {"passed": True},
+                "trend_template": {"passed": True, "score": 7, "total_criteria": 7},
+            },
+            True,
+        ),
+        (
+            {
+                "stage": "STAGE1_NOT_CONFIRMED",
+                "stage1": {"passed": False},
+                "stage2": {"passed": False},
+                "trend_template": {"passed": False, "score": 0, "total_criteria": 7},
+            },
+            False,
+        ),
+        (
+            {
+                "stage": "STAGE2_NOT_CONFIRMED",
+                "stage1": {"passed": True},
+                "stage2": {"passed": False},
+                "trend_template": {"passed": False, "score": 0, "total_criteria": 7},
+            },
+            False,
+        ),
+        (
+            {
+                "stage": "TREND_TEMPLATE_FAILED",
+                "stage1": {"passed": True},
+                "stage2": {"passed": True},
+                "trend_template": {"passed": False, "score": 6, "total_criteria": 7},
+            },
+            False,
+        ),
+        (
+            {
+                "stage": "WAITING",
+                "stage1": {"passed": True},
+                "stage2": {"passed": True},
+                "trend_template": {"passed": True, "score": 6, "total_criteria": 7},
+            },
+            False,
+        ),
+    ],
+)
+def test_automatic_monitoring_starts_only_after_stage1_stage2_and_seven_trend_rules(
+    result, expected
+):
+    assert _should_auto_monitor(result) is expected
