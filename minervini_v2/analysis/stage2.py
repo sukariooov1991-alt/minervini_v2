@@ -13,7 +13,11 @@ from typing import Any, Dict
 import numpy as np
 import pandas as pd
 
-from minervini_v2.data.market_time import current_trading_week_is_complete, today_et
+from minervini_v2.data.market_time import (
+    current_trading_week_is_complete,
+    last_trading_day_of_week,
+    today_et,
+)
 
 
 def _normalize_close(df: pd.DataFrame) -> pd.DataFrame:
@@ -82,9 +86,21 @@ def check_stage2(
     # supplied completed history for the weekly average, while retaining the
     # latest live price from df for the price-vs-average/resistance tests.
     current_date = today_et()
+    current_week_friday = current_date + timedelta(days=4 - current_date.weekday())
     if not current_trading_week_is_complete():
-        current_week_friday = current_date + timedelta(days=4 - current_date.weekday())
         weekly_close = weekly_close[weekly_close.index < pd.Timestamp(current_week_friday)]
+    else:
+        # Do not treat Thursday's close as Friday's completed weekly close
+        # merely because the calendar week has ended; require the final
+        # scheduled session's daily candle to be present in the history.
+        expected_last_session = last_trading_day_of_week(current_date)
+        if (
+            expected_last_session is not None
+            and not weekly_close.empty
+            and weekly_close.index[-1].date() == current_week_friday.date()
+            and weekly_data.index[-1].date() < expected_last_session
+        ):
+            weekly_close = weekly_close[weekly_close.index < pd.Timestamp(current_week_friday)]
     weekly_ma30 = weekly_close.rolling(30, min_periods=30).mean()
 
     if len(weekly_ma30) < 34 or pd.isna(weekly_ma30.iloc[-1]) or pd.isna(weekly_ma30.iloc[-5]):
