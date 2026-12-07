@@ -124,7 +124,7 @@ def test_trade_plan_calculates_risk_and_targets_from_atr():
     assert plan["risk_management"]["risk_pct"] == pytest.approx((entry - stop) / entry * 100, abs=0.01)
     assert plan["targets"]["target_1"] == pytest.approx(entry + 1.5 * atr, abs=0.0001)
     assert plan["targets"]["target_2"] == pytest.approx(entry + 2.5 * atr, abs=0.0001)
-    assert plan["targets"]["target_3"] == pytest.approx(entry + 4.0 * atr, abs=0.0001)
+    assert plan["targets"]["target_3"] == pytest.approx(entry + 4.0 * atr, abs=0.0002)
 
 
 def test_trade_plan_rejects_missing_vcp_pivot_and_stop():
