@@ -20,6 +20,7 @@ def is_configured() -> bool:
 
 def build_candidate_message(symbol: str, result: dict, audit: dict | None = None) -> str:
     stage1 = result.get("stage1") or {}
+    stage2 = result.get("stage2") or {}
     trend = result.get("trend_template") or {}
     vcp = result.get("vcp") or {}
     pullback = result.get("pullback") or {}
@@ -33,6 +34,7 @@ def build_candidate_message(symbol: str, result: dict, audit: dict | None = None
         f"الحالة: {stage}",
         f"المسار: {setup_path}",
         f"Stage 1 — التجميع: {'اجتاز' if stage1.get('passed') else 'لم يجتز'}",
+        f"Stage 2 — الصعود: {'اجتاز' if stage2.get('passed') else 'لم يجتز'}",
         f"Trend Template: {trend.get('score_text') or str(trend.get('score', 'غير متاح')) + '/7'}",
         f"VCP: {vcp.get('pattern_state', 'غير متاح')}",
         f"Pullback: {'نشط' if pullback.get('pullback_active') else 'غير نشط'}",
