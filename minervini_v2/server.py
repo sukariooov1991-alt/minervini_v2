@@ -755,13 +755,29 @@ def create_handler(state: ScannerAppState) -> Callable[..., SimpleHTTPRequestHan
                     # Longbridge. Diagnostic-only cards remain visible but are
                     # not represented as eligible trading candidates.
                     if result.get("stage") not in {"DATA_ERROR", "MARKET_DATA_ERROR", "ANALYSIS_ERROR"}:
+                        logger.info(
+                            "SERVER_LONGBRIDGE_SUBSCRIBE_BEGIN | symbol=%s | stage=%s",
+                            canonical, result.get("stage"),
+                        )
                         try:
-                            state.scanner.start_live_monitoring(canonical, subscribe=True)
+                            subscribed = state.scanner.start_live_monitoring(canonical, subscribe=True)
+                            result = state.scanner.results.get(canonical, result)
+                            result["live_monitor_subscribed"] = bool(subscribed)
+                            if not subscribed:
+                                result["live_monitor_error"] = (
+                                    "Longbridge subscription was not accepted; check provider credentials, market-data permissions, and subscription response."
+                                )
+                            logger.info(
+                                "SERVER_LONGBRIDGE_SUBSCRIBE_RESULT | symbol=%s | accepted=%s | created=%s | error=%s",
+                                canonical, bool(subscribed), result.get("live_monitor_created"),
+                                result.get("live_monitor_error"),
+                            )
                         except Exception as monitor_exc:
+                            result["live_monitor_subscribed"] = False
                             result["live_monitor_error"] = str(monitor_exc)
                             logger.exception(
-                                "تعذر بدء مراقبة Longbridge بعد البحث اليدوي | الرمز: %s",
-                                canonical,
+                                "SERVER_LONGBRIDGE_SUBSCRIBE_FAILED | symbol=%s | error=%s",
+                                canonical, monitor_exc,
                             )
 
                     # Publish every search result, including failed gates and
