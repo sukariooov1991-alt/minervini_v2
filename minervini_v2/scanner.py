@@ -708,6 +708,7 @@ class MinerviniScanner:
             "stage1_base_date": stage1.get("base_date"),
             "stage1_bars_ago": stage1.get("bars_ago"),
             "trend_ok": trend_ok,
+        "institutional_accumulation": item.get("institutional_accumulation") or {},
             "trend_label": "متوافق ✓" if trend_ok else f"{trend.get('score_text') or 'غير مكتمل'}",
             "trend_reason": trend.get("reason"),
             "trend_criteria": trend.get("criteria") or {},
