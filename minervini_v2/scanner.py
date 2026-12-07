@@ -631,8 +631,18 @@ class MinerviniScanner:
         # explicit manual search. If Yahoo is unavailable, quote-only monitoring
         # still subscribes and updates the visible diagnostic card.
         stock_df = self._stock_data.get(canonical)
+        existing_monitor = self.live_monitors.get(canonical)
         if result.get("stage") in {"DATA_ERROR", "MARKET_DATA_ERROR", "ANALYSIS_ERROR"}:
-            monitor = _QuoteOnlyMonitor(canonical)
+            # A failed repeat Yahoo fetch must not downgrade an already-running
+            # history-backed monitor to quote-only mode. Keep recalculating from
+            # its last known completed candles while the live quote stream runs.
+            if (
+                isinstance(existing_monitor, _WaitingCandidateMonitor)
+                and not existing_monitor.base_df.empty
+            ):
+                monitor = existing_monitor
+            else:
+                monitor = _QuoteOnlyMonitor(canonical)
         elif stock_df is None:
             try:
                 stock_df = sync_symbol(canonical)
