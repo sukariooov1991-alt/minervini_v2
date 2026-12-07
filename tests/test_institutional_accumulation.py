@@ -2,7 +2,7 @@ import unittest
 
 import pandas as pd
 
-from minervini_v2.analysis.institutional_accumulation import (
+from minervini_v2.analysis.stage1 import (
     analyze_institutional_accumulation,
 )
 
