@@ -7,7 +7,11 @@ from zoneinfo import ZoneInfo
 import pandas as pd
 import pytest
 
-from minervini_v2.analysis.stage1 import find_prior_stage1_base, evaluate_stage1_accumulation
+from minervini_v2.analysis.stage1 import (
+    find_prior_stage1_base,
+    evaluate_stage1_accumulation,
+    analyze_institutional_accumulation,
+)
 from minervini_v2.analysis.trend_template import check_trend_template
 from minervini_v2.analysis.trade_plan import generate_trade_plan
 from minervini_v2.analysis.entry_alerts import calculate_entry_alert
@@ -950,3 +954,15 @@ def test_package_import_does_not_eagerly_import_scanner():
         capture_output=True,
         text=True,
     )
+
+def test_weekly_accumulation_reports_numeric_reference_window(monkeypatch):
+    import minervini_v2.analysis.stage1 as stage1_module
+
+    monkeypatch.setattr(stage1_module, "current_trading_week_is_complete", lambda: True)
+    frame = _ohlcv(pd.Series([100.0 + i * 0.1 for i in range(600)]))
+    result = analyze_institutional_accumulation(frame)
+
+    assert result["weekly"]["available"] is True
+    assert result["weekly"]["reference_window_weeks"] == 10
+    assert isinstance(result["weekly"]["reference_window_weeks"], int)
+
