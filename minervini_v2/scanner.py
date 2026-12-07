@@ -55,7 +55,10 @@ def _build_entry_kwargs(result: Dict[str, Any]) -> Dict[str, Any]:
                 "vcp_pivot_price": pivot_price,
                 "vcp_stop_price": final_contraction_low,
             }
-        return {"setup_type": "VCP"}
+        # A forming VCP without a defined pivot is not a trade-plan input.
+        # Keep live quote monitoring active, but do not invoke a calculator
+        # that is required to reject an incomplete VCP setup.
+        return {}
     if setup_path == "PULLBACK_PATH":
         return {"setup_type": "PULLBACK"}
     preview_setup_type = result.get("preview_setup_type")
