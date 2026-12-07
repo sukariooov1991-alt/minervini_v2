@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from concurrent.futures import ThreadPoolExecutor
 import math
 import traceback
 import time
@@ -78,9 +79,10 @@ class _WaitingCandidateMonitor:
             self.trend_template = check_trend_template(self.base_df)
         self.entry_monitor = None
         self.entry_monitor_kwargs = None
+        self.daily_refresh_future = None
+        self.daily_refresh_session_date = None
         self.current_session_date = None
         self.current_session = None
-        self.last_regular_df = self.base_df.copy()
         self.current_df = self.base_df
 
     def _refresh_daily_qualification(self) -> None:
@@ -174,10 +176,38 @@ class _WaitingCandidateMonitor:
                 )
             )
         )
+        if self.daily_refresh_future is not None and self.daily_refresh_future.done():
+            completed_future = self.daily_refresh_future
+            self.daily_refresh_future = None
+            try:
+                refreshed_df = completed_future.result()
+                if refreshed_df is not None and not refreshed_df.empty and not refreshed_df.equals(self.base_df):
+                    self.base_df = refreshed_df.copy().sort_index()
+                    self.historical_df = self.base_df.copy()
+                    # Entry models must be rebuilt from the completed daily
+                    # candles, never from the previous session's partial live bar.
+                    self.entry_monitor = None
+                    self.entry_monitor_kwargs = None
+                    self._refresh_daily_qualification()
+                    logger.info(
+                        "LIVE_MONITOR_COMPLETED_DAILY_CANDLES_APPLIED | symbol=%s | bars=%d | latest=%s",
+                        self.symbol, len(self.base_df), self.base_df.index.max(),
+                    )
+            except Exception:
+                logger.exception(
+                    "LIVE_MONITOR_COMPLETED_DAILY_REFRESH_FAILED | symbol=%s",
+                    self.symbol,
+                )
+
         if reset_base:
-            self.base_df = self.last_regular_df.copy()
-            self.historical_df = self.last_regular_df.copy()
-            self._refresh_daily_qualification()
+            # Fetch the newly completed Yahoo daily candle asynchronously.
+            # Never promote an intraday Longbridge partial bar to a completed
+            # daily candle for Stage 1 / Trend Template qualification.
+            self.entry_monitor = None
+            self.entry_monitor_kwargs = None
+            if self.daily_refresh_session_date != session_date:
+                self.daily_refresh_session_date = session_date
+                self.daily_refresh_future = self.scanner._schedule_daily_refresh(self.symbol)
 
         self.current_session_date = session_date
         self.current_session = market_session
@@ -194,9 +224,6 @@ class _WaitingCandidateMonitor:
             float(volume),
         )
         self.current_df = combined
-        if market_session == "REGULAR":
-            self.last_regular_df = combined.copy()
-
         logger.info("LIVE_MONITOR_REEVALUATION_START | symbol=%s | price=%.6f | high=%.6f | low=%.6f | volume=%.0f | quote_time=%s | bars=%d", self.symbol, float(price), float(high), float(low), float(volume), timestamp, len(combined))
         previous_result = self.scanner.results.get(self.symbol) or {}
         result = evaluate_stock(
@@ -314,6 +341,9 @@ class MinerviniScanner:
         self.on_result: Optional[Callable[[str, Dict[str, Any]], None]] = None
         self.on_live_alert: Optional[Callable[[str, object], None]] = None
         self.longbridge = LongbridgeLiveProvider(on_alert=self._handle_live_alert)
+        self._daily_refresh_executor = ThreadPoolExecutor(
+            max_workers=2, thread_name_prefix="daily-candle-refresh"
+        )
     @staticmethod
     def _canonical_symbol(symbol: str) -> str:
         return LongbridgeLiveProvider.canonical_symbol(symbol)
@@ -338,6 +368,10 @@ class MinerviniScanner:
                 self.on_live_alert(canonical, alert_or_result)
             except Exception:
                 logger.exception("SCANNER_LIVE_ALERT_CALLBACK_FAILED | symbol=%s", canonical)
+
+    def _schedule_daily_refresh(self, symbol: str):
+        """Fetch completed daily candles without blocking the quote callback."""
+        return self._daily_refresh_executor.submit(sync_symbol, symbol)
 
     def load_market_data(self) -> pd.DataFrame:
         self.index_df = sync_symbol(self.index_symbol)
@@ -850,3 +884,4 @@ class MinerviniScanner:
     def close(self) -> None:
         self.longbridge.close()
         self.live_monitors.clear()
+        self._daily_refresh_executor.shutdown(wait=False, cancel_futures=True)
