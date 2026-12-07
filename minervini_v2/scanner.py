@@ -496,7 +496,10 @@ class MinerviniScanner:
                 stock_df=stock_df,
                 index_df=self.index_df,
                 breadth_pct=self.breadth_pct,
-                market_session=session_for_time(now_et()),
+                # This input contains completed historical daily candles only.
+                # Live-session restrictions are applied later by the quote
+                # monitor, which knows when its current bar is partial.
+                market_session="CLOSED",
             )
         except Exception as exc:
             logger.error(
@@ -610,7 +613,9 @@ class MinerviniScanner:
         # explicit manual search. If Yahoo is unavailable, quote-only monitoring
         # still subscribes and updates the visible diagnostic card.
         stock_df = self._stock_data.get(canonical)
-        if stock_df is None:
+        if result.get("stage") in {"DATA_ERROR", "MARKET_DATA_ERROR", "ANALYSIS_ERROR"}:
+            monitor = _QuoteOnlyMonitor(canonical)
+        elif stock_df is None:
             try:
                 stock_df = sync_symbol(canonical)
                 self._stock_data[canonical] = stock_df
