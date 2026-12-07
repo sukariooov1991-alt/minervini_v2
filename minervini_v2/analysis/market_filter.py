@@ -13,6 +13,7 @@ Implements the user's supplied reference:
 - Market state is diagnostic/warning-only; it never gates a stock card.
 """
 
+import numpy as np
 import pandas as pd
 
 
@@ -33,6 +34,11 @@ def count_distribution_days(index_df: pd.DataFrame, lookback: int = 25) -> int:
     recent = _prepare_df(index_df).tail(lookback + 1)
     close = pd.to_numeric(recent["close"], errors="coerce")
     volume = pd.to_numeric(recent["volume"], errors="coerce")
+    finite = np.isfinite(close.to_numpy(dtype=float)) & np.isfinite(
+        volume.to_numpy(dtype=float)
+    )
+    close = close[finite]
+    volume = volume[finite]
     distribution = (close < close.shift(1)) & (volume > volume.shift(1))
     return int(distribution.fillna(False).iloc[1:].sum())
 
@@ -74,6 +80,8 @@ def check_market_regime(
     for column in required:
         clean[column] = pd.to_numeric(clean[column], errors="coerce")
     clean = clean.dropna(subset=list(required))
+    finite_mask = np.isfinite(clean[list(required)].to_numpy(dtype=float)).all(axis=1)
+    clean = clean.loc[finite_mask]
     if len(clean) < 260:
         result["reasons"].append("insufficient valid OHLCV index bars")
         return result
@@ -103,7 +111,11 @@ def check_market_regime(
         and current_volume > previous_volume
     )
 
-    breadth_available = breadth_pct is not None and pd.notna(breadth_pct)
+    breadth_available = (
+        breadth_pct is not None
+        and pd.notna(breadth_pct)
+        and np.isfinite(float(breadth_pct))
+    )
     breadth_ok = (
         float(breadth_pct) >= min_breadth_pct
         if breadth_available else None
