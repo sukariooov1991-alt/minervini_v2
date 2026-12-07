@@ -1144,6 +1144,11 @@
             "يلزم توفر 252 شمعة يومية على الأقل؛ المتوفر حالياً $1 شمعة."],
           [/Stage 1 is not confirmed/gi, "لم يتم تأكيد التجميع وبناء القاعدة بعد."],
           [/Stage 1 accumulation\/base is not confirmed\./gi, "لم يتم تأكيد التجميع وبناء القاعدة بعد."],
+          [/A confirmed Stage 1 base with resistance is required for Stage 2\./gi, "يلزم تأكيد قاعدة المرحلة الأولى ومستوى مقاومتها قبل فحص مرحلة الصعود."],
+          [/At least 34 weekly observations are required to calculate the 30-week average and compare its slope over four weeks\./gi, "يلزم توفر 34 أسبوعاً مكتملاً لحساب متوسط 30 أسبوعاً ومقارنة ميله خلال أربعة أسابيع."],
+          [/Stage 1 base resistance is missing or invalid\./gi, "مستوى مقاومة قاعدة المرحلة الأولى مفقود أو غير صالح."],
+          [/Stage 2 confirmed: price is above a rising 30-week average and has broken above the prior Stage 1 base resistance\./gi, "مرحلة الصعود مؤكدة: السعر أعلى من متوسط 30 أسبوعاً صاعد واخترق مقاومة قاعدة المرحلة الأولى."],
+          [/Stage 2 is not yet confirmed; one or more independent Weinstein conditions have not been met\./gi, "لم تتأكد مرحلة الصعود بعد؛ لم يتحقق شرط واحد أو أكثر من شروط واينستين."],
           [/Trend Template score is (\d+)\/(\d+); all seven existing criteria are required\./gi, "نتيجة شروط الاتجاه الصاعد: $1 من $2."],
           [/VCP reference conditions not all satisfied:/gi, "لم تكتمل شروط نموذج الانكماش السعري (VCP):"],
           [/All five VCP reference conditions passed, including breakout\./gi, "اجتازت جميع شروط نموذج الانكماش السعري، بما فيها الاختراق."],
@@ -1166,6 +1171,9 @@
           "ma200_trending_up_for_at_least_one_month": "متوسط 200 صاعد منذ شهر",
           "flat_200": "استقرار متوسط 200",
           "sideways_base": "تماسك السعر داخل القاعدة",
+          "price_above_30_week_ma": "السعر أعلى من متوسط 30 أسبوعاً",
+          "30_week_ma_rising": "متوسط 30 أسبوعاً في اتجاه صاعد",
+          "price_above_stage1_base_resistance": "السعر أعلى من مقاومة قاعدة التجميع",
           "quiet_volume": "انخفاض حجم التداول داخل القاعدة",
           "2_ma150_above_ma200": "متوسط 150 أعلى من متوسط 200",
           "3_ma200_trending_up_for_at_least_one_month": "متوسط 200 في اتجاه صاعد منذ شهر",
@@ -1190,6 +1198,7 @@
         });
         text = text
           .replaceAll("Stage 1", "مرحلة التجميع وبناء القاعدة")
+          .replaceAll("Stage 2", "مرحلة الصعود")
           .replaceAll("Trend Template", "شروط الاتجاه الصاعد")
           .replaceAll("Pullback", "التراجع")
           .replaceAll("VCP", "الانكماش السعري");
@@ -1275,7 +1284,10 @@
         appendChecks("Stage 2: مرحلة الصعود", item.stage2_conditions);
         const stage2Ma = item.stage2_moving_averages || {};
         if (stage2Ma.ma30_week != null) {
-          diagnosticChecks.push(`متوسط 30 أسبوعاً: ${formatPrice(stage2Ma.ma30_week)} — ${stage2Ma.ma30_week_rising ? "صاعد" : "غير صاعد"}`);
+          diagnosticChecks.push(`متوسط 30 أسبوعاً مكتملاً: ${formatPrice(stage2Ma.ma30_week)} — ${stage2Ma.ma30_week_rising ? "صاعد" : "غير صاعد"}`);
+        }
+        if (item.stage2_base_resistance != null) {
+          diagnosticChecks.push(`مقاومة قاعدة التجميع السابقة: ${formatPrice(item.stage2_base_resistance)}`);
         }
         const accumulation = item.stage1_accumulation || {};
         if (accumulation.status === "INSUFFICIENT_DATA") {
