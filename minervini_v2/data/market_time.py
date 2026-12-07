@@ -20,6 +20,33 @@ def today_et() -> date:
     return now_et().date()
 
 
+def current_trading_week_is_complete(value: Optional[datetime] = None) -> bool:
+    """Return whether the current W-FRI bucket contains all trading sessions.
+
+    A week is complete after its final scheduled trading session closes. This
+    also handles exchange holidays and early closes, rather than assuming that
+    every Friday is a regular 16:00 ET session.
+    """
+    current = value or now_et()
+    if current.tzinfo is None:
+        current = current.replace(tzinfo=ET)
+    else:
+        current = current.astimezone(ET)
+
+    current_date = current.date()
+    week_friday = current_date + timedelta(days=4 - current_date.weekday())
+
+    if is_trading_day(current_date) and current.time() < regular_close_time(current_date):
+        return False
+
+    next_date = current_date + timedelta(days=1)
+    while next_date <= week_friday:
+        if is_trading_day(next_date):
+            return False
+        next_date += timedelta(days=1)
+    return True
+
+
 TRADING_WEEKDAYS = frozenset({0, 1, 2, 3, 4})
 
 
