@@ -15,6 +15,7 @@ import struct
 import sys
 import threading
 import traceback
+from http import HTTPStatus
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any, Callable, Dict, Optional, Set
 from urllib.parse import urlsplit
