@@ -140,6 +140,7 @@ class _WaitingCandidateMonitor:
         if float(high) < float(low):
             raise ValueError("Live candidate high cannot be lower than low")
 
+        volume_available = bool(kwargs.get("volume_available", True))
         session_date = self._session_date(timestamp)
         if isinstance(timestamp, (int, float)):
             local_stamp = pd.to_datetime(timestamp, unit="s", utc=True)
@@ -234,6 +235,7 @@ class _WaitingCandidateMonitor:
                 volume=volume,
                 open_price=open_value,
                 session=market_session,
+                volume_available=volume_available,
             )
             result["latest_alert"] = alert.to_dict() if hasattr(alert, "to_dict") else alert
             logger.info("LIVE_ENTRY_MODEL_RECALCULATED | symbol=%s | last_price=%s | stop_loss=%s | entry_low=%s | entry_high=%s | target=%s", self.symbol, (result.get("latest_alert") or {}).get("last_price"), (result.get("latest_alert") or {}).get("stop_loss"), (result.get("latest_alert") or {}).get("entry_zone_low"), (result.get("latest_alert") or {}).get("entry_zone_high"), (result.get("latest_alert") or {}).get("target"))
@@ -248,6 +250,7 @@ class _WaitingCandidateMonitor:
                 alert = calculate_entry_alert(
                     df=combined,
                     symbol=self.symbol,
+                    volume_is_live=volume_available,
                     **entry_kwargs,
                 )
                 result["latest_alert"] = alert.to_dict()
@@ -255,11 +258,20 @@ class _WaitingCandidateMonitor:
             else:
                 result["latest_alert"] = {
                     "last_price": float(price),
-                    "last_volume": float(volume),
+                    "last_volume": float(volume) if volume_available else None,
+                    "volume_is_live": volume_available,
                 }
             result["live_monitor_created"] = True
             return result
 
+        # Even when an earlier daily gate fails, keep the card price live.
+        # The failed gate changes eligibility, never the quote subscription.
+        result["latest_alert"] = {
+            "last_price": float(price),
+            "last_volume": float(volume) if volume_available else None,
+            "volume_is_live": volume_available,
+        }
+        result["live_monitor_created"] = True
         return result
 
 
