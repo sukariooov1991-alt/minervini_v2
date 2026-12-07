@@ -50,19 +50,8 @@ WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 
 
 def _should_auto_monitor(result: Dict[str, Any]) -> bool:
-    """Only subscribe cards after all three daily qualification gates pass."""
-    if result.get("stage") not in {"WAITING", "READY_FOR_LIVE_MONITORING"}:
-        return False
-    stage1 = result.get("stage1") or {}
-    stage2 = result.get("stage2") or {}
-    trend = result.get("trend_template") or {}
-    return (
-        stage1.get("passed") is True
-        and stage2.get("passed") is True
-        and trend.get("passed") is True
-        and trend.get("total_criteria", 7) == 7
-        and trend.get("score", 7) == 7
-    )
+    """Every visible manual-search card receives live market data, regardless of filters."""
+    return isinstance(result, dict) and bool(result.get("symbol"))
 
 
 class WebSocketHub:
@@ -731,9 +720,10 @@ def create_handler(state: ScannerAppState) -> Callable[..., SimpleHTTPRequestHan
                     canonical = state.scanner._canonical_symbol(symbol)
                     result = state.scanner.scan_symbol(canonical)
 
-                    # Manual search remains the only entry point. Start Longbridge
-                    # monitoring only after Stage 1, Stage 2 and all seven Trend
-                    # Template rules pass; VCP/Pullback are then monitored live.
+                    # Card visibility and strategy qualification are independent.
+                    # Every manually searched symbol that produces a card must
+                    # receive Longbridge price/volume updates, even when any
+                    # analysis filter fails.
                     if _should_auto_monitor(result):
                         logger.info(
                             "SERVER_LONGBRIDGE_AUTO_MONITOR_BEGIN | symbol=%s | stage=%s | stage1=%s | stage2=%s | trend=%s/7",
@@ -762,16 +752,6 @@ def create_handler(state: ScannerAppState) -> Callable[..., SimpleHTTPRequestHan
                                 "SERVER_LONGBRIDGE_AUTO_MONITOR_FAILED | symbol=%s | error=%s",
                                 canonical, monitor_exc,
                             )
-                    elif canonical in state.scanner.live_monitors:
-                        # A fresh manual search can revoke qualification. Do not
-                        # leave a formerly eligible symbol subscribed indefinitely.
-                        logger.info(
-                            "SERVER_LONGBRIDGE_AUTO_MONITOR_NOT_ELIGIBLE | symbol=%s | stage=%s",
-                            canonical, result.get("stage"),
-                        )
-                        state.scanner.stop_live_monitoring(canonical)
-                        result = state.scanner.results.get(canonical, result)
-
                     # Publish every search result, including failed gates and
                     # provider/analysis errors, so the user can see diagnostics.
                     state._publish_symbol_update(canonical)
