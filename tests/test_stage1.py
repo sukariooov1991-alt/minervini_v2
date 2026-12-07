@@ -24,6 +24,29 @@ class Stage1ReferenceTests(unittest.TestCase):
         self.assertEqual(result["status"], "INSUFFICIENT_DATA")
         self.assertIn("516 bars", result["reason"])
 
+
+    def test_stage1_price_base_is_not_rejected_by_volume_comparison(self):
+        index = pd.date_range("2025-01-01", periods=600, freq="B")
+        frame = pd.DataFrame(
+            {
+                "open": [99.5] * 600,
+                "high": [100.5] * 600,
+                "low": [99.5] * 600,
+                "close": [100.0] * 600,
+                "volume": [1000.0] * 600,
+            },
+            index=index,
+        )
+
+        result = find_prior_stage1_base(frame)
+
+        self.assertTrue(result["passed"], result["reason"])
+        self.assertFalse(result["conditions"]["quiet_volume"])
+        self.assertEqual(
+            result["volume_context"]["qualification_role"],
+            "diagnostic_only",
+        )
+
     def test_stage1_uses_rolling_volume_averages_including_candidate_day(self):
         index = pd.date_range("2025-01-01", periods=600, freq="B")
         volume = [2000.0] * 350 + [800.0] * 250
