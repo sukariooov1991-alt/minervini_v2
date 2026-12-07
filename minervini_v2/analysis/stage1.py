@@ -13,7 +13,11 @@ from typing import Any, Dict
 import numpy as np
 import pandas as pd
 
-from minervini_v2.data.market_time import current_trading_week_is_complete, today_et
+from minervini_v2.data.market_time import (
+    current_trading_week_is_complete,
+    last_trading_day_of_week,
+    today_et,
+)
 
 
 def _prepare_ohlcv(df: pd.DataFrame) -> pd.DataFrame:
@@ -315,9 +319,21 @@ def analyze_institutional_accumulation(
     weekly = data.resample("W-FRI").agg(
         {"close": "last", "volume": "sum"}
     ).dropna()
+    today = today_et()
+    current_week_end = today + pd.Timedelta(days=4 - today.weekday())
     if not current_trading_week_is_complete():
-        current_week_end = today_et() + pd.Timedelta(days=4 - today_et().weekday())
         weekly = weekly[weekly.index < pd.Timestamp(current_week_end)]
+    else:
+        # Calendar close alone is insufficient if Yahoo has not supplied the
+        # final scheduled session's candle for the just-completed week.
+        expected_last_session = last_trading_day_of_week(today)
+        if (
+            expected_last_session is not None
+            and not weekly.empty
+            and weekly.index[-1].date() == current_week_end.date()
+            and data.index[-1].date() < expected_last_session
+        ):
+            weekly = weekly[weekly.index < pd.Timestamp(current_week_end)]
     weekly_reference = weekly["volume"].shift(1).rolling(
         weekly_window, min_periods=weekly_window
     ).mean()
