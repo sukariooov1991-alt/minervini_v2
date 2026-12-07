@@ -708,7 +708,11 @@ class MinerviniScanner:
             "stage1_ok": bool(stage1.get("passed")),
             "stage1_label": "التجميع مؤكد ✓" if stage1.get("passed") else ("بيانات غير كافية" if stage1.get("base_status") == "INSUFFICIENT_DATA" or (stage1.get("institutional_accumulation") or {}).get("status") == "INSUFFICIENT_DATA" else "التجميع غير مؤكد"),
             "stage1_reason": stage1.get("reason"),
-            "stage1_conditions": stage1.get("conditions") or {},
+            "stage1_conditions": {
+                key: value
+                for key, value in (stage1.get("conditions") or {}).items()
+                if key in {"flat_200", "sideways_base"}
+            },
             "stage1_accumulation": stage1.get("institutional_accumulation") or {},
             "stage2_ok": bool(stage2.get("passed")),
             "stage2_evaluated": item.get("stage2") is not None,
