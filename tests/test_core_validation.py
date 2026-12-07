@@ -1213,6 +1213,7 @@ def test_confirmed_vcp_path_survives_after_hours_and_entry_model_keeps_updating(
         "trend_template": {"passed": True, "score": 7, "total_criteria": 7},
         "vcp": confirmed_vcp,
         "setup_candidates": [{"path": "VCP_PATH"}],
+        "gemini_audit": {"status": "MATCH"},
         "live_monitor_created": True,
         "live_monitor_subscribed": True,
     }
@@ -1272,6 +1273,7 @@ def test_confirmed_vcp_path_survives_after_hours_and_entry_model_keeps_updating(
     assert result["stage"] == "READY_FOR_LIVE_MONITORING"
     assert result["setup_path"] == "VCP_PATH"
     assert result["vcp"]["pattern_state"] == "BREAKOUT_CONFIRMED"
+    assert result["gemini_audit"] == {"status": "MATCH"}
     assert result["latest_alert"]["last_price"] == 159.5
     assert created["setup_type"] == "VCP"
     scanner.close()
