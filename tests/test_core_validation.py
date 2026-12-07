@@ -7,6 +7,7 @@ import pytest
 from minervini_v2.analysis.stage1 import find_prior_stage1_base, evaluate_stage1_accumulation
 from minervini_v2.analysis.trend_template import check_trend_template
 from minervini_v2.analysis.trade_plan import generate_trade_plan
+from minervini_v2.analysis.entry_alerts import calculate_entry_alert
 from minervini_v2.analysis.vcp import analyze_vcp, vcp_path_passed
 from minervini_v2.analysis.pullback import detect_pullback
 from minervini_v2.analysis import pipeline
@@ -545,3 +546,32 @@ def test_longbridge_subscription_respects_500_symbol_batch_cap(monkeypatch):
     assert len(context.batches) == 1
     assert len(context.batches[0][0]) == 500
     assert len(provider._subscribed_symbols) == 500
+
+
+def test_entry_alert_requires_live_volume_for_volume_confirmation():
+    rows = 60
+    frame = pd.DataFrame(
+        {
+            "open": [100.0] * rows,
+            "high": [101.0] * rows,
+            "low": [99.0] * rows,
+            "close": [100.0] * rows,
+            "volume": [1_000_000.0] * rows,
+        },
+        index=pd.date_range("2024-01-01", periods=rows, freq="B"),
+    )
+    frame.iloc[-1, frame.columns.get_loc("open")] = 105.0
+    frame.iloc[-1, frame.columns.get_loc("high")] = 111.0
+    frame.iloc[-1, frame.columns.get_loc("low")] = 99.0
+    frame.iloc[-1, frame.columns.get_loc("close")] = 110.0
+    frame.iloc[-1, frame.columns.get_loc("volume")] = 2_000_000.0
+
+    historical_only = calculate_entry_alert(
+        frame, setup_type="PULLBACK", market_session="REGULAR", volume_is_live=False
+    )
+    live = calculate_entry_alert(
+        frame, setup_type="PULLBACK", market_session="REGULAR", volume_is_live=True
+    )
+    assert historical_only.breakout_volume_ratio == pytest.approx(2.0)
+    assert historical_only.volume_confirmed is False
+    assert live.volume_confirmed is True
