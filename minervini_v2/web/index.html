@@ -1249,7 +1249,8 @@
         const trendEvaluated = item.trend_evaluated === true;
         const trendHasCriteria = trendChecks.length === 7;
         const tBadgeCls = `mini-badge ${trendOk ? "ok" : trendEvaluated && trendHasCriteria ? "no" : "wait"}`;
-        const tBadgeTxt = trendEvaluated && trendHasCriteria ? `${trendPassedCount}/${trendTotalCount} — ${trendOk ? "اجتاز ✓" : "لم يجتز"}` : trendEvaluated ? "بيانات غير كافية" : "بانتظار اجتياز التجميع";
+        const trendWaitingText = stage2Ok ? "بانتظار تقييم شروط الاتجاه" : stage1Ok ? "بانتظار اجتياز مرحلة الصعود" : "بانتظار اجتياز التجميع";
+        const tBadgeTxt = trendEvaluated && trendHasCriteria ? `${trendPassedCount}/${trendTotalCount} — ${trendOk ? "اجتاز ✓" : "لم يجتز"}` : trendEvaluated ? "بيانات غير كافية" : trendWaitingText;
         if (refs.cTrendBadge.className !== tBadgeCls) refs.cTrendBadge.className = tBadgeCls;
         if (refs.cTrendBadge.textContent !== tBadgeTxt) refs.cTrendBadge.textContent = tBadgeTxt;
 
