@@ -155,14 +155,14 @@ def evaluate_stock(
         return result
 
     logger.info(
-        "DAILY_QUALIFICATION_PASSED | symbol=%s | stage1_base_date=%s | stage1_bars_ago=%s | stage2_score=%s | trend_score=%s",
+        "DAILY_QUALIFICATION_PASSED | symbol=%s | stage1_base_date=%s | stage1_bars_ago=%s | trend_score=%s",
         symbol,
         stage1.get("base_date"),
         stage1.get("bars_ago"),
         trend.get("score_text"),
     )
 
-    # 4) Only after all three preceding gates pass, evaluate the two entry paths.
+    # 3) Only after both preceding filters pass, evaluate the two entry paths.
     regular_session = (
         market_session is None or str(market_session).upper() == "REGULAR"
     )
