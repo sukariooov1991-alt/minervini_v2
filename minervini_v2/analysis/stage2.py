@@ -40,6 +40,7 @@ def _normalize_close(df: pd.DataFrame) -> pd.DataFrame:
 def check_stage2(
     df: pd.DataFrame,
     stage1_result: Dict[str, Any],
+    weekly_history_df: pd.DataFrame | None = None,
 ) -> Dict[str, Any]:
     """Check the three independent Stage 2 conditions.
 
@@ -69,10 +70,14 @@ def check_stage2(
             "reason": "A confirmed Stage 1 base with resistance is required for Stage 2.",
         }
 
-    weekly_close = data["close"].resample("W-FRI").last().dropna()
-    # A daily/live row from the current calendar week is not a completed
-    # Weinstein weekly close. Keep the current quote for the price test,
-    # but calculate the 30-week average and its slope from completed weeks.
+    weekly_data = (
+        _normalize_close(weekly_history_df)
+        if weekly_history_df is not None else data
+    )
+    weekly_close = weekly_data["close"].resample("W-FRI").last().dropna()
+    # A live quote may replace today's close in df. Use the separately
+    # supplied completed history for the weekly average, while retaining the
+    # latest live price from df for the price-vs-average/resistance tests.
     current_date = today_et()
     if not current_trading_week_is_complete():
         current_week_friday = current_date + timedelta(days=4 - current_date.weekday())
