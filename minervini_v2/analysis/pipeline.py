@@ -11,6 +11,7 @@ logger = logging.getLogger("minervini_v2.scanner")
 
 from .trend_template import check_trend_template
 from .stage1 import evaluate_stage1_accumulation
+from .stage2 import check_stage2
 from .vcp import analyze_vcp, vcp_path_passed
 from .pullback import detect_pullback, pullback_path_passed
 from .market_filter import check_market_regime
@@ -82,14 +83,15 @@ def evaluate_stock(
 ) -> Dict[str, Any]:
     """Run the stock filters in their strategy order.
 
-    Stage 1 accumulation/base -> seven-rule Trend Template -> VCP/Pullback.
-    Stage 2 is a broader market phase, not a separate duplicated stock filter.
+    Stage 1 accumulation/base -> independent Weinstein Stage 2 ->
+    seven-rule Minervini Trend Template -> VCP/Pullback.
     The general market assessment remains warning-only.
     """
     result = {
         "symbol": symbol,
         "stage": "UNKNOWN",
         "stage1": None,
+        "stage2": None,
         "trend_template": None,
         "institutional_accumulation": None,
         "vcp": None,
@@ -131,7 +133,25 @@ def evaluate_stock(
         logger.info("STOCK_FILTER_STOP | symbol=%s | stopped_at=STAGE1", symbol)
         return result
 
-    # 2) Evaluate the existing seven-rule Trend Template exactly once.
+    # 2) Weinstein Stage 2: independent weekly-trend and base-breakout gate.
+    stage_started = time.perf_counter()
+    stage2 = check_stage2(stock_df, stage1)
+    result["stage2"] = stage2
+    logger.info(
+        "STAGE2_WEINSTEIN_RESULT | symbol=%s | passed=%s | conditions=%s | elapsed_seconds=%.3f",
+        symbol, stage2.get("passed"), stage2.get("conditions"),
+        time.perf_counter() - stage_started,
+    )
+    if not stage2.get("passed", False):
+        result["stage"] = "STAGE2_NOT_CONFIRMED"
+        result["reason"] = stage2.get(
+            "reason", "Weinstein Stage 2 is not confirmed."
+        )
+        result["diagnostic_only"] = True
+        logger.info("STOCK_FILTER_STOP | symbol=%s | stopped_at=STAGE2", symbol)
+        return result
+
+    # 3) Evaluate the existing seven-rule Trend Template exactly once.
     stage_started = time.perf_counter()
     trend = (
         dict(trend_template_override)
@@ -155,14 +175,15 @@ def evaluate_stock(
         return result
 
     logger.info(
-        "DAILY_QUALIFICATION_PASSED | symbol=%s | stage1_base_date=%s | stage1_bars_ago=%s | trend_score=%s",
+        "DAILY_QUALIFICATION_PASSED | symbol=%s | stage1_base_date=%s | stage1_bars_ago=%s | stage2=%s | trend_score=%s",
         symbol,
         stage1.get("base_date"),
         stage1.get("bars_ago"),
+        stage2.get("status"),
         trend.get("score_text"),
     )
 
-    # 3) Only after both preceding filters pass, evaluate the two entry paths.
+    # 4) Only after the three qualification filters pass, evaluate the two entry paths.
     regular_session = (
         market_session is None or str(market_session).upper() == "REGULAR"
     )
