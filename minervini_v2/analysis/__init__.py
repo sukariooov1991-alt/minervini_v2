@@ -7,6 +7,8 @@ from .trend_template import (
     is_trend_template_passed,
 )
 
+from .stage2 import check_stage2
+
 from .stage1 import (
     find_prior_stage1_base,
     analyze_institutional_accumulation,
@@ -49,6 +51,7 @@ __all__ = [
     "find_prior_stage1_base",
     "analyze_institutional_accumulation",
     "evaluate_stage1_accumulation",
+    "check_stage2",
     "analyze_vcp",
     "vcp_path_passed",
     "detect_pullback",
