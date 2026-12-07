@@ -151,6 +151,7 @@ class _WaitingCandidateMonitor:
                 index_df=self.scanner.index_df,
                 breadth_pct=self.scanner.breadth_pct,
                 market_session="CLOSED",
+                allow_completed_signal_confirmation=True,
             )
             self.stage1 = dict(daily_result.get("stage1") or {})
             daily_trend = daily_result.get("trend_template")
@@ -328,6 +329,7 @@ class _WaitingCandidateMonitor:
             trend_template_override=self.trend_template,
             market_session=market_session,
             completed_history_df=self.base_df,
+            allow_completed_signal_confirmation=False,
         )
         result["market_filter"] = dict(self.scanner.market_status)
         result["data_quality"] = dict(self.data_quality)
@@ -555,6 +557,7 @@ class MinerviniScanner:
                 # Live-session restrictions are applied later by the quote
                 # monitor, which knows when its current bar is partial.
                 market_session="CLOSED",
+                allow_completed_signal_confirmation=True,
             )
         except Exception as exc:
             logger.error(
