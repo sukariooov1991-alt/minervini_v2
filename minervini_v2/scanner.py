@@ -479,6 +479,12 @@ class _WaitingCandidateMonitor:
             return result
 
         if self.confirmed_setup is not None and not session_is_regular:
+            retained = self.confirmed_setup
+            result["retained_setup_path"] = retained["setup_path"]
+            if retained["setup_path"] == "VCP_PATH":
+                result["vcp"] = retained["vcp"] or result.get("vcp")
+            else:
+                result["pullback"] = retained["pullback"] or result.get("pullback")
             # Keep recalculating the already-confirmed setup's entry model
             # even if the live price temporarily moves below Stage 2/Trend
             # Template thresholds outside regular hours. The card remains
@@ -1010,9 +1016,15 @@ class MinerviniScanner:
 
         alert_data = latest_alert or alert_preview or {}
         trend_ok = bool(trend.get("passed"))
-        vcp_ok = item.get("setup_path") == "VCP_PATH" or bool(vcp.get("is_vcp"))
+        retained_setup_path = item.get("retained_setup_path")
+        vcp_ok = (
+            item.get("setup_path") == "VCP_PATH"
+            or retained_setup_path == "VCP_PATH"
+            or bool(vcp.get("is_vcp"))
+        )
         pullback_confirmed = (
             item.get("setup_path") == "PULLBACK_PATH"
+            or retained_setup_path == "PULLBACK_PATH"
             or bool(pullback.get("resume_signal"))
         )
         pullback_ok = pullback_confirmed
@@ -1032,6 +1044,7 @@ class MinerviniScanner:
             "symbol": canonical,
             "stage": stage,
             "setup_path": item.get("setup_path"),
+            "retained_setup_path": retained_setup_path,
             "price": price,
             "volume": volume,
             "price_is_live": latest_alert.get("last_price") is not None,
