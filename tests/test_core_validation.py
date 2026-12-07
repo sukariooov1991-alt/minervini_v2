@@ -7,6 +7,10 @@ import pytest
 from minervini_v2.analysis.stage1 import find_prior_stage1_base
 from minervini_v2.analysis.trend_template import check_trend_template
 from minervini_v2.analysis.trade_plan import generate_trade_plan
+from minervini_v2.analysis.vcp import analyze_vcp, vcp_path_passed
+from minervini_v2.analysis.pullback import detect_pullback
+from minervini_v2.analysis import pipeline
+from types import SimpleNamespace
 from minervini_v2.data.market_time import (
     early_closes_for_year,
     holidays_for_year,
@@ -145,3 +149,149 @@ def test_trade_plan_enforces_maximum_risk():
     )
     assert plan["valid_plan"] is False
     assert "exceeds" in plan["reason"].lower()
+
+
+
+def test_vcp_waits_for_breakout_outside_regular_session():
+    rows = 61
+    close = [100.0] * rows
+    frame = pd.DataFrame(
+        {
+            "open": close,
+            "high": [101.0] * rows,
+            "low": [99.0] * rows,
+            "close": close,
+            "volume": [1_000_000.0] * rows,
+        },
+        index=pd.date_range("2024-01-01", periods=rows, freq="B"),
+    )
+    frame.loc[frame.index[:35], "high"] = 130.0
+    frame.loc[frame.index[:35], "low"] = 95.0
+    frame.loc[frame.index[35:50], "high"] = 115.0
+    frame.loc[frame.index[35:50], "low"] = 98.0
+    frame.loc[frame.index[50:60], "high"] = 105.0
+    frame.loc[frame.index[50:60], "low"] = 100.0
+    frame.loc[frame.index[50:60], "volume"] = 700_000.0
+    frame.loc[frame.index[55:60], "volume"] = 500_000.0
+    frame.iloc[-1, frame.columns.get_loc("open")] = 102.5
+    frame.iloc[-1, frame.columns.get_loc("high")] = 104.0
+    frame.iloc[-1, frame.columns.get_loc("low")] = 102.0
+    frame.iloc[-1, frame.columns.get_loc("close")] = 103.0
+    frame.iloc[-1, frame.columns.get_loc("volume")] = 1_400_000.0
+
+    result = analyze_vcp(frame, allow_breakout=False)
+    assert result["pattern_state"] == "VCP_WAITING_BREAKOUT"
+    assert result["conditions"]["contract"] is True
+    assert result["conditions"]["dry"] is True
+    assert result["conditions"]["near"] is True
+    assert result["conditions"]["above"] is True
+    assert result["conditions"]["breakout"] is False
+    assert vcp_path_passed(result) is False
+
+
+def test_pullback_confirms_only_when_all_resume_conditions_pass():
+    rows = 60
+    frame = pd.DataFrame(
+        {
+            "open": [106.0] * rows,
+            "high": [107.0] * rows,
+            "low": [105.0] * rows,
+            "close": [106.0] * rows,
+            "volume": [1_000_000.0] * rows,
+        },
+        index=pd.date_range("2024-01-01", periods=rows, freq="B"),
+    )
+    frame.iloc[55, frame.columns.get_loc("high")] = 112.0
+    frame.iloc[56:59, frame.columns.get_loc("volume")] = 500_000.0
+    frame.iloc[-1, frame.columns.get_loc("open")] = 109.0
+    frame.iloc[-1, frame.columns.get_loc("high")] = 113.0
+    frame.iloc[-1, frame.columns.get_loc("low")] = 108.0
+    frame.iloc[-1, frame.columns.get_loc("close")] = 112.5
+    frame.iloc[-1, frame.columns.get_loc("volume")] = 1_500_000.0
+
+    result = detect_pullback(frame)
+    assert result.pullback_active is True
+    assert result.resume_signal is True
+    assert result.pullback_volume_contraction is True
+    assert result.support_tested is True
+    assert result.resume_volume_expansion is True
+
+
+def test_pullback_can_remain_forming_without_intraday_resume_confirmation():
+    rows = 60
+    frame = pd.DataFrame(
+        {
+            "open": [106.0] * rows,
+            "high": [107.0] * rows,
+            "low": [105.0] * rows,
+            "close": [106.0] * rows,
+            "volume": [1_000_000.0] * rows,
+        },
+        index=pd.date_range("2024-01-01", periods=rows, freq="B"),
+    )
+    frame.iloc[55, frame.columns.get_loc("high")] = 112.0
+    frame.iloc[56:59, frame.columns.get_loc("volume")] = 500_000.0
+    frame.iloc[-1, frame.columns.get_loc("open")] = 109.0
+    frame.iloc[-1, frame.columns.get_loc("high")] = 113.0
+    frame.iloc[-1, frame.columns.get_loc("low")] = 108.0
+    frame.iloc[-1, frame.columns.get_loc("close")] = 112.5
+    frame.iloc[-1, frame.columns.get_loc("volume")] = 1_500_000.0
+
+    result = detect_pullback(frame, allow_resume=False)
+    assert result.pullback_active is True
+    assert result.resume_signal is False
+
+
+def test_pipeline_keeps_qualified_stock_waiting_until_a_setup_path_passes(monkeypatch):
+    frame = _ohlcv(pd.Series([100.0] * 516))
+    monkeypatch.setattr(
+        pipeline,
+        "check_market_regime",
+        lambda *args, **kwargs: {"market_favorable": True},
+    )
+    monkeypatch.setattr(
+        pipeline,
+        "analyze_vcp",
+        lambda *args, **kwargs: {"is_vcp": False, "conditions": {}},
+    )
+    monkeypatch.setattr(
+        pipeline,
+        "detect_pullback",
+        lambda *args, **kwargs: SimpleNamespace(
+            to_dict=lambda: {"resume_signal": False}
+        ),
+    )
+
+    result = pipeline.evaluate_stock(
+        symbol="TEST",
+        stock_df=frame,
+        index_df=frame,
+        stage1_override={"passed": True, "base_date": "prior", "bars_ago": 1},
+        trend_template_override={"passed": True, "score": 7, "total_criteria": 7},
+        market_session="REGULAR",
+    )
+    assert result["stage"] == "WAITING"
+    assert result["setup_candidates"] == []
+    assert "waiting for either VCP or Pullback" in result["reason"]
+
+
+def test_pullback_trade_plan_uses_previous_high_and_support_low():
+    rows = 60
+    frame = pd.DataFrame(
+        {
+            "open": [106.0] * rows,
+            "high": [107.0] * rows,
+            "low": [105.0] * rows,
+            "close": [106.0] * rows,
+            "volume": [1_000_000.0] * rows,
+        },
+        index=pd.date_range("2024-01-01", periods=rows, freq="B"),
+    )
+    frame.iloc[-1, frame.columns.get_loc("open")] = 109.0
+    frame.iloc[-1, frame.columns.get_loc("high")] = 113.0
+    frame.iloc[-1, frame.columns.get_loc("low")] = 108.0
+    frame.iloc[-1, frame.columns.get_loc("close")] = 112.5
+    plan = generate_trade_plan(frame, setup_type="PULLBACK")
+    assert plan["valid_plan"] is True
+    assert plan["entry"]["entry_price"] == pytest.approx(107.0)
+    assert plan["risk_management"]["stop_loss"] == pytest.approx(102.9)
