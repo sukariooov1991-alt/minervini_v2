@@ -34,6 +34,7 @@ from .market_time import (
     is_extended_session_open,
     next_trading_day,
     previous_trading_day,
+    last_trading_day_of_week,
 )
 
 __all__ = [
@@ -59,4 +60,5 @@ __all__ = [
     "is_extended_session_open",
     "next_trading_day",
     "previous_trading_day",
+    "last_trading_day_of_week",
 ]
