@@ -9,7 +9,7 @@ from minervini_v2.analysis.stage2 import check_stage2
 def _daily_frame(end_price: float) -> pd.DataFrame:
     close = pd.Series(
         [80.0 + (end_price - 80.0) * i / 299 for i in range(300)],
-        index=pd.date_range("2024-01-02", periods=300, freq="B"),
+        index=pd.date_range("2024-01-02", periods=299, freq="B"),
     )
     volume = pd.Series(1_000_000.0, index=close.index)
     volume.iloc[-5:] = 1_250_000.0
