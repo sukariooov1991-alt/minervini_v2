@@ -70,3 +70,13 @@ def test_gemini_prompt_uses_same_22_session_sma200_rule_as_scanner():
     prompt = gemini_auditor._build_prompt("TEST", pd.DataFrame(), {})
     assert "22 trading bars earlier (the last 23 SMA200 values' first vs last)" in prompt
     assert "21 trading bars earlier" not in prompt
+
+
+
+def test_gemini_prompt_matches_swing_based_vcp_and_seven_rule_template():
+    prompt = gemini_auditor._build_prompt("TEST", pd.DataFrame(), {})
+    assert "exactly these 7 rules" in prompt
+    assert "two to six contractions" in prompt
+    assert "confirmed swing highs and lows" in prompt
+    assert "prior.tail(60)" not in prompt
+    assert "1.4*v50" not in prompt
