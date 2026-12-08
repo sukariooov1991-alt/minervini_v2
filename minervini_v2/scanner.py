@@ -1132,6 +1132,7 @@ class MinerviniScanner:
             "stage": stage,
             "setup_path": item.get("setup_path"),
             "retained_setup_path": retained_setup_path,
+            "retained_setup_reason": item.get("retained_setup_reason"),
             "price": price,
             "volume": volume,
             "price_is_live": latest_alert_price_is_live,
