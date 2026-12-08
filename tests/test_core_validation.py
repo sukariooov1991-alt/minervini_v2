@@ -222,41 +222,70 @@ def test_trade_plan_enforces_maximum_risk():
 
 
 
-def test_vcp_waits_for_breakout_outside_regular_session():
-    rows = 61
-    close = [100.0] * rows
+def _vcp_contraction_fixture(breakout=False):
+    import numpy as np
+
+    anchors = [
+        (0, 100.0),
+        (10, 130.0),
+        (20, 105.0),
+        (30, 125.0),
+        (40, 110.0),
+        (50, 122.0),
+        (60, 114.0),
+        (68, 121.0),
+        (79, 120.5),
+        (80, 123.0 if breakout else 120.5),
+    ]
+    x = np.arange(81)
+    close = np.interp(x, [item[0] for item in anchors], [item[1] for item in anchors])
     frame = pd.DataFrame(
         {
             "open": close,
-            "high": [101.0] * rows,
-            "low": [99.0] * rows,
+            "high": close + 0.5,
+            "low": close - 0.5,
             "close": close,
-            "volume": [1_000_000.0] * rows,
+            "volume": 1_000_000.0,
         },
-        index=pd.date_range("2024-01-01", periods=rows, freq="B"),
+        index=pd.date_range("2024-01-01", periods=81, freq="B"),
     )
-    frame.loc[frame.index[:35], "high"] = 130.0
-    frame.loc[frame.index[:35], "low"] = 95.0
-    frame.loc[frame.index[35:50], "high"] = 115.0
-    frame.loc[frame.index[35:50], "low"] = 98.0
-    frame.loc[frame.index[50:60], "high"] = 105.0
-    frame.loc[frame.index[50:60], "low"] = 100.0
-    frame.loc[frame.index[50:60], "volume"] = 700_000.0
-    frame.loc[frame.index[55:60], "volume"] = 500_000.0
-    frame.iloc[-1, frame.columns.get_loc("open")] = 102.5
-    frame.iloc[-1, frame.columns.get_loc("high")] = 104.0
-    frame.iloc[-1, frame.columns.get_loc("low")] = 102.0
-    frame.iloc[-1, frame.columns.get_loc("close")] = 103.0
-    frame.iloc[-1, frame.columns.get_loc("volume")] = 1_400_000.0
+    frame.loc[frame.index[10:21], "volume"] = 1_000_000.0
+    frame.loc[frame.index[30:41], "volume"] = 800_000.0
+    frame.loc[frame.index[50:61], "volume"] = 600_000.0
+    if breakout:
+        frame.iloc[-1, frame.columns.get_loc("open")] = 122.0
+        frame.iloc[-1, frame.columns.get_loc("high")] = 124.0
+        frame.iloc[-1, frame.columns.get_loc("low")] = 121.5
+        frame.iloc[-1, frame.columns.get_loc("close")] = 123.0
+        frame.iloc[-1, frame.columns.get_loc("volume")] = 2_000_000.0
+    else:
+        frame.iloc[-1, frame.columns.get_loc("open")] = 120.0
+        frame.iloc[-1, frame.columns.get_loc("high")] = 121.0
+        frame.iloc[-1, frame.columns.get_loc("low")] = 120.0
+        frame.iloc[-1, frame.columns.get_loc("close")] = 120.5
+        frame.iloc[-1, frame.columns.get_loc("volume")] = 1_400_000.0
+    return frame
 
-    result = analyze_vcp(frame, allow_breakout=False)
+
+def test_vcp_waits_for_breakout_outside_regular_session():
+    result = analyze_vcp(_vcp_contraction_fixture(), allow_breakout=False)
     assert result["pattern_state"] == "VCP_WAITING_BREAKOUT"
+    assert result["contraction_count"] == 3
     assert result["conditions"]["contract"] is True
     assert result["conditions"]["dry"] is True
     assert result["conditions"]["near"] is True
     assert result["conditions"]["above"] is True
     assert result["conditions"]["breakout"] is False
     assert vcp_path_passed(result) is False
+
+
+def test_vcp_confirms_two_to_six_shrinking_contractions_on_volume_breakout():
+    result = analyze_vcp(_vcp_contraction_fixture(breakout=True), allow_breakout=True)
+    assert result["is_vcp"] is True
+    assert result["pattern_state"] == "VCP_BREAKOUT"
+    assert 2 <= result["contraction_count"] <= 6
+    assert result["conditions"]["breakout"] is True
+    assert vcp_path_passed(result) is True
 
 
 def test_pullback_confirms_only_when_all_resume_conditions_pass():
