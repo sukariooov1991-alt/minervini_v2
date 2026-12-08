@@ -1740,3 +1740,21 @@ def test_longbridge_close_clears_all_session_scoped_state():
     assert provider._monitors == {}
     assert provider._symbol_aliases == {}
 
+def test_vcp_swing_confirmation_rejects_non_unique_highs_and_lows():
+    from minervini_v2.analysis.vcp import _confirmed_swings
+
+    tied = pd.DataFrame({
+        "high": [1.0, 4.0, 5.0, 5.0, 2.0],
+        "low": [9.0, 6.0, 5.0, 5.0, 8.0],
+    })
+    swing_highs, swing_lows = _confirmed_swings(tied, left=2, right=2)
+    assert swing_highs == []
+    assert swing_lows == []
+
+    unique = pd.DataFrame({
+        "high": [1.0, 4.0, 6.0, 4.0, 2.0],
+        "low": [9.0, 6.0, 3.0, 6.0, 8.0],
+    })
+    swing_highs, swing_lows = _confirmed_swings(unique, left=2, right=2)
+    assert swing_highs == [2]
+    assert swing_lows == [2]
