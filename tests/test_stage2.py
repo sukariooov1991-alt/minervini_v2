@@ -11,10 +11,12 @@ def _daily_frame(end_price: float) -> pd.DataFrame:
         [80.0 + (end_price - 80.0) * i / 299 for i in range(300)],
         index=pd.date_range("2024-01-02", periods=300, freq="B"),
     )
-    return pd.DataFrame({"close": close})
+    volume = pd.Series(1_000_000.0, index=close.index)
+    volume.iloc[-5:] = 1_250_000.0
+    return pd.DataFrame({"close": close, "volume": volume})
 
 
-def test_stage2_confirms_rising_30_week_average_and_base_breakout():
+def test_stage2_confirms_30_week_average_base_breakout_and_weekly_volume():
     frame = _daily_frame(160.0)
     result = check_stage2(
         frame,
@@ -24,8 +26,10 @@ def test_stage2_confirms_rising_30_week_average_and_base_breakout():
     assert result["passed"] is True
     assert result["conditions"] == {
         "price_above_30_week_ma": True,
-        "30_week_ma_rising": True,
+        "30_week_ma_flat_or_rising": True,
         "price_above_stage1_base_resistance": True,
+        "completed_weekly_breakout": True,
+        "breakout_volume_expanding": True,
     }
 
 
@@ -38,7 +42,7 @@ def test_stage2_does_not_pass_without_breaking_base_resistance():
 
     assert result["passed"] is False
     assert result["conditions"]["price_above_30_week_ma"] is True
-    assert result["conditions"]["30_week_ma_rising"] is True
+    assert result["conditions"]["30_week_ma_flat_or_rising"] is True
     assert result["conditions"]["price_above_stage1_base_resistance"] is False
 
 
@@ -57,7 +61,7 @@ def test_stage2_excludes_the_incomplete_current_week_from_30_week_average(monkey
     monkeypatch.setattr(stage2_module, "today_et", lambda: date(2025, 1, 8))
     index = pd.date_range("2024-02-01", "2025-01-08", freq="B")
     close = pd.Series(range(100, 100 + len(index)), index=index, dtype=float)
-    frame = pd.DataFrame({"close": close})
+    frame = pd.DataFrame({"close": close, "volume": 1_000_000.0}, index=index)
     result = check_stage2(frame, {"passed": True, "resistance_ceiling": 100.0})
     expected_weeks = int(close.resample("W-FRI").last().dropna().shape[0]) - 1
     assert result["weekly_bars"] == expected_weeks
@@ -67,7 +71,10 @@ def test_live_price_does_not_replace_completed_weekly_close_in_stage2_ma(monkeyp
     monkeypatch.setattr(stage2_module, "current_trading_week_is_complete", lambda: True)
     dates = pd.date_range("2022-01-07", periods=220, freq="W-FRI")
     history = pd.DataFrame(
-        {"close": [100.0 + i * 0.5 for i in range(len(dates))]},
+        {
+            "close": [100.0 + i * 0.5 for i in range(len(dates))],
+            "volume": [1_000_000.0] * len(dates),
+        },
         index=dates,
     )
     live_frame = history.copy()
