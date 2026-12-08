@@ -47,12 +47,14 @@ def _prepare_df(df: pd.DataFrame) -> pd.DataFrame:
     if not isinstance(df, pd.DataFrame):
         raise TypeError("df must be a pandas DataFrame")
 
+    aliases = {str(column).strip().lower(): column for column in df.columns}
     required = ["open", "high", "low", "close", "volume"]
-    missing = [column for column in required if column not in df.columns]
+    missing = [column for column in required if column not in aliases]
     if missing:
         raise ValueError(f"Missing OHLCV columns: {missing}")
 
-    data = df.copy()
+    data = df[[aliases[column] for column in required]].copy()
+    data.columns = required
     if isinstance(data.index, pd.DatetimeIndex):
         data = data.sort_index()
         data = data[~data.index.duplicated(keep="last")]
