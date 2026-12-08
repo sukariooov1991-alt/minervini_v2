@@ -70,18 +70,17 @@ def _completed_weekly(data: pd.DataFrame) -> pd.DataFrame:
     }
     weekly = data.resample("W-FRI").agg(aggregations).dropna(subset=["close"])
     today = today_et()
-    week_end = today + pd.Timedelta(days=4 - today.weekday())
-    if not current_trading_week_is_complete():
-        weekly = weekly[weekly.index < pd.Timestamp(week_end)]
-    else:
-        expected_last = last_trading_day_of_week(today)
-        if (
-            expected_last is not None
-            and not weekly.empty
-            and weekly.index[-1].date() == week_end
-            and data.index[-1].date() < expected_last
-        ):
-            weekly = weekly[weekly.index < pd.Timestamp(week_end)]
+    current_week_end = today + pd.Timedelta(days=4 - today.weekday())
+    if (
+        not current_trading_week_is_complete()
+        and not weekly.empty
+        and weekly.index[-1].date() == current_week_end
+    ):
+        weekly = weekly.iloc[:-1]
+    elif not weekly.empty:
+        expected_last = last_trading_day_of_week(weekly.index[-1].date())
+        if expected_last is not None and data.index[-1].date() < expected_last:
+            weekly = weekly.iloc[:-1]
     return weekly
 
 
