@@ -162,6 +162,7 @@ def analyze_vcp(data: Any, allow_breakout: bool = True) -> dict[str, Any]:
             and volumes[-1] < volume_reference
         )
     else:
+        pivot_index = None
         pivot = None
         final_low = None
         depths = []
