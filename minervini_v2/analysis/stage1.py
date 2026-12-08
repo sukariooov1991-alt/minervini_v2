@@ -56,15 +56,19 @@ def _prepare_ohlcv(df: pd.DataFrame) -> pd.DataFrame:
 
 
 def _completed_weekly(data: pd.DataFrame) -> pd.DataFrame:
-    weekly = data.resample("W-FRI").agg(
-        {
-            "open": "first",
-            "high": "max",
-            "low": "min",
-            "close": "last",
-            "volume": "sum",
-        }
-    ).dropna(subset=["close"])
+    aggregations = {
+        "open": "first",
+        "high": "max",
+        "low": "min",
+        "close": "last",
+        "volume": "sum",
+    }
+    aggregations = {
+        column: operation
+        for column, operation in aggregations.items()
+        if column in data.columns
+    }
+    weekly = data.resample("W-FRI").agg(aggregations).dropna(subset=["close"])
     today = today_et()
     week_end = today + pd.Timedelta(days=4 - today.weekday())
     if not current_trading_week_is_complete():
