@@ -120,6 +120,63 @@ class _QuoteOnlyMonitor:
         }
 
 
+def _restore_confirmed_setup_for_monitoring(
+    result: Dict[str, Any],
+    confirmed_setup: Optional[Dict[str, Any]],
+    market_session: str,
+) -> bool:
+    """Keep a previously confirmed path monitored outside regular hours.
+
+    A live price dip can temporarily fail Stage 2 or the price-dependent
+    Trend Template checks. Preserve the confirmed entry path for monitoring,
+    while retaining the current failed-stage diagnostics on the card.
+    """
+    if not confirmed_setup or str(market_session).upper() == "REGULAR":
+        return False
+
+    current_stage = result.get("stage")
+    if current_stage in {"READY_FOR_LIVE_MONITORING", "STAGE1_NOT_CONFIRMED"}:
+        return False
+    if current_stage not in {
+        "WAITING",
+        "STAGE2_NOT_CONFIRMED",
+        "TREND_TEMPLATE_FAILED",
+    }:
+        return False
+
+    path = confirmed_setup.get("setup_path")
+    if path not in {"VCP_PATH", "PULLBACK_PATH"}:
+        return False
+
+    result["setup_path"] = path
+    result["setup_candidates"] = confirmed_setup.get("setup_candidates") or []
+    result["entry_preview"] = confirmed_setup.get("entry_preview")
+    if path == "VCP_PATH":
+        result["vcp"] = confirmed_setup.get("vcp") or result.get("vcp")
+    else:
+        result["pullback"] = confirmed_setup.get("pullback") or result.get("pullback")
+
+    if current_stage == "WAITING":
+        # The daily qualification gates still pass; only a new intraday
+        # breakout/resume confirmation is unavailable outside regular hours.
+        result["stage"] = "READY_FOR_LIVE_MONITORING"
+        result["diagnostic_only"] = False
+        result["reason"] = (
+            "تم تأكيد مسار الإعداد سابقاً؛ تستمر متابعة السعر الحي خارج "
+            "الجلسة النظامية دون إنشاء إشارة اختراق جديدة."
+        )
+    else:
+        # Keep the current Stage 2 / Trend Template failure visible. The
+        # retained path remains monitored, but is not relabeled as a fresh
+        # qualification while its live price checks are failing.
+        result["retained_setup_path"] = True
+        result["retained_setup_reason"] = (
+            "مسار الإعداد الذي تأكد سابقاً ما زال قيد المراقبة خارج الجلسة "
+            "النظامية؛ حالة الشروط الحالية ظاهرة بصورة مستقلة."
+        )
+    return True
+
+
 class _WaitingCandidateMonitor:
     """Monitor every scanned card and refresh setup checks on Longbridge quote pushes."""
 
@@ -364,32 +421,18 @@ class _WaitingCandidateMonitor:
             # a temporary Stage 2/Trend Template price dip can recover.
             self.confirmed_setup = None
 
-        if (
-            not session_is_regular
-            and self.confirmed_setup is not None
-            and result.get("stage") == "WAITING"
-        ):
-            # A setup confirmed during the regular session remains confirmed
-            # outside it. Extended-hours quotes update the entry model, but
-            # cannot create a new breakout/resume signal or erase the stored
-            # confirmed path solely because confirmation is session-gated.
-            confirmed = self.confirmed_setup
-            result["stage"] = "READY_FOR_LIVE_MONITORING"
-            result["setup_path"] = confirmed["setup_path"]
-            result["setup_candidates"] = confirmed["setup_candidates"]
-            result["entry_preview"] = confirmed["entry_preview"]
-            if confirmed["setup_path"] == "VCP_PATH":
-                result["vcp"] = confirmed["vcp"] or result.get("vcp")
-            else:
-                result["pullback"] = confirmed["pullback"] or result.get("pullback")
-            result["diagnostic_only"] = False
-            result["reason"] = (
-                "تم تأكيد مسار الإعداد في الجلسة النظامية؛ "
-                "تتم متابعة السعر الحي خارجها."
-            )
+        retained_setup = _restore_confirmed_setup_for_monitoring(
+            result,
+            self.confirmed_setup,
+            market_session,
+        )
+        if retained_setup:
             logger.info(
-                "LIVE_CONFIRMED_SETUP_PRESERVED_OUTSIDE_REGULAR_SESSION | symbol=%s | path=%s | session=%s",
-                self.symbol, confirmed["setup_path"], market_session,
+                "LIVE_CONFIRMED_SETUP_PRESERVED_OUTSIDE_REGULAR_SESSION | symbol=%s | path=%s | stage=%s | session=%s",
+                self.symbol,
+                result.get("setup_path"),
+                result.get("stage"),
+                market_session,
             )
         result["market_filter"] = dict(self.scanner.market_status)
         result["data_quality"] = dict(self.data_quality)
@@ -407,7 +450,7 @@ class _WaitingCandidateMonitor:
         self.scanner._stock_data[self.symbol] = combined
         logger.info("LIVE_MONITOR_REEVALUATION_RESULT | symbol=%s | price=%.6f | stage=%s | setup_path=%s | vcp_state=%s | pullback_active=%s | reason=%s", self.symbol, float(price), result.get("stage"), result.get("setup_path"), (result.get("vcp") or {}).get("pattern_state"), (result.get("pullback") or {}).get("pullback_active"), result.get("reason"))
 
-        if result.get("stage") == "READY_FOR_LIVE_MONITORING":
+        if result.get("stage") == "READY_FOR_LIVE_MONITORING" or result.get("retained_setup_path"):
             entry_kwargs = _build_entry_kwargs(result)
             if self.entry_monitor is None or self.entry_monitor_kwargs != entry_kwargs:
                 self.entry_monitor = create_live_monitor(
