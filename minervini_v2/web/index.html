@@ -1342,7 +1342,7 @@
             diagnosticChecks.push(`${label} / ${translateDiagnosticText(key)}: ${passed === true ? "اجتاز" : passed === false ? "لم يجتز" : translateDiagnosticText(passed)}`);
           });
         };
-        appendChecks("المرحلة الأولى: التجميع", item.stage1_conditions);
+        appendChecks("المرحلة الأولى: القاعدة", item.stage1_conditions);
         appendChecks("Stage 2: مرحلة الصعود", item.stage2_conditions);
         const stage2Ma = item.stage2_moving_averages || {};
         if (stage2Ma.ma30_week != null) {
