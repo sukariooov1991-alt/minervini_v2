@@ -25,7 +25,10 @@ def _prepare_df(df: pd.DataFrame) -> pd.DataFrame:
     return out.reset_index(drop=True)
 
 
-def count_distribution_days(index_df: pd.DataFrame, lookback: int = 25) -> int:
+def count_distribution_days(index_df: pd.DataFrame, lookback: int = 25) -> int | None:
+    if isinstance(lookback, (bool, np.bool_)) or not isinstance(lookback, (int, np.integer)) or int(lookback) < 1:
+        raise ValueError("lookback must be a positive integer")
+    lookback = int(lookback)
     if index_df is None or not {"close", "volume"}.issubset(index_df.columns):
         return 0
     if len(index_df) < lookback + 1:
@@ -122,13 +125,22 @@ def check_market_regime(
         and current_volume > previous_volume
     )
 
+    try:
+        breadth_value = float(breadth_pct) if breadth_pct is not None else None
+    except (TypeError, ValueError, OverflowError):
+        breadth_value = None
+    try:
+        minimum_breadth = float(min_breadth_pct)
+    except (TypeError, ValueError, OverflowError) as exc:
+        raise ValueError("min_breadth_pct must be a finite number") from exc
+    if not np.isfinite(minimum_breadth):
+        raise ValueError("min_breadth_pct must be a finite number")
     breadth_available = (
-        breadth_pct is not None
-        and pd.notna(breadth_pct)
-        and np.isfinite(float(breadth_pct))
+        breadth_value is not None
+        and np.isfinite(breadth_value)
     )
     breadth_ok = (
-        float(breadth_pct) >= min_breadth_pct
+        breadth_value >= minimum_breadth
         if breadth_available else None
     )
 
