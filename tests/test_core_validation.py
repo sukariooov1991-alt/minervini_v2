@@ -1788,7 +1788,7 @@ def test_confirmed_setup_path_remains_monitored_after_extended_hours_price_dip()
     ) is True
     assert result["stage"] == "TREND_TEMPLATE_FAILED"
     assert result["setup_path"] == "VCP_PATH"
-    assert result["retained_setup_path"] is True
+    assert result["retained_setup_path"] == "VCP_PATH"
     assert result["retained_setup_reason"]
     assert result["vcp"]["pattern_state"] == "VCP_BREAKOUT"
     assert result["reason"] == "Live price moved below SMA50."
