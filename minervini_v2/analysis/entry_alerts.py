@@ -319,8 +319,6 @@ def calculate_entry_alert(
     normalized_setup = str(setup_type).strip().upper()
     pivot_source = (
         "VCP_FINAL_CONTRACTION_PIVOT"
-        if normalized_setup == "VCP" and vcp_pivot_price is not None
-        else "VCP_PRIOR_10_BAR_HIGH"
         if normalized_setup == "VCP"
         else "PULLBACK_PREVIOUS_DAY_HIGH"
     )
