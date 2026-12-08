@@ -12,7 +12,7 @@ def _daily_frame(end_price: float) -> pd.DataFrame:
         index=pd.date_range("2024-01-02", periods=299, freq="B"),
     )
     volume = pd.Series(1_000_000.0, index=close.index)
-    volume.iloc[-5:] = 1_250_000.0
+    volume.iloc[-5:] = 2_200_000.0
     return pd.DataFrame({"close": close, "volume": volume})
 
 
@@ -88,3 +88,26 @@ def test_live_price_does_not_replace_completed_weekly_close_in_stage2_ma(monkeyp
     assert live["moving_averages"]["ma30_week"] == completed["moving_averages"]["ma30_week"]
     assert live["moving_averages"]["ma30_week_four_weeks_ago"] == completed["moving_averages"]["ma30_week_four_weeks_ago"]
 
+
+
+
+def test_stage2_accepts_weinstein_multiweek_volume_build_up():
+    frame = _daily_frame(160.0)
+    weekly_dates = pd.date_range("2022-01-07", periods=40, freq="W-FRI")
+    close = [100.0 + i * 1.5 for i in range(len(weekly_dates))]
+    volume = [1_000_000.0] * len(weekly_dates)
+    volume[-5:-1] = [2_100_000.0] * 4
+    volume[-1] = 2_300_000.0
+    weekly_history = pd.DataFrame(
+        {"close": close, "volume": volume},
+        index=weekly_dates,
+    )
+    result = check_stage2(
+        frame,
+        {"passed": True, "resistance_ceiling": 120.0},
+        weekly_history_df=weekly_history,
+    )
+    assert result["conditions"]["completed_weekly_breakout"] is True
+    assert result["breakout_volume"]["one_week_volume_spike"] is False
+    assert result["breakout_volume"]["multiweek_volume_build_up"] is True
+    assert result["conditions"]["breakout_volume_expanding"] is True
