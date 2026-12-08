@@ -104,46 +104,74 @@ def test_trend_template_returns_seven_independent_criteria():
     assert result["passed"] is (result["score"] == 7)
 
 
-def test_stage1_lookback_minimum_is_exact_and_prior_bar_is_used():
-    # 264 bars are needed to form the 200-SMA and its 64-bar comparison;
-    # another 252 bars are required for the full prior-base search.
-    close = pd.Series([100.0] * 516)
-    frame = _ohlcv(close)
-    short = find_prior_stage1_base(frame.iloc[:-1])
-    assert short["status"] == "INSUFFICIENT_DATA"
+def test_stage1_uses_weekly_30_week_average_and_requires_prior_decline():
+    import numpy as np
 
-    result = find_prior_stage1_base(frame)
+    decline = np.linspace(200.0, 150.0, 40)
+    prior_decline = np.linspace(150.0, 120.0, 13)
+    base = np.array([120, 121, 119, 122, 120, 123, 121, 124, 122, 125, 123, 127, 129], dtype=float)
+    latest = np.array([130.0])
+    close = np.concatenate([decline, prior_decline, base, latest])
+    index = pd.date_range("2023-01-06", periods=len(close), freq="W-FRI")
+    frame = pd.DataFrame(
+        {
+            "open": close,
+            "high": close * 1.02,
+            "low": close * 0.98,
+            "close": close,
+            "volume": 1_000_000.0,
+        },
+        index=index,
+    )
+
+    result = find_prior_stage1_base(frame, lookback_bars=252)
     assert result["passed"] is True
     assert result["status"] == "PRIOR_STAGE1_CONFIRMED"
-    assert result["bars_ago"] == 1
-    assert result["base_date"] == str(frame.index[-2])
+    assert result["conditions"]["prior_decline"] is True
+    assert result["conditions"]["30_week_average_flattening"] is True
+    assert result["conditions"]["sideways_base"] is True
+    assert result["conditions"]["price_oscillates_around_30_week_average"] is True
+    assert result["resistance_ceiling"] > result["support_floor"]
 
 
-def test_stage1_requires_existing_base_and_accumulation_results(monkeypatch):
+def test_stage1_does_not_call_a_flat_non_declining_stock_a_stage1_base():
+    frame = _ohlcv(pd.Series([100.0] * 600))
+    result = find_prior_stage1_base(frame)
+    assert result["passed"] is False
+    assert result["status"] == "NO_PRIOR_STAGE1_BASE"
+
+
+def test_stage1_volume_participation_is_diagnostic_not_a_hard_gate(monkeypatch):
     import minervini_v2.analysis.stage1 as stage1_module
 
     monkeypatch.setattr(
         stage1_module,
         "find_prior_stage1_base",
-        lambda _df: {"passed": True, "status": "PRIOR_STAGE1_CONFIRMED", "conditions": {}},
+        lambda _df: {
+            "passed": True,
+            "status": "PRIOR_STAGE1_CONFIRMED",
+            "conditions": {},
+            "resistance_ceiling": 120.0,
+        },
     )
     monkeypatch.setattr(
         stage1_module,
         "analyze_institutional_accumulation",
         lambda _df: {"status": "FAVORABLE", "daily": {"available": True}, "weekly": {"available": True}},
     )
-    passed = evaluate_stage1_accumulation(_ohlcv(pd.Series([100.0] * 300)))
-    assert passed["passed"] is True
-    assert passed["status"] == "STAGE1_ACCUMULATION_CONFIRMED"
+    favorable = evaluate_stage1_accumulation(_ohlcv(pd.Series([100.0] * 300)))
+    assert favorable["passed"] is True
+    assert favorable["accumulation_passed"] is True
 
     monkeypatch.setattr(
         stage1_module,
         "analyze_institutional_accumulation",
         lambda _df: {"status": "MIXED", "daily": {"available": True}, "weekly": {"available": True}},
     )
-    rejected = evaluate_stage1_accumulation(_ohlcv(pd.Series([100.0] * 300)))
-    assert rejected["passed"] is False
-    assert rejected["status"] == "STAGE1_NOT_CONFIRMED"
+    mixed = evaluate_stage1_accumulation(_ohlcv(pd.Series([100.0] * 300)))
+    assert mixed["passed"] is True
+    assert mixed["accumulation_passed"] is False
+    assert mixed["institutional_accumulation"]["status"] == "MIXED"
 
 
 def test_stage1_rejects_invalid_ohlc_relationship():
