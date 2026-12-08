@@ -7,7 +7,6 @@ does not prescribe fixed 60/25/10-day windows or a universal volume multiple.
 """
 from __future__ import annotations
 
-import math
 from typing import Any
 
 import numpy as np
@@ -149,7 +148,8 @@ def analyze_vcp(data: Any, allow_breakout: bool = True) -> dict[str, Any]:
     if contractions:
         last_low_index = int(contractions[-1]["low_index"])
         pivot_window = lookback.iloc[last_low_index + 1 :]
-        pivot = float(pivot_window["high"].max()) if not pivot_window.empty else None
+        pivot_index = pivot_window["high"].idxmax() if not pivot_window.empty else None
+        pivot = float(pivot_window.loc[pivot_index, "high"]) if pivot_index is not None else None
         final_low = float(contractions[-1]["low_price"])
         depths = [float(item["depth_pct"]) for item in contractions]
         volumes = [float(item["average_volume"]) for item in contractions]
@@ -257,10 +257,7 @@ def analyze_vcp(data: Any, allow_breakout: bool = True) -> dict[str, Any]:
         },
         "pivot": {
             "price": round(pivot, 4) if pivot is not None else None,
-            "date": (
-                str(lookback["high"].idxmax())
-                if pivot is not None else None
-            ),
+            "date": str(pivot_index) if pivot_index is not None else None,
         },
         "breakout": {
             "evaluated": bool(allow_breakout),
