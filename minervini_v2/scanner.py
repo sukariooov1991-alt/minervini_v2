@@ -791,6 +791,28 @@ class MinerviniScanner:
         # again, even if the user dismissed its previous card.
         self._dismissed_symbols.discard(canonical)
         try:
+            # CandleStore returns a cache hit when the index is current, and
+            # refreshes it when a new completed session is available. This
+            # prevents the market warning from freezing at process startup.
+            self.load_market_data()
+        except Exception as market_exc:
+            # Market context is warning-only; an index-data outage must not
+            # block the manually requested stock's own analysis. Retain the
+            # last index snapshot but explicitly mark it stale.
+            logger.warning(
+                "MARKET_FILTER_DATA_REFRESH_FAILED | symbol=%s | error=%s",
+                canonical,
+                market_exc,
+            )
+            if self.index_df is None:
+                self.refresh_market_filter()
+            else:
+                self.market_status["market_favorable"] = False
+                self.market_status["data_stale"] = True
+                reasons = list(self.market_status.get("reasons") or [])
+                reasons.append("market index refresh failed; using the last available snapshot")
+                self.market_status["reasons"] = reasons
+        try:
             stock_df = sync_symbol(canonical)
         except Exception as exc:
             # A historical-provider outage does not revoke the user's request
@@ -827,28 +849,6 @@ class MinerviniScanner:
             self.results[canonical] = result
             self._record_card_order(canonical, result)
             return result
-        try:
-            # CandleStore returns a cache hit when the index is current, and
-            # refreshes it when a new completed session is available. This
-            # prevents the market warning from freezing at process startup.
-            self.load_market_data()
-        except Exception as market_exc:
-            # Market context is warning-only; an index-data outage must not
-            # block the manually requested stock's own analysis. Retain the
-            # last index snapshot but explicitly mark it stale.
-            logger.warning(
-                "MARKET_FILTER_DATA_REFRESH_FAILED | symbol=%s | error=%s",
-                canonical,
-                market_exc,
-            )
-            if self.index_df is None:
-                self.refresh_market_filter()
-            else:
-                self.market_status["market_favorable"] = False
-                self.market_status["data_stale"] = True
-                reasons = list(self.market_status.get("reasons") or [])
-                reasons.append("market index refresh failed; using the last available snapshot")
-                self.market_status["reasons"] = reasons
         if self._explicit_breadth_pct:
             self.breadth_pct = self._explicit_breadth_value
             self.breadth_status = {"available": True, "reason": None}
