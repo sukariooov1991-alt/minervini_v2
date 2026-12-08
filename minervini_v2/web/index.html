@@ -1192,9 +1192,9 @@
           [/A prior decline was followed by a sideways base around a flattening 30-week average\./gi, "أعقب الهبوط السابق تكوّن قاعدة جانبية حول متوسط 30 أسبوعاً بدأ يتسطّح."],
           [/Stage 2 confirmed: price is above the 30-week average and prior base resistance, with a completed weekly breakout on expanding volume\./gi, "تأكدت المرحلة الثانية: السعر أعلى من متوسط 30 أسبوعاً ومقاومة القاعدة، مع إغلاق أسبوعي للاختراق وحجم تداول متزايد."],
           [/VCP is not fully confirmed; unmet conditions:/gi, "لم يكتمل نموذج VCP؛ الشروط غير المتحققة:"],
-          [/Two to six progressively shallower contractions, declining volume during the contractions, price above SMA50, and a pivot breakout with expanding volume were confirmed\./gi, "تأكدت انكماشات متتابعة من اثنين إلى ستة بعمق متناقص وحجم متراجع، ثم اختراق نقطة الارتكاز بحجم متزايد مع بقاء السعر أعلى متوسط 50."]
+          [/Two to six progressively shallower contractions, declining volume during the contractions, price above SMA50, and a pivot breakout with expanding volume were confirmed\./gi, "تأكدت انكماشات متتابعة من اثنين إلى ستة بعمق متناقص وحجم متراجع، ثم اختراق نقطة الارتكاز بحجم متزايد مع بقاء السعر أعلى متوسط 50."],
           [/A confirmed Stage 1 base with resistance is required for Stage 2\./gi, "يلزم تأكيد قاعدة المرحلة الأولى ومستوى مقاومتها قبل فحص مرحلة الصعود."],
-          [/At least 34 weekly observations are required to calculate the 30-week average and compare its slope over four weeks\./gi, "يلزم توفر 34 أسبوعاً مكتملاً لحساب متوسط 30 أسبوعاً ومقارنة ميله خلال أربعة أسابيع."],
+          [/At least 34 completed weekly observations are required for the 30-week average and its slope comparison\./gi, "يلزم توفر 34 أسبوعاً مكتملاً لحساب متوسط 30 أسبوعاً ومقارنة ميله خلال أربعة أسابيع."],
           [/Stage 1 base resistance is missing or invalid\./gi, "مستوى مقاومة قاعدة المرحلة الأولى مفقود أو غير صالح."],
           [/Stage 2 confirmed: price is above a rising 30-week average and has broken above the prior Stage 1 base resistance\./gi, "مرحلة الصعود مؤكدة: السعر أعلى من متوسط 30 أسبوعاً صاعد واخترق مقاومة قاعدة المرحلة الأولى."],
           [/Stage 2 is not yet confirmed; one or more independent Weinstein conditions have not been met\./gi, "لم تتأكد مرحلة الصعود بعد؛ لم يتحقق شرط واحد أو أكثر من شروط واينستين."],
@@ -1343,7 +1343,7 @@
         appendChecks("Stage 2: مرحلة الصعود", item.stage2_conditions);
         const stage2Ma = item.stage2_moving_averages || {};
         if (stage2Ma.ma30_week != null) {
-          diagnosticChecks.push(`متوسط 30 أسبوعاً مكتملاً: ${formatPrice(stage2Ma.ma30_week)} — ${stage2Ma.ma30_week_rising ? "صاعد" : "غير صاعد"}`);
+          diagnosticChecks.push(`متوسط 30 أسبوعاً مكتملاً: ${formatPrice(stage2Ma.ma30_week)} — ${stage2Ma.ma30_week_flat_or_rising ? "مستقر أو صاعد" : "هابط"}`);
         }
         if (item.stage2_base_resistance != null) {
           diagnosticChecks.push(`مقاومة قاعدة التجميع السابقة: ${formatPrice(item.stage2_base_resistance)}`);
