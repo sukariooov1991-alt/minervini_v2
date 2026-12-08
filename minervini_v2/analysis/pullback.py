@@ -103,8 +103,23 @@ def detect_pullback(
     5) Today's volume is above 1.4 times the prior 50-bar mean.
     """
     data = _prepare_df(df)
-    if pullback_lookback < 1 or volume_lookback < 1 or pullback_volume_window < 1:
-        raise ValueError("Lookback windows must be positive")
+    for name, value in (
+        ("pullback_lookback", pullback_lookback),
+        ("volume_lookback", volume_lookback),
+        ("pullback_volume_window", pullback_volume_window),
+    ):
+        if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+            raise ValueError(f"{name} must be a positive integer")
+    numeric_parameters = (
+        proximity_pct,
+        min_pullback_depth_pct,
+        max_pullback_depth_pct,
+        pullback_volume_contraction_ratio,
+        resume_volume_threshold,
+        min_sma50_price_ratio,
+    )
+    if not all(np.isfinite(float(value)) for value in numeric_parameters):
+        raise ValueError("Pullback thresholds must be finite")
     if pullback_volume_window > volume_lookback:
         raise ValueError("Pullback volume window cannot exceed its baseline lookback")
     if len(data) < max(pullback_lookback, volume_lookback + 1):
@@ -151,7 +166,8 @@ def detect_pullback(
     elif reference_ma == "SMA_50":
         ma_distance_pct = (current_low - sma50_value) / sma50_value * 100.0
 
-    recent = data.tail(pullback_lookback)
+    prior = data.iloc[:-1]
+    recent = prior.tail(pullback_lookback)
     pullback_high = float(recent["high"].max())
     pullback_depth_pct = (
         (pullback_high - current_low) / pullback_high * 100.0
@@ -161,7 +177,6 @@ def detect_pullback(
         min_pullback_depth_pct <= pullback_depth_pct <= max_pullback_depth_pct
     )
 
-    prior = data.iloc[:-1]
     baseline_values = prior["volume"].tail(volume_lookback)
     baseline_volume = float(baseline_values.mean())
     pullback_values = prior["volume"].tail(pullback_volume_window)
