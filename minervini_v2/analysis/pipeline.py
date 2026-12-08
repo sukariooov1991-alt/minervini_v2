@@ -87,7 +87,7 @@ def evaluate_stock(
 ) -> Dict[str, Any]:
     """Run the stock filters in their strategy order.
 
-    Stage 1 accumulation/base -> independent Weinstein Stage 2 ->
+    Weinstein Stage 1 base (with volume diagnostics) -> independent Stage 2 ->
     seven-rule Minervini Trend Template -> VCP/Pullback.
     The general market assessment remains warning-only.
     """
@@ -110,8 +110,9 @@ def evaluate_stock(
 
     started_at = time.perf_counter()
     logger.info("بدء تحليل السهم | الرمز: %s | عدد الشموع: %d", symbol, len(stock_df))
-    # 1) Stage 1: the existing base detector plus the existing institutional
-    # accumulation analysis. Both must pass; no new numeric threshold is added.
+    # 1) Weinstein Stage 1: qualify the weekly base after a prior decline.
+    # Volume participation remains contextual because Weinstein describes
+    # both quieter volume during the base and possible expansion late in it.
     stage_started = time.perf_counter()
     stage1 = (
         dict(stage1_override)
@@ -122,7 +123,7 @@ def evaluate_stock(
     accumulation = stage1.get("institutional_accumulation") or {}
     result["institutional_accumulation"] = accumulation
     logger.info(
-        "STAGE1_ACCUMULATION_RESULT | symbol=%s | passed=%s | base_status=%s | accumulation_status=%s | elapsed_seconds=%.3f",
+        "STAGE1_WEINSTEIN_BASE_RESULT | symbol=%s | passed=%s | base_status=%s | volume_context=%s | elapsed_seconds=%.3f",
         symbol, stage1.get("passed"), stage1.get("status"),
         accumulation.get("status"), time.perf_counter() - stage_started,
     )
