@@ -1803,3 +1803,11 @@ def test_confirmed_setup_path_remains_monitored_after_extended_hours_price_dip()
     assert _restore_confirmed_setup_for_monitoring(
         stage1_failure, confirmed, "AFTER_HOURS"
     ) is False
+
+def test_distribution_day_lookback_must_be_positive_integer():
+    from minervini_v2.analysis.market_filter import count_distribution_days
+
+    with pytest.raises(ValueError, match="positive integer"):
+        count_distribution_days(None, lookback=0)
+    with pytest.raises(ValueError, match="positive integer"):
+        count_distribution_days(None, lookback=True)
