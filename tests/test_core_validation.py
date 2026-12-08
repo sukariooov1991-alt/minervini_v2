@@ -1766,3 +1766,40 @@ def test_market_session_ends_after_hours_at_5pm_on_early_close_days():
     assert session_for_time(datetime(2024, 11, 29, 17, 0, tzinfo=et)) == "CLOSED"
     assert session_for_time(datetime(2024, 11, 29, 19, 0, tzinfo=et)) == "CLOSED"
     assert is_early_close(early_close_day)
+
+def test_confirmed_setup_path_remains_monitored_after_extended_hours_price_dip():
+    from minervini_v2.scanner import _restore_confirmed_setup_for_monitoring
+
+    confirmed = {
+        "setup_path": "VCP_PATH",
+        "vcp": {"is_vcp": True, "pattern_state": "VCP_BREAKOUT"},
+        "pullback": None,
+        "setup_candidates": [{"path": "VCP_PATH", "plan_valid": True}],
+        "entry_preview": {"status": "In_Buy_Zone"},
+    }
+    result = {
+        "stage": "TREND_TEMPLATE_FAILED",
+        "reason": "Live price moved below SMA50.",
+        "trend_template": {"passed": False},
+    }
+
+    assert _restore_confirmed_setup_for_monitoring(
+        result, confirmed, "AFTER_HOURS"
+    ) is True
+    assert result["stage"] == "TREND_TEMPLATE_FAILED"
+    assert result["setup_path"] == "VCP_PATH"
+    assert result["retained_setup_path"] is True
+    assert result["retained_setup_reason"]
+    assert result["vcp"]["pattern_state"] == "VCP_BREAKOUT"
+    assert result["reason"] == "Live price moved below SMA50."
+
+    regular_result = {"stage": "TREND_TEMPLATE_FAILED", "reason": "dip"}
+    assert _restore_confirmed_setup_for_monitoring(
+        regular_result, confirmed, "REGULAR"
+    ) is False
+    assert "setup_path" not in regular_result
+
+    stage1_failure = {"stage": "STAGE1_NOT_CONFIRMED", "reason": "base invalid"}
+    assert _restore_confirmed_setup_for_monitoring(
+        stage1_failure, confirmed, "AFTER_HOURS"
+    ) is False
