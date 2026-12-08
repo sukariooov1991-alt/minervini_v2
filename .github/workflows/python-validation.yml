@@ -43,9 +43,9 @@ jobs:
           node - <<'JS'
           const fs = require("fs");
           const html = fs.readFileSync("minervini_v2/web/index.html", "utf8");
-          const match = html.match(/function translateDiagnosticText\\(value\\)\\s*\\{[\\s\\S]*?\\n      \\}\\n\\n      function updateCardInPlace/);
+          const match = html.match(/function translateDiagnosticText\(value\)\s*\{[\s\S]*?\n      \}\n\n      function updateCardInPlace/);
           if (!match) throw new Error("Dashboard diagnostic translator was not found");
-          const source = match[0].replace(/\\n\\n      function updateCardInPlace$/, "");
+          const source = match[0].replace(/\n\n      function updateCardInPlace$/, "");
           const translated = new Function(source + '; return translateDiagnosticText("VCP is not fully confirmed; unmet conditions: contract");')();
           if (!translated.includes("الانكماش السعري") || !translated.includes("انكماش نطاق السعر")) {
             throw new Error("Dashboard diagnostic translation smoke test failed: " + translated);
