@@ -1811,3 +1811,18 @@ def test_distribution_day_lookback_must_be_positive_integer():
         count_distribution_days(None, lookback=0)
     with pytest.raises(ValueError, match="positive integer"):
         count_distribution_days(None, lookback=True)
+
+def test_market_filter_treats_non_numeric_breadth_as_unavailable():
+    from minervini_v2.analysis.market_filter import check_market_regime
+
+    close = pd.Series(range(100, 360), index=pd.date_range("2024-01-01", periods=260, freq="B"))
+    index_data = pd.DataFrame({
+        "open": close,
+        "high": close * 1.01,
+        "low": close * 0.99,
+        "close": close,
+        "volume": 1_000_000,
+    })
+    result = check_market_regime(index_data, breadth_pct="not-a-number")
+    assert result["breadth_available"] is False
+    assert result["breadth_pct"] is None
