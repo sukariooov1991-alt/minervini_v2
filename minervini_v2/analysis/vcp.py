@@ -73,9 +73,15 @@ def _confirmed_swings(
     for index in range(left, len(frame) - right):
         high_window = highs[index - left : index + right + 1]
         low_window = lows[index - left : index + right + 1]
-        if highs[index] == float(np.max(high_window)) and int(np.argmax(high_window)) == left:
+        if (
+            highs[index] == float(np.max(high_window))
+            and np.count_nonzero(high_window == highs[index]) == 1
+        ):
             swing_highs.append(index)
-        if lows[index] == float(np.min(low_window)) and int(np.argmin(low_window)) == left:
+        if (
+            lows[index] == float(np.min(low_window))
+            and np.count_nonzero(low_window == lows[index]) == 1
+        ):
             swing_lows.append(index)
     return swing_highs, swing_lows
 
