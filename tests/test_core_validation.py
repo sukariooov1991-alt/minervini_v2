@@ -109,15 +109,15 @@ def test_stage1_uses_weekly_30_week_average_and_requires_prior_decline():
 
     decline = np.linspace(200.0, 150.0, 40)
     prior_decline = np.linspace(150.0, 120.0, 13)
-    base = np.array([120, 121, 119, 122, 120, 123, 121, 124, 122, 125, 123, 127, 129], dtype=float)
+    base = np.array([120, 121, 119, 122, 120, 123, 121, 124, 122, 130, 132, 138, 140], dtype=float)
     latest = np.array([130.0])
     close = np.concatenate([decline, prior_decline, base, latest])
     index = pd.date_range("2023-01-06", periods=len(close), freq="W-FRI")
     frame = pd.DataFrame(
         {
             "open": close,
-            "high": close * 1.02,
-            "low": close * 0.98,
+            "high": close * 1.005,
+            "low": close * 0.995,
             "close": close,
             "volume": 1_000_000.0,
         },
@@ -881,7 +881,10 @@ def test_stage2_uses_friday_weekly_close_after_market_close(monkeypatch):
         lambda: True,
     )
     dates = pd.date_range("2025-01-03", periods=220, freq="W-FRI")
-    frame = pd.DataFrame({"close": [100.0 + i for i in range(len(dates))]}, index=dates)
+    close = [100.0 + i for i in range(len(dates))]
+    volume = [1_000_000.0] * len(dates)
+    volume[-1] = 6_000_000.0
+    frame = pd.DataFrame({"close": close, "volume": volume}, index=dates)
     base = {"passed": True, "resistance_ceiling": 100.0}
     result = stage2_module.check_stage2(frame, base)
     assert result["weekly_bars"] == len(frame)
