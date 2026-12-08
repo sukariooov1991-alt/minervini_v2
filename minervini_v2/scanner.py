@@ -169,7 +169,7 @@ def _restore_confirmed_setup_for_monitoring(
         # Keep the current Stage 2 / Trend Template failure visible. The
         # retained path remains monitored, but is not relabeled as a fresh
         # qualification while its live price checks are failing.
-        result["retained_setup_path"] = True
+        result["retained_setup_path"] = path
         result["retained_setup_reason"] = (
             "مسار الإعداد الذي تأكد سابقاً ما زال قيد المراقبة خارج الجلسة "
             "النظامية؛ حالة الشروط الحالية ظاهرة بصورة مستقلة."
