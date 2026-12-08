@@ -131,6 +131,7 @@ def test_stage1_uses_weekly_30_week_average_and_requires_prior_decline():
     assert result["conditions"]["30_week_average_flattening"] is True
     assert result["conditions"]["sideways_base"] is True
     assert result["conditions"]["price_oscillates_around_30_week_average"] is True
+    assert result["bars_ago"] == 1
     assert result["resistance_ceiling"] > result["support_floor"]
 
 
