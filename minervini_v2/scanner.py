@@ -697,6 +697,16 @@ class MinerviniScanner:
                 breadth_pct=self.breadth_pct,
             )
             self.market_status["breadth"] = dict(self.breadth_status)
+            index_is_stale = bool(self.index_df.attrs.get("data_stale", False))
+            self.market_status["data_stale"] = index_is_stale
+            self.market_status["stale_sessions"] = self.index_df.attrs.get("stale_sessions", 0)
+            if index_is_stale:
+                self.market_status["market_favorable"] = False
+                reasons = list(self.market_status.get("reasons") or [])
+                reasons.append(
+                    "market index candles are stale; regime is warning-only until fresh data arrives"
+                )
+                self.market_status["reasons"] = reasons
 
         for result in self.results.values():
             result["market_filter"] = dict(self.market_status)
@@ -817,19 +827,28 @@ class MinerviniScanner:
             self.results[canonical] = result
             self._record_card_order(canonical, result)
             return result
-        if self.index_df is None:
-            try:
-                self.load_market_data()
-            except Exception as market_exc:
-                # Market context is warning-only; an index-data outage must
-                # not block the manually requested stock's own analysis.
-                logger.warning(
-                    "MARKET_FILTER_DATA_UNAVAILABLE | symbol=%s | error=%s",
-                    canonical,
-                    market_exc,
-                )
-                self.index_df = None
+        try:
+            # CandleStore returns a cache hit when the index is current, and
+            # refreshes it when a new completed session is available. This
+            # prevents the market warning from freezing at process startup.
+            self.load_market_data()
+        except Exception as market_exc:
+            # Market context is warning-only; an index-data outage must not
+            # block the manually requested stock's own analysis. Retain the
+            # last index snapshot but explicitly mark it stale.
+            logger.warning(
+                "MARKET_FILTER_DATA_REFRESH_FAILED | symbol=%s | error=%s",
+                canonical,
+                market_exc,
+            )
+            if self.index_df is None:
                 self.refresh_market_filter()
+            else:
+                self.market_status["market_favorable"] = False
+                self.market_status["data_stale"] = True
+                reasons = list(self.market_status.get("reasons") or [])
+                reasons.append("market index refresh failed; using the last available snapshot")
+                self.market_status["reasons"] = reasons
         if self._explicit_breadth_pct:
             self.breadth_pct = self._explicit_breadth_value
             self.breadth_status = {"available": True, "reason": None}
