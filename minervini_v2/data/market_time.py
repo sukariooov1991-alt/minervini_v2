@@ -202,7 +202,8 @@ def session_for_time(value: datetime) -> str:
     if REGULAR_OPEN <= current_time < close_time:
         return "REGULAR"
 
-    if close_time <= current_time < AFTER_HOURS_CLOSE:
+    after_hours_close = time(17, 0) if is_early_close(current_date) else AFTER_HOURS_CLOSE
+    if close_time <= current_time < after_hours_close:
         return "AFTER_HOURS"
 
     return "CLOSED"
