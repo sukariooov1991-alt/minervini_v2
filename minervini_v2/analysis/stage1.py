@@ -110,10 +110,14 @@ def find_prior_stage1_base(
         raise ValueError("base_weeks and prior_decline_weeks must be at least 4")
 
     data = _prepare_ohlcv(df)
-    # Exclude the newest daily bar so a live/current bar cannot be absorbed
-    # into the historical base being identified for a subsequent breakout.
-    historical = data.iloc[:-1]
-    weekly = _completed_weekly(historical)
+    weekly = _completed_weekly(data)
+    # If the newest daily candle is the final scheduled session of its week,
+    # keep that week out of the prior-base search so a breakout week cannot
+    # inflate the resistance level that Stage 2 must clear.
+    if not weekly.empty:
+        expected_last = last_trading_day_of_week(weekly.index[-1].date())
+        if expected_last is not None and data.index[-1].date() == expected_last:
+            weekly = weekly.iloc[:-1]
     ma30 = weekly["close"].rolling(30, min_periods=30).mean()
     lookback_weeks = max(1, int(np.ceil(lookback_bars / 5)))
     earliest_end = max(
@@ -196,7 +200,7 @@ def find_prior_stage1_base(
         volume_dry_up = bool(late_volume < early_volume)
         late_volume_expansion = bool(late_volume > early_volume)
         base_index = base.index[-1]
-        bars_ago = int((data.index[-1] - base_index).days)
+        bars_ago = int((data.index > base_index).sum())
         return {
             "passed": True,
             "status": "PRIOR_STAGE1_CONFIRMED",
