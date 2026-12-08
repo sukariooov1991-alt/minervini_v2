@@ -1,14 +1,14 @@
-"""
-Stan Weinstein Stage 2 (advancing phase) qualification.
+"""Stan Weinstein Stage 2 (advancing phase) qualification.
 
-This is intentionally independent of Mark Minervini's seven-rule Trend Template.
-It uses the prior Stage 1 base resistance and weekly 30-week moving average.
+The source entry is a close above the Stage 1 base resistance and the
+30-week average, accompanied by impressive breakout volume. The 30-week
+average commonly begins rising shortly after the breakout, so this detector
+accepts a flat-or-rising average rather than requiring a mature up-slope.
 """
-
 from __future__ import annotations
 
 from datetime import timedelta
-from typing import Any, Dict
+from typing import Any
 
 import numpy as np
 import pandas as pd
@@ -20,47 +20,63 @@ from minervini_v2.data.market_time import (
 )
 
 
-def _normalize_close(df: pd.DataFrame) -> pd.DataFrame:
+def _normalize_ohlcv(df: pd.DataFrame) -> pd.DataFrame:
     if not isinstance(df, pd.DataFrame):
         raise TypeError("df must be a pandas DataFrame")
-
     columns = {str(column).strip().lower(): column for column in df.columns}
-    if "close" not in columns:
-        raise ValueError("Missing required column: close")
-
-    data = df[[columns["close"]]].copy()
-    data.columns = ["close"]
+    missing = {"close", "volume"}.difference(columns)
+    if missing:
+        raise ValueError(f"Missing required Stage 2 columns: {sorted(missing)}")
+    data = df[[columns["close"], columns["volume"]]].copy()
+    data.columns = ["close", "volume"]
     if not isinstance(data.index, pd.DatetimeIndex):
         raise ValueError("Stage 2 requires a DatetimeIndex for weekly aggregation")
-
     data = data.sort_index()
     data = data[~data.index.duplicated(keep="last")]
-    data["close"] = pd.to_numeric(data["close"], errors="coerce")
-    data = data.dropna(subset=["close"])
-    if not np.isfinite(data["close"].to_numpy(dtype=float)).all():
-        raise ValueError("Close prices must be finite")
-    if (data["close"] <= 0).any():
-        raise ValueError("Close prices must be positive")
+    for column in ("close", "volume"):
+        data[column] = pd.to_numeric(data[column], errors="coerce")
+    data = data.dropna(subset=["close", "volume"])
+    if not np.isfinite(data[["close", "volume"]].to_numpy(dtype=float)).all():
+        raise ValueError("Stage 2 prices and volume must be finite")
+    if (data["close"] <= 0).any() or (data["volume"] < 0).any():
+        raise ValueError("Stage 2 close must be positive and volume non-negative")
     return data
+
+
+def _completed_weekly(data: pd.DataFrame) -> pd.DataFrame:
+    weekly = data.resample("W-FRI").agg(
+        {"close": "last", "volume": "sum"}
+    ).dropna(subset=["close"])
+    today = today_et()
+    week_end = today + timedelta(days=4 - today.weekday())
+    if not current_trading_week_is_complete():
+        weekly = weekly[weekly.index < pd.Timestamp(week_end)]
+    else:
+        expected_last = last_trading_day_of_week(today)
+        if (
+            expected_last is not None
+            and not weekly.empty
+            and weekly.index[-1].date() == week_end
+            and data.index[-1].date() < expected_last
+        ):
+            weekly = weekly[weekly.index < pd.Timestamp(week_end)]
+    return weekly
 
 
 def check_stage2(
     df: pd.DataFrame,
-    stage1_result: Dict[str, Any],
+    stage1_result: dict[str, Any],
     weekly_history_df: pd.DataFrame | None = None,
-) -> Dict[str, Any]:
-    """Check the three independent Stage 2 conditions.
+) -> dict[str, Any]:
+    """Confirm a Stage 2 breakout from a prior Stage 1 base.
 
-    1. Latest close is above the weekly 30-week simple moving average.
-    2. The 30-week average is rising (current value above its value four
-       completed weekly observations earlier).
-    3. Latest close is above the resistance ceiling of the detected prior
-       Stage 1 base.
-
-    The four-week comparison is the implementation's objective slope test;
-    it is not an additional Minervini Trend Template criterion.
+    The latest completed weekly bar must close above the base resistance and
+    have greater volume than the mean of the preceding four completed weeks.
+    This is a transparent operational proxy for Weinstein's qualitative
+    requirement for impressive breakout volume; the book does not prescribe
+    a universal fixed volume multiple.
     """
-    data = _normalize_close(df)
+    data = _normalize_ohlcv(df)
     base_resistance = (
         stage1_result.get("resistance_ceiling")
         if isinstance(stage1_result, dict) else None
@@ -71,52 +87,32 @@ def check_stage2(
             "passed": False,
             "conditions": {
                 "price_above_30_week_ma": False,
-                "30_week_ma_rising": False,
+                "30_week_ma_flat_or_rising": False,
                 "price_above_stage1_base_resistance": False,
+                "completed_weekly_breakout": False,
+                "breakout_volume_expanding": False,
             },
             "reason": "A confirmed Stage 1 base with resistance is required for Stage 2.",
         }
 
-    weekly_data = (
-        _normalize_close(weekly_history_df)
-        if weekly_history_df is not None else data
-    )
-    weekly_close = weekly_data["close"].resample("W-FRI").last().dropna()
-    # A live quote may replace today's close in df. Use the separately
-    # supplied completed history for the weekly average, while retaining the
-    # latest live price from df for the price-vs-average/resistance tests.
-    current_date = today_et()
-    current_week_friday = current_date + timedelta(days=4 - current_date.weekday())
-    if not current_trading_week_is_complete():
-        weekly_close = weekly_close[weekly_close.index < pd.Timestamp(current_week_friday)]
-    else:
-        # Do not treat Thursday's close as Friday's completed weekly close
-        # merely because the calendar week has ended; require the final
-        # scheduled session's daily candle to be present in the history.
-        expected_last_session = last_trading_day_of_week(current_date)
-        if (
-            expected_last_session is not None
-            and not weekly_close.empty
-            and weekly_close.index[-1].date() == current_week_friday
-            and weekly_data.index[-1].date() < expected_last_session
-        ):
-            weekly_close = weekly_close[weekly_close.index < pd.Timestamp(current_week_friday)]
-    weekly_ma30 = weekly_close.rolling(30, min_periods=30).mean()
+    weekly_source = weekly_history_df if weekly_history_df is not None else data
+    weekly_data = _normalize_ohlcv(weekly_source)
+    weekly = _completed_weekly(weekly_data)
+    weekly_ma30 = weekly["close"].rolling(30, min_periods=30).mean()
 
-    if len(weekly_ma30) < 34 or pd.isna(weekly_ma30.iloc[-1]) or pd.isna(weekly_ma30.iloc[-5]):
+    if len(weekly) < 34 or pd.isna(weekly_ma30.iloc[-1]) or pd.isna(weekly_ma30.iloc[-5]):
         return {
             "status": "INSUFFICIENT_DATA",
             "passed": False,
             "conditions": {
                 "price_above_30_week_ma": False,
-                "30_week_ma_rising": False,
+                "30_week_ma_flat_or_rising": False,
                 "price_above_stage1_base_resistance": False,
+                "completed_weekly_breakout": False,
+                "breakout_volume_expanding": False,
             },
-            "reason": (
-                "At least 34 weekly observations are required to calculate "
-                "the 30-week average and compare its slope over four weeks."
-            ),
-            "weekly_bars": int(len(weekly_close)),
+            "reason": "At least 34 completed weekly observations are required for the 30-week average and its slope comparison.",
+            "weekly_bars": int(len(weekly)),
         }
 
     price = float(data["close"].iloc[-1])
@@ -126,22 +122,37 @@ def check_stage2(
         resistance = float(base_resistance)
     except (TypeError, ValueError):
         resistance = float("nan")
-    if not pd.notna(resistance) or not 0 < resistance < float("inf"):
+    if not np.isfinite(resistance) or resistance <= 0:
         return {
             "status": "INVALID_STAGE1_RESISTANCE",
             "passed": False,
             "conditions": {
                 "price_above_30_week_ma": False,
-                "30_week_ma_rising": False,
+                "30_week_ma_flat_or_rising": False,
                 "price_above_stage1_base_resistance": False,
+                "completed_weekly_breakout": False,
+                "breakout_volume_expanding": False,
             },
             "reason": "Stage 1 base resistance is missing or invalid.",
         }
 
+    prior_four_week_volume = weekly["volume"].iloc[-5:-1]
+    reference_volume = float(prior_four_week_volume.mean())
+    latest_week_volume = float(weekly["volume"].iloc[-1])
+    latest_week_close = float(weekly["close"].iloc[-1])
+    completed_breakout = latest_week_close > resistance
+    volume_expanding = bool(
+        len(prior_four_week_volume) == 4
+        and np.isfinite(reference_volume)
+        and reference_volume > 0
+        and latest_week_volume > reference_volume
+    )
     conditions = {
         "price_above_30_week_ma": price > ma30,
-        "30_week_ma_rising": ma30 > ma30_four_weeks_ago,
+        "30_week_ma_flat_or_rising": ma30 >= ma30_four_weeks_ago,
         "price_above_stage1_base_resistance": price > resistance,
+        "completed_weekly_breakout": bool(completed_breakout),
+        "breakout_volume_expanding": volume_expanding,
     }
     passed = all(conditions.values())
 
@@ -154,15 +165,24 @@ def check_stage2(
         "moving_averages": {
             "ma30_week": round(ma30, 4),
             "ma30_week_four_weeks_ago": round(ma30_four_weeks_ago, 4),
-            "ma30_week_rising": conditions["30_week_ma_rising"],
+            "ma30_week_flat_or_rising": conditions["30_week_ma_flat_or_rising"],
         },
-        "weekly_bars": int(len(weekly_close)),
+        "breakout_volume": {
+            "latest_completed_week_close": round(latest_week_close, 4),
+            "latest_completed_week_volume": round(latest_week_volume, 2),
+            "preceding_four_week_average_volume": round(reference_volume, 2),
+            "volume_ratio": (
+                round(latest_week_volume / reference_volume, 4)
+                if reference_volume > 0 else None
+            ),
+            "confirmation_method": "latest completed weekly volume > preceding four-week average",
+        },
+        "weekly_bars": int(len(weekly)),
         "reason": (
-            "Stage 2 confirmed: price is above a rising 30-week average "
-            "and has broken above the prior Stage 1 base resistance."
+            "Stage 2 confirmed: price is above the 30-week average and prior "
+            "base resistance, with a completed weekly breakout on expanding volume."
             if passed else
-            "Stage 2 is not yet confirmed; one or more independent "
-            "Weinstein conditions have not been met."
+            "Stage 2 is not yet confirmed; one or more Weinstein conditions have not been met."
         ),
     }
 
