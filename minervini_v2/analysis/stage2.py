@@ -69,11 +69,11 @@ def check_stage2(
 ) -> dict[str, Any]:
     """Confirm a Stage 2 breakout from a prior Stage 1 base.
 
-    The latest completed weekly bar must close above the base resistance and
-    have greater volume than the mean of the preceding four completed weeks.
-    This is a transparent operational proxy for Weinstein's qualitative
-    requirement for impressive breakout volume; the book does not prescribe
-    a universal fixed volume multiple.
+    The latest completed weekly bar must close above the base resistance.
+    Weinstein specifies either a breakout-week volume spike of at least twice
+    the preceding month's average, or a three-to-four-week volume build-up to
+    at least twice the earlier average followed by a further increase on the
+    breakout week.
     """
     data = _normalize_ohlcv(df)
     base_resistance = (
@@ -137,14 +137,27 @@ def check_stage2(
 
     prior_four_week_volume = weekly["volume"].iloc[-5:-1]
     reference_volume = float(prior_four_week_volume.mean())
+    earlier_four_week_volume = weekly["volume"].iloc[-9:-5]
+    earlier_reference_volume = float(earlier_four_week_volume.mean())
     latest_week_volume = float(weekly["volume"].iloc[-1])
+    recent_build_up = float(prior_four_week_volume.mean())
     latest_week_close = float(weekly["close"].iloc[-1])
     completed_breakout = latest_week_close > resistance
-    volume_expanding = bool(
+    one_week_volume_spike = bool(
         len(prior_four_week_volume) == 4
         and np.isfinite(reference_volume)
         and reference_volume > 0
-        and latest_week_volume > reference_volume
+        and latest_week_volume >= 2.0 * reference_volume
+    )
+    multiweek_volume_build_up = bool(
+        len(earlier_four_week_volume) == 4
+        and np.isfinite(earlier_reference_volume)
+        and earlier_reference_volume > 0
+        and recent_build_up >= 2.0 * earlier_reference_volume
+        and latest_week_volume > recent_build_up
+    )
+    volume_expanding = bool(
+        one_week_volume_spike or multiweek_volume_build_up
     )
     conditions = {
         "price_above_30_week_ma": price > ma30,
@@ -170,11 +183,21 @@ def check_stage2(
             "latest_completed_week_close": round(latest_week_close, 4),
             "latest_completed_week_volume": round(latest_week_volume, 2),
             "preceding_four_week_average_volume": round(reference_volume, 2),
+            "earlier_four_week_average_volume": round(earlier_reference_volume, 2),
+            "one_week_volume_spike": one_week_volume_spike,
+            "multiweek_volume_build_up": multiweek_volume_build_up,
             "volume_ratio": (
                 round(latest_week_volume / reference_volume, 4)
                 if reference_volume > 0 else None
             ),
-            "confirmation_method": "latest completed weekly volume > preceding four-week average",
+            "build_up_ratio": (
+                round(recent_build_up / earlier_reference_volume, 4)
+                if earlier_reference_volume > 0 else None
+            ),
+            "confirmation_method": (
+                "breakout week >= 2x prior four-week average, or prior four-week "
+                "build-up >= 2x earlier four-week average plus breakout-week increase"
+            ),
         },
         "weekly_bars": int(len(weekly)),
         "reason": (
