@@ -1758,3 +1758,11 @@ def test_vcp_swing_confirmation_rejects_non_unique_highs_and_lows():
     swing_highs, swing_lows = _confirmed_swings(unique, left=2, right=2)
     assert swing_highs == [2]
     assert swing_lows == [2]
+
+def test_market_session_ends_after_hours_at_5pm_on_early_close_days():
+    et = ZoneInfo("America/New_York")
+    early_close_day = date(2024, 11, 29)
+    assert session_for_time(datetime(2024, 11, 29, 16, 59, tzinfo=et)) == "AFTER_HOURS"
+    assert session_for_time(datetime(2024, 11, 29, 17, 0, tzinfo=et)) == "CLOSED"
+    assert session_for_time(datetime(2024, 11, 29, 19, 0, tzinfo=et)) == "CLOSED"
+    assert is_early_close(early_close_day)
