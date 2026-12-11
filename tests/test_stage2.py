@@ -13,7 +13,7 @@ def _frame():
 
 def test_stage2_is_transition_diagnostic_not_a_second_gate(monkeypatch):
     monkeypatch.setattr(stage2_module,"current_trading_week_is_complete",lambda:True)
-    r=check_stage2(_frame(),{"passed":False,"resistance_ceiling":99999})
+    r=check_stage2(_frame(),{"available":True})
     assert r["passed"] is None
     assert r["qualification_role"]=="diagnostic_only"
     assert r["qualification_source"]=="trend_template_7_of_7"
