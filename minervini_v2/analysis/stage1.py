@@ -81,7 +81,7 @@ def find_prior_stage1_base(df: pd.DataFrame) -> dict[str, Any]:
         "price_relationship": {
             "vs_ma200_daily": "ABOVE" if d is not None and price>d else "BELOW" if d is not None and price<d else "AT_OR_UNAVAILABLE",
             "vs_ma40_weekly": "ABOVE" if w is not None and price>w else "BELOW" if w is not None and price<w else "AT_OR_UNAVAILABLE"},
-        "conditions": {}, "weekly_bars": int(len(weekly)),
+        "weekly_bars": int(len(weekly)),
         }
 
 
