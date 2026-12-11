@@ -106,7 +106,7 @@ def test_trend_template_returns_seven_independent_criteria():
 
 def test_stage1_reports_minervini_context_without_numeric_base_gate():
     result = find_prior_stage1_base(_ohlcv(pd.Series([100.0 + i * 0.1 for i in range(600)])))
-    assert result["passed"] is False
+    assert "passed" not in result
     assert result["available"] is True
     assert result["qualification_role"] == "diagnostic_only"
     assert "ma200_daily" in result["moving_averages"]
@@ -115,13 +115,13 @@ def test_stage1_reports_minervini_context_without_numeric_base_gate():
 
 def test_stage1_does_not_claim_an_automatic_base_confirmation():
     result = find_prior_stage1_base(_ohlcv(pd.Series([100.0] * 600)))
-    assert result["passed"] is False
+    assert "passed" not in result
     assert result["status"] == "QUALITATIVE_REVIEW_REQUIRED"
 
 
 def test_stage1_volume_diagnostics_do_not_create_a_numeric_gate():
     result = evaluate_stage1_accumulation(_ohlcv(pd.Series([100.0 + i * 0.1 for i in range(600)])))
-    assert result["passed"] is False
+    assert "passed" not in result
     assert result["qualification_role"] == "diagnostic_only"
     assert result["accumulation_passed"] is None
     assert "up_weeks" in result["institutional_accumulation"]
@@ -308,7 +308,7 @@ def test_pipeline_stage1_is_context_only_and_trend_template_is_the_gate(monkeypa
     monkeypatch.setattr(pipeline, "check_market_regime", lambda *_a, **_k: {"market_favorable": True})
     result = pipeline.evaluate_stock("TEST", frame, frame)
     assert result["stage"] == "WAITING"
-    assert result["stage1"]["passed"] is False
+    assert "passed" not in result["stage1"]
     assert result["stage2"]["passed"] is True
     assert result["stage2"]["qualification_source"] == "trend_template_7_of_7"
 
