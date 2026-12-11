@@ -55,7 +55,7 @@ def _completed_weekly(data: pd.DataFrame) -> pd.DataFrame:
     return weekly
 
 
-def find_prior_stage1_base(df: pd.DataFrame, **_legacy_options) -> dict[str, Any]:
+def find_prior_stage1_base(df: pd.DataFrame) -> dict[str, Any]:
     """Expose MA200/MA40-week context; do not invent a numeric base detector."""
     data = _prepare_ohlcv(df)
     weekly = _completed_weekly(data)
@@ -70,7 +70,6 @@ def find_prior_stage1_base(df: pd.DataFrame, **_legacy_options) -> dict[str, Any
     return {
         "passed": False, "available": available,
         "status": "QUALITATIVE_REVIEW_REQUIRED" if available else "INSUFFICIENT_DATA",
-        "base_status": "QUALITATIVE_REVIEW_REQUIRED" if available else "INSUFFICIENT_DATA",
         "stage_name": "NEGLECT_CONSOLIDATION", "qualification_role": "diagnostic_only",
         "reason": ("Stage 1 is qualitative: review sideways price action around the 200-day "
                    "or 40-week average and volume versus the preceding Stage 4 decline. "
@@ -83,7 +82,7 @@ def find_prior_stage1_base(df: pd.DataFrame, **_legacy_options) -> dict[str, Any
             "vs_ma200_daily": "ABOVE" if d is not None and price>d else "BELOW" if d is not None and price<d else "AT_OR_UNAVAILABLE",
             "vs_ma40_weekly": "ABOVE" if w is not None and price>w else "BELOW" if w is not None and price<w else "AT_OR_UNAVAILABLE"},
         "conditions": {}, "weekly_bars": int(len(weekly)),
-        "base_date": None, "bars_ago": None, "support_floor": None, "resistance_ceiling": None}
+        }
 
 
 def analyze_institutional_accumulation(df: pd.DataFrame) -> dict[str, Any]:
