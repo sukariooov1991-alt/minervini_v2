@@ -168,12 +168,11 @@ def evaluate_stock(
         "DAILY_QUALIFICATION_PASSED | symbol=%s | stage1_context=%s | stage2=%s | trend_score=%s",
         symbol,
         stage1.get("status"),
-        None,
         stage2.get("status"),
         trend.get("score_text"),
     )
 
-    # 4) Only after the three qualification filters pass, evaluate the two entry paths.
+    # After Trend Template qualification, evaluate the two entry paths.
     # Historical manual scans use completed daily candles, even when the
     # search is made after the exchange closes. Live monitors pass the actual
     # exchange session and therefore cannot confirm from a partial extended-
