@@ -53,8 +53,8 @@ def test_gemini_does_not_flag_stages_that_pipeline_did_not_evaluate(monkeypatch)
         "TEST",
         pd.DataFrame(),
         {
-            "stage": "STAGE1_NOT_CONFIRMED",
-            "stage1": {"passed": False},
+            "stage": "TREND_TEMPLATE_FAILED",
+            "stage1": {"available": False},
             "stage2": None,
             "trend_template": None,
             "vcp": None,
