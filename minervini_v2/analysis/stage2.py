@@ -29,11 +29,12 @@ def _normalize_ohlcv(df: pd.DataFrame) -> pd.DataFrame:
     if not isinstance(df, pd.DataFrame):
         raise TypeError("df must be a pandas DataFrame")
     cols = {str(c).strip().lower(): c for c in df.columns}
-    missing = {"close", "volume", "high", "low"}.difference(cols)
+    missing = {"close", "volume"}.difference(cols)
     if missing:
         raise ValueError(f"Missing required Stage 2 columns: {sorted(missing)}")
-    data = df[[cols[c] for c in ("close", "volume", "high", "low")]].copy()
-    data.columns = ["close", "volume", "high", "low"]
+    selected = ["close", "volume"] + [name for name in ("high", "low") if name in cols]
+    data = df[[cols[name] for name in selected]].copy()
+    data.columns = selected
     if not isinstance(data.index, pd.DatetimeIndex):
         raise ValueError("Stage 2 requires a DatetimeIndex")
     data = data.sort_index()
@@ -51,9 +52,12 @@ def _normalize_ohlcv(df: pd.DataFrame) -> pd.DataFrame:
 
 
 def _completed_weekly(data: pd.DataFrame) -> pd.DataFrame:
-    weekly = data.resample("W-FRI").agg({
-        "close": "last", "volume": "sum", "high": "max", "low": "min",
-    }).dropna(subset=["close"])
+    aggregation = {"close": "last", "volume": "sum"}
+    if "high" in data.columns:
+        aggregation["high"] = "max"
+    if "low" in data.columns:
+        aggregation["low"] = "min"
+    weekly = data.resample("W-FRI").agg(aggregation).dropna(subset=["close"])
     if weekly.empty:
         return weekly
     today = today_et()
@@ -124,8 +128,9 @@ def check_stage2(
     swing_weeks = STAGE2_PROXY["swing_comparison_weeks"]
     recent = weekly.tail(swing_weeks)
     prior = weekly.iloc[-2 * swing_weeks:-swing_weeks]
-    higher_highs = bool(float(recent["high"].max()) > float(prior["high"].max())) if len(prior) == swing_weeks else None
-    higher_lows = bool(float(recent["low"].min()) > float(prior["low"].min())) if len(prior) == swing_weeks else None
+    has_swing_data = {"high", "low"}.issubset(weekly.columns)
+    higher_highs = bool(float(recent["high"].max()) > float(prior["high"].max())) if len(prior) == swing_weeks and has_swing_data else None
+    higher_lows = bool(float(recent["low"].min()) > float(prior["low"].min())) if len(prior) == swing_weeks and has_swing_data else None
     higher_structure = bool(higher_highs and higher_lows) if higher_highs is not None and higher_lows is not None else None
 
     transition = {
