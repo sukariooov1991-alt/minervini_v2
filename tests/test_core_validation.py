@@ -980,16 +980,15 @@ def test_package_import_does_not_eagerly_import_scanner():
         text=True,
     )
 
-def test_weekly_accumulation_reports_numeric_reference_window(monkeypatch):
+def test_weekly_volume_diagnostic_does_not_define_an_arbitrary_reference_window(monkeypatch):
     import minervini_v2.analysis.stage1 as stage1_module
-
     monkeypatch.setattr(stage1_module, "current_trading_week_is_complete", lambda: True)
-    frame = _ohlcv(pd.Series([100.0 + i * 0.1 for i in range(600)]))
-    result = analyze_institutional_accumulation(frame)
+    result = analyze_institutional_accumulation(_ohlcv(pd.Series([100.0 + i * 0.1 for i in range(600)])))
+    assert result["qualification_role"] == "diagnostic_only"
+    assert "reference_window_weeks" not in result
+    assert "average_up_week_volume" in result
+    assert "average_down_week_volume" in result
 
-    assert result["weekly"]["available"] is True
-    assert result["weekly"]["reference_window_weeks"] == 10
-    assert isinstance(result["weekly"]["reference_window_weeks"], int)
 
 def test_trend_template_uses_22_elapsed_sessions_for_ma200_slope():
     close = pd.Series([100.0 + i * 0.5 for i in range(300)])
@@ -1155,19 +1154,18 @@ def test_last_trading_day_of_week_accounts_for_christmas_holiday():
     assert last_trading_day_of_week(date(2026, 12, 25)) == date(2026, 12, 24)
 
 
-def test_weekly_accumulation_does_not_promote_thursday_when_friday_candle_is_missing(monkeypatch):
+def test_stage1_weekly_context_does_not_promote_thursday_when_friday_is_missing(monkeypatch):
     import minervini_v2.analysis.stage1 as stage1_module
-
     frame = _ohlcv(pd.Series([100.0 + i * 0.1 for i in range(600)]))
     frame.index = pd.bdate_range(end="2026-12-10", periods=len(frame))
     monkeypatch.setattr(stage1_module, "today_et", lambda: date(2026, 12, 11))
-
     monkeypatch.setattr(stage1_module, "current_trading_week_is_complete", lambda: True)
-    calendar_complete = analyze_institutional_accumulation(frame)
+    complete_flag = analyze_institutional_accumulation(frame)
     monkeypatch.setattr(stage1_module, "current_trading_week_is_complete", lambda: False)
-    calendar_incomplete = analyze_institutional_accumulation(frame)
-
-    assert calendar_complete["weekly"] == calendar_incomplete["weekly"]
+    incomplete_flag = analyze_institutional_accumulation(frame)
+    assert complete_flag["up_weeks"] == incomplete_flag["up_weeks"]
+    assert complete_flag["down_weeks"] == incomplete_flag["down_weeks"]
+    assert complete_flag["average_up_week_volume"] == incomplete_flag["average_up_week_volume"]
 
 
 def test_stage2_does_not_use_thursday_as_completed_friday_weekly_close(monkeypatch):
