@@ -85,11 +85,12 @@ def evaluate_stock(
     completed_history_df: Optional[pd.DataFrame] = None,
     allow_completed_signal_confirmation: Optional[bool] = None,
 ) -> Dict[str, Any]:
-    """Assess qualitative Stage 1 context, qualify with TT 7/7, then inspect entries.
+    """Classify Stage 1 and Stage 2 independently, then apply TT 7/7 to entry eligibility.
 
-    Stage 1 is descriptive, not a numeric gate. Stage 2 reuses the seven-rule
-    Trend Template for overlapping moving-average criteria; higher highs/lows
-    and volume behavior remain diagnostics, not extra gates.
+    Stage 1 is a historical consolidation classification, never a gate that
+    suppresses Stage 2 evaluation or card visibility. Stage 2 has its own
+    transition/advancing-stage pass/fail. Trend Template remains a separate,
+    mandatory seven-condition setup gate.
     """
     result = {
         "symbol": symbol,
@@ -110,7 +111,8 @@ def evaluate_stock(
 
     started_at = time.perf_counter()
     logger.info("بدء تحليل السهم | الرمز: %s | عدد الشموع: %d", symbol, len(stock_df))
-    # Stage 1 is qualitative context only; it is never a qualification gate.
+    # Stage 1 is numerically classified using documented operational proxies;
+    # its result is diagnostic and never gates Stage 2 or card visibility.
     stage_started = time.perf_counter()
     stage1 = (
         dict(stage1_override)
@@ -136,27 +138,16 @@ def evaluate_stock(
         symbol, trend.get("passed"), trend.get("score"),
         trend.get("total_criteria", 7), time.perf_counter() - stage_started,
     )
-    # Stage 2's first three transition criteria are already included in TT.
-    # Remaining transition observations are descriptive, not extra gates.
+    # Stage 2 is evaluated independently; the first three transition tests
+    # overlap conceptually with TT but Stage 2 reports its own measurements.
     stage2_history = completed_history_df if completed_history_df is not None else stock_df
     stage2 = check_stage2(stage2_history, stage1)
-    # Institutional accumulation is a dedicated Stage 2 evidence set, not a gate.
     stage2["institutional_accumulation"] = analyze_institutional_accumulation(stage2_history)
     result["institutional_accumulation"] = stage2["institutional_accumulation"]
-    stage2["passed"] = bool(trend.get("passed", False))
-    stage2["status"] = (
-        "STAGE2_CONFIRMED"
-        if stage2["passed"]
-        else "INSUFFICIENT_DATA"
-        if trend.get("status") == "INSUFFICIENT_DATA"
-        else "STAGE2_NOT_CONFIRMED"
-    )
-    stage2["qualification_role"] = "trend_template_gate"
-    stage2["qualification_source"] = "trend_template_7_of_7"
+    stage2["trend_template_passed"] = bool(trend.get("passed", False))
     stage2["trend_template_score"] = trend.get("score")
     stage2["trend_template_total"] = trend.get("total_criteria", 7)
-    stage2.setdefault("conditions", {})
-    stage2["trend_template_reference"] = "Trend Template 7/7"
+    stage2["trend_template_reference"] = "Separate mandatory Trend Template 7/7"
     result["stage2"] = stage2
     logger.info("STAGE2_MINERVINI_RESULT | symbol=%s | passed=%s | evidence=%s",
                 symbol, stage2["passed"], stage2.get("transition_evidence"))
