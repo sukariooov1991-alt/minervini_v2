@@ -1287,19 +1287,6 @@
             diagnosticChecks.push(`متوسط موقع الإغلاق داخل نطاق الأسبوع (صعود/هبوط): ${stage2Accumulation.average_up_week_close_location_pct ?? "—"}% / ${stage2Accumulation.average_down_week_close_location_pct ?? "—"}%`);
           }
         }
-        const accumulation = item.stage1_accumulation || {};
-        if (accumulation.status === "INSUFFICIENT_DATA") {
-          diagnosticChecks.push("بيانات الحجم الأسبوعي غير كافية للمقارنة");
-        } else if (accumulation.up_weeks != null || accumulation.down_weeks != null) {
-          diagnosticChecks.push(`عدد أسابيع الصعود/الهبوط المكتملة: ${accumulation.up_weeks ?? 0} / ${accumulation.down_weeks ?? 0}`);
-          if (accumulation.average_up_week_volume != null) {
-            diagnosticChecks.push(`متوسط حجم أسابيع الصعود: ${formatVolume(accumulation.average_up_week_volume)}`);
-          }
-          if (accumulation.average_down_week_volume != null) {
-            diagnosticChecks.push(`متوسط حجم أسابيع الهبوط: ${formatVolume(accumulation.average_down_week_volume)}`);
-          }
-        }
-        diagnosticChecks.push("ملاحظة: هذه مقارنة بين أحجام أسابيع الصعود والهبوط، وليست مقارنة مباشرة مع حجم مرحلة Stage 4 السابقة.");
         appendChecks("Trend Template", item.trend_criteria);
         appendChecks("الانكماش السعري", item.vcp_conditions);
         appendChecks("التراجع", item.pullback_diagnostics);
