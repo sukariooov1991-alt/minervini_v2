@@ -143,7 +143,13 @@ def evaluate_stock(
     stage2_history = completed_history_df if completed_history_df is not None else stock_df
     stage2 = check_stage2(stage2_history, stage1)
     stage2["passed"] = bool(trend.get("passed", False))
-    stage2["status"] = "STAGE2_CONFIRMED" if stage2["passed"] else "STAGE2_NOT_CONFIRMED"
+    stage2["status"] = (
+        "STAGE2_CONFIRMED"
+        if stage2["passed"]
+        else "INSUFFICIENT_DATA"
+        if trend.get("status") == "INSUFFICIENT_DATA"
+        else "STAGE2_NOT_CONFIRMED"
+    )
     stage2["qualification_role"] = "trend_template_gate"
     stage2["qualification_source"] = "trend_template_7_of_7"
     stage2["trend_template_score"] = trend.get("score")
