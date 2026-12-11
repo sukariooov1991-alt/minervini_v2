@@ -22,7 +22,6 @@ from .vcp import (
 
 from .pullback import (
     detect_pullback,
-    filter_pullbacks,
     pullback_path_passed,
 )
 
@@ -55,7 +54,6 @@ __all__ = [
     "analyze_vcp",
     "vcp_path_passed",
     "detect_pullback",
-    "filter_pullbacks",
     "pullback_path_passed",
     "count_distribution_days",
     "check_market_regime",
