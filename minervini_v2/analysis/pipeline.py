@@ -140,7 +140,8 @@ def evaluate_stock(
     )
     # Stage 2's first three transition criteria are already included in TT.
     # Remaining transition observations are descriptive, not extra gates.
-    stage2 = check_stage2(stock_df, stage1)
+    stage2_history = completed_history_df if completed_history_df is not None else stock_df
+    stage2 = check_stage2(stage2_history, stage1)
     stage2["passed"] = bool(trend.get("passed", False))
     stage2["status"] = "STAGE2_CONFIRMED" if stage2["passed"] else "STAGE2_NOT_CONFIRMED"
     stage2["qualification_role"] = "trend_template_gate"
