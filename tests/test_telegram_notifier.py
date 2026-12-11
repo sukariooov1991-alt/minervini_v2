@@ -1,0 +1,30 @@
+from minervini_v2.ai.telegram_notifier import build_candidate_message
+
+
+def test_stage1_notification_describes_context_without_pass_fail_language():
+    message = build_candidate_message(
+        "TEST",
+        {
+            "stage": "WAITING",
+            "stage1": {"available": True, "passed": False},
+            "stage2": {"passed": False},
+            "trend_template": {"score": 6, "score_text": "6/7"},
+        },
+    )
+
+    assert "سياق المرحلة الأولى: متاح للمراجعة الوصفية" in message
+    assert "سياق المرحلة الأولى: لم يجتز" not in message
+
+
+def test_stage1_notification_reports_insufficient_context_data():
+    message = build_candidate_message(
+        "TEST",
+        {
+            "stage": "TREND_TEMPLATE_FAILED",
+            "stage1": {"available": False, "passed": False},
+            "stage2": {"passed": False},
+            "trend_template": {"score": 5, "score_text": "5/7"},
+        },
+    )
+
+    assert "سياق المرحلة الأولى: بيانات غير كافية" in message
