@@ -127,8 +127,8 @@ def _restore_confirmed_setup_for_monitoring(
 ) -> bool:
     """Keep a previously confirmed path monitored outside regular hours.
 
-    A live price dip can temporarily fail Stage 2 or the price-dependent
-    Trend Template checks. Preserve the confirmed entry path for monitoring,
+    A live price dip can temporarily fail the price-dependent Trend Template
+    checks. Preserve the confirmed entry path for monitoring,
     while retaining the current failed-stage diagnostics on the card.
     """
     if not confirmed_setup or str(market_session).upper() == "REGULAR":
