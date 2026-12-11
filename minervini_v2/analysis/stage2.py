@@ -86,6 +86,7 @@ def check_stage2(df: pd.DataFrame, stage1_result: dict[str,Any] | None=None,
     else:
         evidence={"available":False,"reason":"At least two completed weekly bars are required."}
     return {"status":"TRANSITION_EVIDENCE_ONLY","passed":None,"qualification_role":"diagnostic_only",
+            "stage1_context_available": bool((stage1_result or {}).get("available")),
             "qualification_source":"trend_template_7_of_7","conditions":conditions,
             "transition_evidence":evidence,"weekly_bars":int(len(weekly)),
             "volume_note":"No numeric high-volume cutoff or fixed comparison window is defined by the source; no threshold is fabricated.",
