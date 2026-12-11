@@ -59,6 +59,8 @@ def test_stage2_volume_characteristics_compare_advancing_and_declining_weeks(mon
     result = check_stage2(frame)
     assert result["metrics"]["average_up_week_volume"] > result["metrics"]["average_down_week_volume"]
     assert result["conditions"]["stage2_up_week_volume_exceeds_down_week_volume"] is True
+    assert result["conditions"]["stage2_more_high_volume_up_weeks_than_down_weeks"] is True
+    assert result["passed"] is True
 
 
 def test_stage2_counts_high_volume_advancing_and_declining_weeks(monkeypatch):
