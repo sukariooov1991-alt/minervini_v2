@@ -305,9 +305,6 @@ class LongbridgeLiveProvider:
                 normalized, sequence, previous_sequence,
             )
             return None
-        if sequence is not None:
-            self._latest_quote_sequences[normalized] = sequence
-        self._latest_quote_timestamps[normalized] = timestamp
         fields = self._latest_fields.setdefault(normalized, {})
         canonical = self._symbol_aliases.get(normalized, self.canonical_symbol(normalized))
         event_meta = {"timestamp": timestamp.isoformat(), "session": session}
@@ -341,6 +338,18 @@ class LongbridgeLiveProvider:
                 continue
             fields[source_name] = numeric_value
             changed[field_name] = numeric_value
+
+        # Invalid/empty pushes must not advance the ordering watermark; doing
+        # so could cause a later valid quote with an earlier timestamp to drop.
+        if not changed:
+            logger.warning(
+                "LONGBRIDGE_EMPTY_OR_INVALID_QUOTE_IGNORED | symbol=%s | timestamp=%s",
+                normalized, timestamp.isoformat(),
+            )
+            return None
+        if sequence is not None:
+            self._latest_quote_sequences[normalized] = sequence
+        self._latest_quote_timestamps[normalized] = timestamp
 
         callbacks = {
             "price": self.on_price,
