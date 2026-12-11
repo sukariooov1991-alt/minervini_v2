@@ -21,12 +21,32 @@ def test_stage2_is_transition_diagnostic_not_a_second_gate(monkeypatch):
     assert "up_week_volume_stronger_than_down_week_volume" in r["conditions"]
 
 
-def test_stage2_does_not_invent_a_high_volume_threshold(monkeypatch):
+def test_stage2_counts_up_and_down_weeks_above_the_available_average(monkeypatch):
+    monkeypatch.setattr(stage2_module,"current_trading_week_is_complete",lambda:True)
+    idx=pd.date_range("2024-01-05",periods=8,freq="W-FRI")
+    close=[100.0,110.0,105.0,115.0,110.0,120.0,115.0,125.0]
+    frame=pd.DataFrame({
+        "open":close,
+        "high":[value+1 for value in close],
+        "low":[value-1 for value in close],
+        "close":close,
+        "volume":[100.0,200.0,100.0,200.0,100.0,200.0,100.0,200.0],
+    },index=idx)
+    r=check_stage2(frame)
+    evidence=r["transition_evidence"]
+    assert r["passed"] is None
+    assert r["conditions"]["more_up_weeks_on_above_average_volume"] is True
+    assert evidence["up_weeks_on_above_average_volume"] == 4
+    assert evidence["down_weeks_on_above_average_volume"] == 0
+    assert evidence["volume_reference_scope"] == "ALL_AVAILABLE_COMPLETED_WEEKS"
+    assert "not a source-mandated fixed window" in r["volume_note"]
+
+
+def test_stage2_reports_the_length_of_the_latest_higher_high_higher_low_sequence(monkeypatch):
     monkeypatch.setattr(stage2_module,"current_trading_week_is_complete",lambda:True)
     r=check_stage2(_frame())
-    assert r["passed"] is None
-    assert r["transition_evidence"]["high_volume_week_count_comparison"].startswith("NOT_CALCULATED")
-    assert "No numeric high-volume cutoff" in r["volume_note"]
+    evidence=r["transition_evidence"]
+    assert evidence["consecutive_higher_high_and_low_weeks"] == r["weekly_bars"] - 1
 
 
 def test_stage2_excludes_incomplete_current_week(monkeypatch):
