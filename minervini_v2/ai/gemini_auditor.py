@@ -100,7 +100,7 @@ def _bars_payload(stock_df) -> list[list[Any]]:
     if missing:
         raise ValueError(f"OHLCV data is missing columns: {missing}")
     rows = []
-    for index, row in stock_df.tail(300).iterrows():
+    for index, row in stock_df.tail(301).iterrows():
         values = [float(row[name]) for name in columns]
         if not all(math.isfinite(value) for value in values):
             continue
@@ -151,7 +151,7 @@ All moving averages are simple rolling means of daily closes. Report each
 criterion as true/false and report the numeric SMA/price/52-week levels. If
 there are fewer than 252 valid candles, say INSUFFICIENT_DATA.
 
-VCP review: independently reproduce the current swing-contraction detector. Set prior = all bars except the latest bar, then use prior.tail(120). Confirm swing highs and lows only when the candidate is the unique highest High or lowest Low within a window of two bars before and two bars after it. For each consecutive pair of confirmed swing highs, select the lowest confirmed swing low strictly between them. A contraction is the move from the first swing high to that intervening low; depth_pct = (high_price - low_price) / high_price * 100. From the most recent contractions, select the longest suffix of two to six contractions whose depths strictly decrease from left to right. For each contraction, average Volume from its high bar through its low bar. Volume dry-up passes only when the final contraction's average volume is below both the first contraction's average volume and the average Volume of prior.tail(50). Pivot is the highest High after the final contraction low through the end of prior. Latest Close must be above SMA50. The near condition means latest Close is at or above the final contraction low and at or below the pivot. Breakout requires latest Close > pivot AND latest Volume > the prior 50-bar average. Confirm is_vcp only when contract, dry, above, and breakout all pass; the near condition describes the waiting state and is not required once price has broken above the pivot. Use states VCP_BREAKOUT, VCP_WAITING_BREAKOUT, VCP_FORMING, or NO_VCP_DETECTED consistently with those conditions. If the confirmed swing sequence cannot be reproduced reliably, mark VCP UNABLE_TO_VERIFY.
+VCP review: independently reproduce the current swing-contraction detector. Set prior = all bars except the latest bar, then use prior.tail(300). Confirm swing highs and lows only when the candidate is the unique highest High or lowest Low within a window of two bars before and two bars after it. For each consecutive pair of confirmed swing highs, select the lowest confirmed swing low strictly between them. A contraction is the move from the first swing high to that intervening low; depth_pct = (high_price - low_price) / high_price * 100. From the most recent contractions, select the longest suffix of two to six contractions whose depths strictly decrease from left to right. For each contraction, average Volume from its high bar through its low bar. Volume dry-up passes only when the final contraction's average volume is below both the first contraction's average volume and the average Volume of prior.tail(50). Pivot is the highest High after the final contraction low through the end of prior. Latest Close must be above SMA50. The near condition means latest Close is at or above the final contraction low and at or below the pivot. Breakout requires latest Close > pivot AND latest Volume > the prior 50-bar average. Confirm is_vcp only when contract, dry, above, and breakout all pass; the near condition describes the waiting state and is not required once price has broken above the pivot. Use states VCP_BREAKOUT, VCP_WAITING_BREAKOUT, VCP_FORMING, or NO_VCP_DETECTED consistently with those conditions. If the confirmed swing sequence cannot be reproduced reliably, mark VCP UNABLE_TO_VERIFY.
 
 PULLBACK review: independently recompute the user's five reference conditions from the daily OHLCV series:
 1. Pullback depth = (highest High in the latest 20 bars - latest Low) / highest High * 100; it must be between 3% and 12%, inclusive.
@@ -357,8 +357,7 @@ def audit_symbol(symbol: str, stock_df, scanner_result: dict) -> dict:
         )
         if actual_pullback.get("review_status") != "UNABLE_TO_VERIFY":
             for field in ("pullback_active", "resume_signal"):
-                # Pullback is deliberately not evaluated until Stage 1, Stage 2,
-                # and all seven Trend Template rules pass.
+                # Pullback is evaluated only after the seven Trend Template rules pass.
                 if field not in expected_pullback:
                     continue
                 actual_value = actual_pullback.get(field)
