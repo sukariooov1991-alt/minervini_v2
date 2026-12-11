@@ -56,19 +56,35 @@ def _completed_weekly(data: pd.DataFrame) -> pd.DataFrame:
     return weekly
 
 
+def _trailing_true_count(values: pd.Series) -> int:
+    """Count consecutive True weekly observations ending at the latest week."""
+    count = 0
+    for value in reversed(values.fillna(False).tolist()):
+        if not bool(value):
+            break
+        count += 1
+    return count
+
+
 def check_stage2(df: pd.DataFrame, stage1_result: dict[str,Any] | None=None,
                  weekly_history_df: pd.DataFrame | None=None) -> dict[str,Any]:
     """Return descriptive transition evidence; pipeline assigns TT 7/7 qualification."""
     source=weekly_history_df if weekly_history_df is not None else df
     weekly=_completed_weekly(_normalize_ohlcv(source))
-    conditions={"higher_highs":None,"higher_lows":None,
-                "up_week_volume_stronger_than_down_week_volume":None}
+    conditions={
+        "higher_highs":None,
+        "higher_lows":None,
+        "up_week_volume_stronger_than_down_week_volume":None,
+        "more_up_weeks_on_above_average_volume":None,
+    }
     evidence={}
     if len(weekly)>=2:
         last,prior=weekly.iloc[-1],weekly.iloc[-2]
         swings="high" in weekly.columns and "low" in weekly.columns
-        hh=bool(float(last["high"])>float(prior["high"])) if swings else None
-        hl=bool(float(last["low"])>float(prior["low"])) if swings else None
+        hh_series = weekly["high"] > weekly["high"].shift(1) if swings else None
+        hl_series = weekly["low"] > weekly["low"].shift(1) if swings else None
+        hh=bool(hh_series.iloc[-1]) if swings else None
+        hl=bool(hl_series.iloc[-1]) if swings else None
         conditions["higher_highs"],conditions["higher_lows"]=hh,hl
         up=weekly["close"]>weekly["close"].shift(1)
         down=weekly["close"]<weekly["close"].shift(1)
@@ -77,20 +93,44 @@ def check_stage2(df: pd.DataFrame, stage1_result: dict[str,Any] | None=None,
         da=float(dv.mean()) if not dv.empty else None
         cmp=ua>da if ua is not None and da is not None else None
         conditions["up_week_volume_stronger_than_down_week_volume"]=cmp
-        evidence={"latest_completed_week_higher_high":hh,"latest_completed_week_higher_low":hl,
-                  "up_weeks":int(up.sum()),"down_weeks":int(down.sum()),
-                  "average_up_week_volume":round(ua,2) if ua is not None else None,
-                  "average_down_week_volume":round(da,2) if da is not None else None,
-                  "average_up_week_volume_exceeds_down":cmp,
-                  "high_volume_week_count_comparison":"NOT_CALCULATED_SOURCE_HAS_NO_NUMERIC_THRESHOLD"}
+
+        average_weekly_volume = float(weekly["volume"].mean())
+        above_average_volume = weekly["volume"] > average_weekly_volume
+        up_high_volume_weeks = int((up & above_average_volume).sum())
+        down_high_volume_weeks = int((down & above_average_volume).sum())
+        more_up_high_volume_weeks = up_high_volume_weeks > down_high_volume_weeks
+        conditions["more_up_weeks_on_above_average_volume"] = more_up_high_volume_weeks
+
+        consecutive_higher_highs = _trailing_true_count(hh_series) if swings else None
+        consecutive_higher_lows = _trailing_true_count(hl_series) if swings else None
+        consecutive_higher_high_and_low = (
+            _trailing_true_count(hh_series & hl_series) if swings else None
+        )
+        evidence={
+            "latest_completed_week_higher_high":hh,
+            "latest_completed_week_higher_low":hl,
+            "consecutive_higher_high_weeks":consecutive_higher_highs,
+            "consecutive_higher_low_weeks":consecutive_higher_lows,
+            "consecutive_higher_high_and_low_weeks":consecutive_higher_high_and_low,
+            "up_weeks":int(up.sum()),
+            "down_weeks":int(down.sum()),
+            "average_up_week_volume":round(ua,2) if ua is not None else None,
+            "average_down_week_volume":round(da,2) if da is not None else None,
+            "average_up_week_volume_exceeds_down":cmp,
+            "average_weekly_volume_reference":round(average_weekly_volume,2),
+            "volume_reference_scope":"ALL_AVAILABLE_COMPLETED_WEEKS",
+            "up_weeks_on_above_average_volume":up_high_volume_weeks,
+            "down_weeks_on_above_average_volume":down_high_volume_weeks,
+            "more_up_weeks_on_above_average_volume":more_up_high_volume_weeks,
+        }
     else:
         evidence={"available":False,"reason":"At least two completed weekly bars are required."}
     return {"status":"TRANSITION_EVIDENCE_ONLY","passed":None,"qualification_role":"diagnostic_only",
             "stage1_context_available": bool((stage1_result or {}).get("available")),
             "qualification_source":"trend_template_7_of_7","conditions":conditions,
             "transition_evidence":evidence,"weekly_bars":int(len(weekly)),
-            "volume_note":"No numeric high-volume cutoff or fixed comparison window is defined by the source; no threshold is fabricated.",
-            "reason":"Moving-average criteria are evaluated once by Trend Template 7/7; remaining transition evidence is diagnostic."}
+            "volume_note":"Above-average weekly volume uses the mean of all available completed weekly bars as a transparent diagnostic reference; it is not a source-mandated fixed window or an added gate.",
+            "reason":"Moving-average criteria are evaluated once by Trend Template 7/7; higher-high/higher-low sequences and volume evidence remain diagnostic."}
 
 
 __all__=["check_stage2"]
