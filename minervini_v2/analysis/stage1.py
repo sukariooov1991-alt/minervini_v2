@@ -68,7 +68,7 @@ def find_prior_stage1_base(df: pd.DataFrame) -> dict[str, Any]:
     d = float(ma200.iloc[-1]) if daily_ok else None
     w = float(ma40w.iloc[-1]) if weekly_ok else None
     return {
-        "passed": False, "available": available,
+        "available": available,
         "status": "QUALITATIVE_REVIEW_REQUIRED" if available else "INSUFFICIENT_DATA",
         "stage_name": "NEGLECT_CONSOLIDATION", "qualification_role": "diagnostic_only",
         "reason": ("Stage 1 is qualitative: review sideways price action around the 200-day "
