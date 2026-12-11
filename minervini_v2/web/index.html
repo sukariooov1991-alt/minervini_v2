@@ -1267,6 +1267,26 @@
         if (stage2Evidence.average_weekly_volume_reference != null) {
           diagnosticChecks.push(`مرجع متوسط الحجم الأسبوعي (جميع الأسابيع المكتملة المتاحة): ${formatVolume(stage2Evidence.average_weekly_volume_reference)}`);
         }
+        const stage2Accumulation = item.stage2_institutional_accumulation || {};
+        if (stage2Accumulation.status === "INSUFFICIENT_DATA") {
+          diagnosticChecks.push("تحليل التجميع المؤسسي في Stage 2: بيانات أسبوعية غير كافية");
+        } else if (stage2Accumulation.weeks_analyzed != null) {
+          diagnosticChecks.push(`التجميع المؤسسي — الأسابيع المكتملة محل التحليل: ${stage2Accumulation.weeks_analyzed}`);
+          diagnosticChecks.push(`أسابيع الصعود/الهبوط: ${stage2Accumulation.up_weeks ?? 0} / ${stage2Accumulation.down_weeks ?? 0}`);
+          if (stage2Accumulation.up_to_down_average_volume_ratio != null) {
+            diagnosticChecks.push(`نسبة متوسط حجم أسابيع الصعود إلى الهبوط: ${stage2Accumulation.up_to_down_average_volume_ratio}`);
+          }
+          if (stage2Accumulation.up_week_share_of_directional_volume_pct != null) {
+            diagnosticChecks.push(`حصة حجم أسابيع الصعود من حجم الأسابيع ذات الحركة: ${stage2Accumulation.up_week_share_of_directional_volume_pct}%`);
+          }
+          diagnosticChecks.push(`أسابيع الصعود/الهبوط بحجم أعلى من المتوسط: ${stage2Accumulation.up_weeks_on_above_average_volume ?? 0} / ${stage2Accumulation.down_weeks_on_above_average_volume ?? 0}`);
+          if (stage2Accumulation.average_up_week_return_pct != null || stage2Accumulation.average_down_week_return_pct != null) {
+            diagnosticChecks.push(`متوسط التغير الأسبوعي للصعود/الهبوط: ${stage2Accumulation.average_up_week_return_pct ?? "—"}% / ${stage2Accumulation.average_down_week_return_pct ?? "—"}%`);
+          }
+          if (stage2Accumulation.average_up_week_close_location_pct != null || stage2Accumulation.average_down_week_close_location_pct != null) {
+            diagnosticChecks.push(`متوسط موقع الإغلاق داخل نطاق الأسبوع (صعود/هبوط): ${stage2Accumulation.average_up_week_close_location_pct ?? "—"}% / ${stage2Accumulation.average_down_week_close_location_pct ?? "—"}%`);
+          }
+        }
         const accumulation = item.stage1_accumulation || {};
         if (accumulation.status === "INSUFFICIENT_DATA") {
           diagnosticChecks.push("بيانات الحجم الأسبوعي غير كافية للمقارنة");
