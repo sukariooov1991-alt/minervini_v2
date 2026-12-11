@@ -14,6 +14,19 @@ def _frame():
     }, index=idx)
 
 
+def _alternating_weekly_frame():
+    idx = pd.date_range("2024-01-02", periods=300, freq="B")
+    week_number = pd.Series(range(len(idx)), index=idx) // 5
+    close = pd.Series(
+        [80.0 + float(w) * 0.8 + (2.5 if int(w) % 2 else -2.5) for w in week_number],
+        index=idx,
+    )
+    return pd.DataFrame({
+        "open": close * .995, "high": close * 1.01, "low": close * .99,
+        "close": close, "volume": 1_000_000.0,
+    }, index=idx)
+
+
 def test_stage2_returns_independent_pass_fail_and_four_transition_criteria(monkeypatch):
     monkeypatch.setattr(stage2_module, "current_trading_week_is_complete", lambda: True)
     result = check_stage2(_frame(), {"available": True, "passed": False})
@@ -37,7 +50,7 @@ def test_stage2_insufficient_daily_or_weekly_history_is_not_passed(monkeypatch):
 
 def test_stage2_volume_characteristics_compare_advancing_and_declining_weeks(monkeypatch):
     monkeypatch.setattr(stage2_module, "current_trading_week_is_complete", lambda: True)
-    frame = _frame()
+    frame = _alternating_weekly_frame()
     # Give advancing weeks materially more volume than declining weeks.
     weekly_direction = frame["close"].resample("W-FRI").last().diff()
     for week_end, change in weekly_direction.dropna().items():
@@ -50,7 +63,7 @@ def test_stage2_volume_characteristics_compare_advancing_and_declining_weeks(mon
 
 def test_stage2_counts_high_volume_advancing_and_declining_weeks(monkeypatch):
     monkeypatch.setattr(stage2_module, "current_trading_week_is_complete", lambda: True)
-    frame = _frame()
+    frame = _alternating_weekly_frame()
     weekly_close = frame["close"].resample("W-FRI").last()
     for i, week_end in enumerate(weekly_close.index[1:], start=1):
         mask = (frame.index > week_end - pd.Timedelta(days=7)) & (frame.index <= week_end)
