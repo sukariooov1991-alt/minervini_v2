@@ -123,6 +123,35 @@ def test_stage1_insufficient_history_is_not_misclassified():
     assert result["status"] == "INSUFFICIENT_DATA"
 
 
+def test_stage1_confirms_sideways_base_near_ma200_with_volume_contraction():
+    idx = pd.date_range("2024-01-02", periods=600, freq="B")
+    week = pd.Series(range(len(idx)), index=idx) // 5
+    weekly_close = {}
+    for w in range(120):
+        if w < 81:
+            value = 130.0
+        elif w < 94:
+            value = 130.0 - (w - 81) * 2.0
+        else:
+            value = 110.0
+        weekly_close[w] = value
+    close = pd.Series([weekly_close[int(w)] for w in week], index=idx)
+    volume = pd.Series([
+        2_000_000.0 if 81 <= int(w) < 94 else 1_000_000.0
+        for w in week
+    ], index=idx)
+    frame = pd.DataFrame({
+        "open": close, "high": close + 1.0, "low": close - 1.0,
+        "close": close, "volume": volume,
+    }, index=idx)
+    result = find_prior_stage1_base(frame)
+    assert result["passed"] is True
+    assert result["status"] == "STAGE1_CONFIRMED"
+    assert result["conditions"]["sideways_base"] is True
+    assert result["conditions"]["price_oscillates_around_ma200"] is True
+    assert result["conditions"]["volume_contracts"] is True
+
+
 def test_stage1_classification_keeps_institutional_volume_analysis_separate():
     result = evaluate_stage1_accumulation(_ohlcv(pd.Series([100.0 + i * 0.1 for i in range(600)])))
     assert "passed" in result
