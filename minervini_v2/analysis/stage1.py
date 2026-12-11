@@ -22,7 +22,7 @@ STAGE1_PROXY = {
     "ma200_proximity_pct": 10.0,
     "minimum_weeks_near_ma200_pct": 60.0,
     "recent_volume_weeks": 4,
-    "comparison_volume_weeks": 9,
+    "comparison_volume_weeks": 13,
     "maximum_recent_to_prior_volume_ratio": 0.85,
     "stage4_context_decline_pct": 20.0,
 }
