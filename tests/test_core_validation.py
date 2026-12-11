@@ -297,7 +297,7 @@ def test_pullback_can_remain_forming_without_intraday_resume_confirmation():
 def test_pipeline_stage1_is_context_only_and_trend_template_is_the_gate(monkeypatch):
     frame = _ohlcv(pd.Series([100.0 + i * 0.1 for i in range(516)]))
     monkeypatch.setattr(pipeline, "evaluate_stage1_accumulation",
-        lambda _df: {"passed": False, "available": True, "status": "QUALITATIVE_REVIEW_REQUIRED"})
+        lambda _df: {"available": True, "status": "QUALITATIVE_REVIEW_REQUIRED"})
     monkeypatch.setattr(pipeline, "check_stage2",
         lambda _df, _stage1: {"passed": None, "conditions": {}, "transition_evidence": {}})
     monkeypatch.setattr(pipeline, "check_trend_template",
