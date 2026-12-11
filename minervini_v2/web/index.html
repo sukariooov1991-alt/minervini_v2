@@ -1118,7 +1118,7 @@
           [/At least 252 daily candles required; received (\d+)\./gi,
             "يلزم توفر 252 شمعة يومية على الأقل؛ المتوفر حالياً $1 شمعة."],
           [/Stage 1 is qualitative: review sideways price action around the 200-day or 40-week average and volume versus the preceding Stage 4 decline\. The source supplies no numeric pass threshold\./gi, "المرحلة الأولى وصفية: تُراجع حركة السعر الجانبية حول متوسط 200 يوم أو 40 أسبوعاً، وحجم التداول مقارنة بمرحلة الهبوط السابقة. لا يحدد المصدر حدّاً رقمياً للنجاح."],
-          [/Moving-average criteria are evaluated once by Trend Template 7\/7; remaining transition evidence is diagnostic\./gi, "تُقيّم معايير المتوسطات مرة واحدة عبر شروط الاتجاه السبعة؛ أما أدلة الانتقال الأخرى فتبقى تشخيصية."],
+          [/Moving-average criteria are evaluated once by Trend Template 7\/7; higher-high\/higher-low sequences and volume evidence remain diagnostic\./gi, "تُقيّم معايير المتوسطات مرة واحدة عبر شروط الاتجاه السبعة؛ أما تسلسل القمم والقيعان الأعلى وأدلة الحجم فتبقى تشخيصية."],
           [/VCP is not fully confirmed; unmet conditions:/gi, "لم يكتمل نموذج VCP؛ الشروط غير المتحققة:"],
           [/Two to six progressively shallower contractions, declining volume during the contractions, price above SMA50, and a pivot breakout with expanding volume were confirmed\./gi, "تأكدت انكماشات متتابعة من اثنين إلى ستة بعمق متناقص وحجم متراجع، ثم اختراق نقطة الارتكاز بحجم متزايد مع بقاء السعر أعلى متوسط 50."],
           [/Trend Template score is (\d+)\/(\d+); all seven existing criteria are required\./gi, "نتيجة شروط الاتجاه الصاعد: $1 من $2."],
@@ -1143,6 +1143,7 @@
           "higher_highs": "قمة آخر أسبوع مكتمل أعلى من الأسبوع السابق",
           "higher_lows": "قاع آخر أسبوع مكتمل أعلى من الأسبوع السابق",
           "up_week_volume_stronger_than_down_week_volume": "متوسط حجم أسابيع الصعود أعلى من أسابيع الهبوط",
+          "more_up_weeks_on_above_average_volume": "أسابيع الصعود ذات الحجم الأعلى من المتوسط أكثر من أسابيع الهبوط",
           "3_ma200_trending_up_for_at_least_one_month": "متوسط 200 صاعد مقارنة بقيمته قبل 22 جلسة تداول",
           "4_ma50_above_ma150_and_ma200": "متوسط 50 أعلى من متوسطَي 150 و200",
           "5_price_above_ma50": "السعر أعلى من متوسط 50",
@@ -1256,6 +1257,16 @@
         };
         appendChecks("Stage 1: سياق التماسك", item.stage1_conditions);
         appendChecks("Stage 2: مرحلة الصعود", item.stage2_conditions);
+        const stage2Evidence = item.stage2_transition_evidence || {};
+        if (stage2Evidence.consecutive_higher_high_and_low_weeks != null) {
+          diagnosticChecks.push(`تتابع الأسابيع ذات القمة والقاع الأعلى معاً: ${stage2Evidence.consecutive_higher_high_and_low_weeks}`);
+        }
+        if (stage2Evidence.up_weeks_on_above_average_volume != null) {
+          diagnosticChecks.push(`أسابيع الصعود بحجم أعلى من المتوسط: ${stage2Evidence.up_weeks_on_above_average_volume}؛ أسابيع الهبوط: ${stage2Evidence.down_weeks_on_above_average_volume}`);
+        }
+        if (stage2Evidence.average_weekly_volume_reference != null) {
+          diagnosticChecks.push(`مرجع متوسط الحجم الأسبوعي (جميع الأسابيع المكتملة المتاحة): ${formatVolume(stage2Evidence.average_weekly_volume_reference)}`);
+        }
         const accumulation = item.stage1_accumulation || {};
         if (accumulation.status === "INSUFFICIENT_DATA") {
           diagnosticChecks.push("بيانات الحجم الأسبوعي غير كافية للمقارنة");
