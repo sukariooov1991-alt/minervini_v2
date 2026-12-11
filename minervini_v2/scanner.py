@@ -712,7 +712,7 @@ class MinerviniScanner:
             result["market_filter"] = dict(self.market_status)
         return dict(self.market_status)
 
-    def _record_card_order(self, canonical: str, result: Dict[str, Any]) -> None:
+    def _record_card_order(self, canonical: str) -> None:
         # Diagnostic mode: every manually searched symbol gets a card, even
         # when it fails a strategy gate or its data/analysis is incomplete.
         if canonical not in self._dismissed_symbols and canonical not in self._card_order:
@@ -767,7 +767,7 @@ class MinerviniScanner:
         result["market_filter"] = dict(self.market_status)
         result["data_quality"] = _data_quality_from_frame(stock_df)
         self.results[canonical] = result
-        self._record_card_order(canonical, result)
+        self._record_card_order(canonical)
         trend = result.get("trend_template") or {}
         vcp = result.get("vcp") or {}
         pullback = result.get("pullback") or {}
@@ -819,7 +819,6 @@ class MinerviniScanner:
             # for live market data. Keep an existing quote subscription; if
             # there is none, start_live_monitoring will install a quote-only
             # monitor that does not depend on Yahoo candles.
-            unsubscribe_ok = True
             logger.error(
                 "خطأ في جلب بيانات السهم | الموقع: MinerviniScanner.scan_symbol | الرمز: %s | السبب: %s\n%s",
                 canonical,
@@ -842,12 +841,8 @@ class MinerviniScanner:
                 "reason": str(exc),
                 "data_quality": _data_quality_from_frame(self._stock_data.get(canonical)),
             }
-            if not unsubscribe_ok:
-                result["live_monitor_error"] = (
-                    "Longbridge unsubscribe failed after the data fetch error."
-                )
             self.results[canonical] = result
-            self._record_card_order(canonical, result)
+            self._record_card_order(canonical)
             return result
         if self._explicit_breadth_pct:
             self.breadth_pct = self._explicit_breadth_value
