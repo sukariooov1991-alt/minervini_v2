@@ -15,27 +15,35 @@ from minervini_v2.data.market_time import current_trading_week_is_complete,last_
 
 
 def _normalize_ohlcv(df: pd.DataFrame) -> pd.DataFrame:
-    if not isinstance(df,pd.DataFrame): raise TypeError("df must be a pandas DataFrame")
+    if not isinstance(df, pd.DataFrame):
+        raise TypeError("df must be a pandas DataFrame")
     cols={str(c).strip().lower():c for c in df.columns}
     missing={"close","volume"}.difference(cols)
-    if missing: raise ValueError(f"Missing required Stage 2 columns: {sorted(missing)}")
+    if missing:
+        raise ValueError(f"Missing required Stage 2 columns: {sorted(missing)}")
     selected=["close","volume"]+[c for c in ("high","low") if c in cols]
     data=df[[cols[c] for c in selected]].copy()
     data.columns=selected
-    if not isinstance(data.index,pd.DatetimeIndex): raise ValueError("Stage 2 requires a DatetimeIndex")
+    if not isinstance(data.index, pd.DatetimeIndex):
+        raise ValueError("Stage 2 requires a DatetimeIndex")
     data=data.sort_index()
     data=data[~data.index.duplicated(keep="last")]
-    for c in selected: data[c]=pd.to_numeric(data[c],errors="coerce")
+    for c in selected:
+        data[c] = pd.to_numeric(data[c], errors="coerce")
     data=data.dropna(subset=["close","volume"])
-    if not np.isfinite(data[selected].to_numpy(dtype=float)).all(): raise ValueError("Stage 2 prices and volume must be finite")
-    if (data["close"]<=0).any() or (data["volume"]<0).any(): raise ValueError("Stage 2 close must be positive and volume non-negative")
+    if not np.isfinite(data[selected].to_numpy(dtype=float)).all():
+        raise ValueError("Stage 2 prices and volume must be finite")
+    if (data["close"] <= 0).any() or (data["volume"] < 0).any():
+        raise ValueError("Stage 2 close must be positive and volume non-negative")
     return data
 
 
 def _completed_weekly(data: pd.DataFrame) -> pd.DataFrame:
     agg={"close":"last","volume":"sum"}
-    if "high" in data: agg["high"]="max"
-    if "low" in data: agg["low"]="min"
+    if "high" in data:
+        agg["high"] = "max"
+    if "low" in data:
+        agg["low"] = "min"
     weekly=data.resample("W-FRI").agg(agg).dropna(subset=["close"])
     today=today_et()
     week_end=today+timedelta(days=4-today.weekday())
@@ -43,7 +51,8 @@ def _completed_weekly(data: pd.DataFrame) -> pd.DataFrame:
         weekly=weekly.iloc[:-1]
     elif not weekly.empty:
         expected=last_trading_day_of_week(weekly.index[-1].date())
-        if expected is not None and data.index[-1].date()<expected: weekly=weekly.iloc[:-1]
+        if expected is not None and data.index[-1].date() < expected:
+            weekly = weekly.iloc[:-1]
     return weekly
 
 
