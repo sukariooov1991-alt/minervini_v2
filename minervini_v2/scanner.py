@@ -135,11 +135,10 @@ def _restore_confirmed_setup_for_monitoring(
         return False
 
     current_stage = result.get("stage")
-    if current_stage in {"READY_FOR_LIVE_MONITORING", "STAGE1_NOT_CONFIRMED"}:
+    if current_stage == "READY_FOR_LIVE_MONITORING":
         return False
     if current_stage not in {
         "WAITING",
-        "STAGE2_NOT_CONFIRMED",
         "TREND_TEMPLATE_FAILED",
     }:
         return False
@@ -415,7 +414,7 @@ class _WaitingCandidateMonitor:
         session_is_regular = str(market_session).upper() == "REGULAR"
         if result.get("stage") == "READY_FOR_LIVE_MONITORING":
             self.confirmed_setup = self._confirmed_setup_snapshot(result)
-        elif session_is_regular or result.get("stage") == "STAGE1_NOT_CONFIRMED":
+        elif session_is_regular:
             # A regular-session recheck or a failed daily Stage 1 invalidates
             # the remembered setup path; outside regular hours, retain it so
             # a temporary Stage 2/Trend Template price dip can recover.
@@ -865,7 +864,7 @@ class MinerviniScanner:
         # still subscribes and updates the visible diagnostic card.
         stock_df = self._stock_data.get(canonical)
         existing_monitor = self.live_monitors.get(canonical)
-        if result.get("stage") in {"DATA_ERROR", "MARKET_DATA_ERROR", "ANALYSIS_ERROR"}:
+        if result.get("stage") in {"DATA_ERROR", "ANALYSIS_ERROR"}:
             # A failed repeat Yahoo fetch must not downgrade an already-running
             # history-backed monitor to quote-only mode. Keep recalculating from
             # its last known completed candles while the live quote stream runs.
@@ -949,7 +948,7 @@ class MinerviniScanner:
                 return dict(self._saved_cards[canonical])
             return None
         stage = item.get("stage")
-        if stage in {"DATA_ERROR", "MARKET_DATA_ERROR", "ANALYSIS_ERROR"}:
+        if stage in {"DATA_ERROR", "ANALYSIS_ERROR"}:
             # Never hide the requested symbol when its provider or analysis
             # fails. Preserve a previous card as stale when possible;
             # otherwise show an explicit diagnostic error card.
@@ -1156,7 +1155,7 @@ class MinerviniScanner:
             "confirmed": bool(is_ready),
             "diagnostic_only": bool(
                 item.get("diagnostic_only")
-                or stage in {"STAGE2_NOT_CONFIRMED", "TREND_TEMPLATE_FAILED", "STAGE1_NOT_CONFIRMED"}
+                or stage == "TREND_TEMPLATE_FAILED"
             ),
             "status_label": (
                 "تعذر اشتراك Longbridge" if item.get("live_monitor_error")
@@ -1166,7 +1165,7 @@ class MinerviniScanner:
                 else "جاهز للمراقبة — دون سعر حي" if is_ready
                 else "تم قبول الاشتراك — بانتظار أول سعر" if live_monitor_active and not live_quote_received
                 else "مراقبة لحظية" if live_monitor_active
-                else "تشخيص فقط — غير مؤهل" if stage in {"STAGE2_NOT_CONFIRMED", "TREND_TEMPLATE_FAILED", "STAGE1_NOT_CONFIRMED"}
+                else "تشخيص فقط — غير مؤهل" if stage == "TREND_TEMPLATE_FAILED"
                 else "تحليل مستمر" if stage == "WAITING"
                 else "نتيجة التحليل"
             ),
@@ -1187,9 +1186,7 @@ class MinerviniScanner:
             "stage2_evaluated": item.get("stage2") is not None,
             "stage2_label": "مرحلة الصعود مؤكدة ✓" if stage2.get("passed") else ("بيانات غير كافية" if stage2.get("status") == "INSUFFICIENT_DATA" else "مرحلة الصعود غير مؤكدة"),
             "stage2_reason": stage2.get("reason"),
-            "stage2_base_resistance": stage2.get("base_resistance"),
             "stage2_conditions": stage2.get("conditions") or {},
-            "stage2_moving_averages": stage2.get("moving_averages") or {},
             "trend_ok": trend_ok,
             "trend_evaluated": item.get("trend_template") is not None,
             "trend_label": "متوافق ✓" if trend_ok else f"{trend.get('score_text') or 'غير مكتمل'}",
@@ -1233,7 +1230,7 @@ class MinerviniScanner:
             "ready_title": (
                 "جاهز للمراقبة اللحظية" if is_ready
                 else "نتيجة تشخيصية — غير مؤهل حالياً"
-                if stage in {"STAGE2_NOT_CONFIRMED", "TREND_TEMPLATE_FAILED", "STAGE1_NOT_CONFIRMED"}
+                if stage == "TREND_TEMPLATE_FAILED"
                 else "التحليل مستمر"
             ),
             "ready_subtitle": (
