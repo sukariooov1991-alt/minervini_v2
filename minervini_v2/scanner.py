@@ -206,7 +206,7 @@ class _WaitingCandidateMonitor:
         self.stage1 = dict(initial_result.get("stage1") or {})
         initial_trend = initial_result.get("trend_template")
         self.trend_template = dict(initial_trend) if initial_trend is not None else None
-        if self.trend_template is None and self.stage1.get("available", self.stage1.get("passed")):
+        if self.trend_template is None and self.stage1.get("available"):
             self.trend_template = check_trend_template(self.base_df)
         self.entry_monitor = None
         self.entry_monitor_kwargs = None
@@ -230,14 +230,14 @@ class _WaitingCandidateMonitor:
             self.confirmed_setup = self._confirmed_setup_snapshot(daily_result)
             self.stage1 = dict(daily_result.get("stage1") or {})
             daily_trend = daily_result.get("trend_template")
-            if daily_trend is None and self.stage1.get("available", self.stage1.get("passed")):
+            if daily_trend is None and self.stage1.get("available"):
                 daily_trend = check_trend_template(self.base_df)
             self.trend_template = dict(daily_trend) if daily_trend is not None else None
             self.data_quality = _data_quality_from_frame(self.base_df)
             logger.info(
                 "LIVE_MONITOR_DAILY_FILTERS_REFRESHED | symbol=%s | stage1=%s | trend=%s",
                 self.symbol,
-                self.stage1.get("available", self.stage1.get("passed")),
+                self.stage1.get("available"),
                 (self.trend_template or {}).get("score_text"),
             )
         except Exception:
@@ -369,7 +369,7 @@ class _WaitingCandidateMonitor:
 
         # Trend Template price-dependent rules must follow every live quote,
         # while their moving averages remain anchored to completed daily bars.
-        if self.stage1.get("available", self.stage1.get("passed")):
+        if self.stage1.get("available"):
             try:
                 self.trend_template = check_trend_template(
                     self.base_df,
