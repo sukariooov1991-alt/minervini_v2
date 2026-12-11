@@ -268,18 +268,3 @@ def detect_pullback(
 def pullback_path_passed(result: PullbackResult) -> bool:
     return result.resume_signal
 
-
-def filter_pullbacks(
-    prices: dict[str, pd.DataFrame],
-    **kwargs,
-) -> list[str]:
-    """Return only symbols that pass all five Pullback reference conditions."""
-    passed: list[str] = []
-    for symbol, df in prices.items():
-        try:
-            result = detect_pullback(df, **kwargs)
-        except (ValueError, KeyError, TypeError):
-            continue
-        if pullback_path_passed(result):
-            passed.append(symbol)
-    return passed
