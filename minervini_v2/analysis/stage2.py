@@ -61,10 +61,8 @@ def check_stage2(df: pd.DataFrame, stage1_result: dict[str,Any] | None=None,
     """Return descriptive transition evidence; pipeline assigns TT 7/7 qualification."""
     source=weekly_history_df if weekly_history_df is not None else df
     weekly=_completed_weekly(_normalize_ohlcv(source))
-    conditions={"price_above_ma150_and_ma200":None,"ma150_above_ma200":None,"ma200_rising":None,
-                "higher_highs":None,"higher_lows":None,
-                "up_week_volume_stronger_than_down_week_volume":None,
-                "up_volume_weeks_outnumber_down_volume_weeks":None}
+    conditions={"higher_highs":None,"higher_lows":None,
+                "up_week_volume_stronger_than_down_week_volume":None}
     evidence={}
     if len(weekly)>=2:
         last,prior=weekly.iloc[-1],weekly.iloc[-2]
