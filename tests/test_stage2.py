@@ -86,7 +86,7 @@ def test_stage2_uses_completed_weekly_history_for_live_context(monkeypatch):
     }, index=idx)
     result = check_stage2(_frame(), weekly_history_df=history)
     assert result["weekly_bars"] == len(history)
-    assert result["passed"] is None
+    assert result["passed"] is False
 
 
 def test_institutional_accumulation_reports_weekly_demand_supply_clues(monkeypatch):
