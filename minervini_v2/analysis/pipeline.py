@@ -8,7 +8,7 @@ import time
 import pandas as pd
 
 from .trend_template import check_trend_template
-from .stage1 import evaluate_stage1_accumulation
+from .stage1 import evaluate_stage1_accumulation, analyze_institutional_accumulation
 from .stage2 import check_stage2
 from .vcp import analyze_vcp, vcp_path_passed
 from .pullback import detect_pullback, pullback_path_passed
@@ -142,6 +142,8 @@ def evaluate_stock(
     # Remaining transition observations are descriptive, not extra gates.
     stage2_history = completed_history_df if completed_history_df is not None else stock_df
     stage2 = check_stage2(stage2_history, stage1)
+    # Institutional accumulation is a dedicated Stage 2 evidence set, not a gate.
+    stage2["institutional_accumulation"] = analyze_institutional_accumulation(stage2_history)
     stage2["passed"] = bool(trend.get("passed", False))
     stage2["status"] = (
         "STAGE2_CONFIRMED"
