@@ -1187,6 +1187,7 @@ class MinerviniScanner:
             "stage2_label": "مرحلة الصعود مؤكدة ✓" if stage2.get("passed") else ("بيانات غير كافية" if stage2.get("status") == "INSUFFICIENT_DATA" else "مرحلة الصعود غير مؤكدة"),
             "stage2_reason": stage2.get("reason"),
             "stage2_conditions": stage2.get("conditions") or {},
+            "stage2_transition_evidence": stage2.get("transition_evidence") or {},
             "trend_ok": trend_ok,
             "trend_evaluated": item.get("trend_template") is not None,
             "trend_label": "متوافق ✓" if trend_ok else f"{trend.get('score_text') or 'غير مكتمل'}",
