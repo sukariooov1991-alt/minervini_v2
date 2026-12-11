@@ -28,3 +28,18 @@ def test_stage1_notification_reports_insufficient_context_data():
     )
 
     assert "سياق المرحلة الأولى: بيانات غير كافية" in message
+
+
+def test_telegram_notification_does_not_render_none_as_trend_score():
+    message = build_candidate_message(
+        "TEST",
+        {
+            "stage": "TREND_TEMPLATE_FAILED",
+            "stage1": {"available": False},
+            "stage2": {"passed": False},
+            "trend_template": {"score": None, "score_text": None},
+        },
+    )
+
+    assert "Trend Template: غير متاح" in message
+    assert "None/7" not in message
