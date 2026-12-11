@@ -681,12 +681,8 @@
     .criterion-title { color:#172f68; font-size:.88rem; font-weight:800; line-height:1.35; white-space:normal; overflow:visible; text-overflow:clip; }
     .criterion-sub { color:var(--text-dim); font-size:.68rem; line-height:1.3; white-space:normal; overflow:visible; text-overflow:clip; }
     .criterion-box .mini-badge { flex:0 0 auto; min-width:82px; padding:7px 10px; border-radius:999px; font-size:.76rem; font-weight:800; line-height:1.25; }
-    .criterion-score { width:100%; margin-top:auto; padding:8px 5px; border:1px solid #d5e2fb; border-radius:8px; background:#eaf1ff; color:#17366f; font-size:.73rem; font-weight:700; line-height:1.35; text-align:center; }
-    .criterion-score strong { display:block; margin-top:2px; font-size:1.08rem; font-weight:900; direction:ltr; unicode-bidi:isolate; }
-    .criterion-score.unavailable { background:#f2f4f8; border-color:#e1e5ec; color:var(--text-dim); font-weight:600; }
     .criterion-box[data-kind="stage1"] { background:linear-gradient(180deg,#f5f8ff 0%,#fff 100%); }
     .criterion-box[data-kind="stage2"] { background:linear-gradient(180deg,#f4fbf6 0%,#fff 100%); border-color:#c9e8d2; }
-    .criterion-box[data-kind="stage2"] .criterion-score { background:#edf8f0; border-color:#d1ead8; color:#17643a; }
     @media(max-width:760px) {
       .main-content { max-width:560px; }
       .criteria-row { grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; }
@@ -694,8 +690,6 @@
       .criterion-title { font-size:.76rem; }
       .criterion-sub { font-size:.61rem; }
       .criterion-box .mini-badge { min-width:72px; font-size:.68rem; padding:6px 8px; }
-      .criterion-score { font-size:.65rem; padding:6px 4px; }
-      .criterion-score strong { font-size:.98rem; }
     }
     @media(max-width:360px) {
       .criteria-row { gap:5px; padding:6px; }
@@ -932,19 +926,9 @@
         const badge = document.createElement("span");
         badge.className = "mini-badge wait";
 
-        let score = null;
-        if (kind === "stage1" || kind === "stage2") {
-          score = document.createElement("div");
-          score.className = "criterion-score unavailable";
-          score.textContent = "النقاط غير متاحة حالياً";
-          box.appendChild(head);
-          box.appendChild(badge);
-          box.appendChild(score);
-          return { box, badge, score };
-        }
         box.appendChild(head);
         box.appendChild(badge);
-        return { box, badge, score };
+        return { box, badge };
       }
 
       function createTradeMetric(labelText, extraClass) {
@@ -1109,9 +1093,7 @@
           vLbl,
           statusPill,
           cStage1Badge: cStage1.badge,
-          cStage1Score: cStage1.score,
           cStage2Badge: cStage2.badge,
-          cStage2Score: cStage2.score,
           cTrendBadge: cTrend.badge,
           cVcpBadge: cVcp.badge,
           cPullbackBadge: cPullback.badge,
@@ -1220,28 +1202,12 @@
         if (refs.cStage1Badge.className !== stage1BadgeCls) refs.cStage1Badge.className = stage1BadgeCls;
         if (refs.cStage1Badge.textContent !== stage1BadgeTxt) refs.cStage1Badge.textContent = stage1BadgeTxt;
 
-        const updateStageScore = (node, value) => {
-          if (!node) return;
-          const score = Number(value);
-          if (value !== null && value !== undefined && value !== "" && Number.isFinite(score)) {
-            const valueNode = document.createElement("strong");
-            valueNode.textContent = `${Math.max(0, Math.min(100, score)).toFixed(0)} / 100`;
-            node.className = "criterion-score";
-            node.replaceChildren("نقاط المرحلة", valueNode);
-          } else {
-            node.className = "criterion-score unavailable";
-            node.textContent = "النقاط غير متاحة حالياً";
-          }
-        };
-        updateStageScore(refs.cStage1Score, item.stage1_score);
-
         const stage2Ok = item.stage2_ok === true;
         const stage2Evaluated = item.stage2_evaluated === true;
         const s2BadgeCls = `mini-badge ${stage2Ok ? "ok" : stage2Evaluated ? "no" : "wait"}`;
         const s2BadgeTxt = stage2Ok ? "اجتاز ✓" : stage2Evaluated ? (item.stage2_label ? translateDiagnosticText(item.stage2_label) : "لم يجتز") : "بانتظار Trend Template 7/7";
         if (refs.cStage2Badge.className !== s2BadgeCls) refs.cStage2Badge.className = s2BadgeCls;
         if (refs.cStage2Badge.textContent !== s2BadgeTxt) refs.cStage2Badge.textContent = s2BadgeTxt;
-        updateStageScore(refs.cStage2Score, item.stage2_score);
 
         const trendOk = item.trend_ok === true;
         const trendChecks = Object.values(item.trend_criteria || {});
