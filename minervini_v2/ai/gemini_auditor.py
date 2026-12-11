@@ -25,7 +25,7 @@ logger = logging.getLogger("minervini_v2.ai.gemini")
 _REQUESTS_PER_BATCH = 5
 _BATCH_INTERVAL_SECONDS = 60.0
 # Gemini can take longer than a typical short HTTP request because the audit
-# includes up to 300 daily candles and a detailed independent review.
+# includes 300 prior daily candles plus the latest candle for independent review.
 _REQUEST_TIMEOUT_SECONDS = max(30.0, float(os.getenv("GEMINI_TIMEOUT_SECONDS", "120")))
 _MAX_REQUEST_ATTEMPTS = 3
 _request_lock = threading.Lock()
