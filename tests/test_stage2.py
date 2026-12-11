@@ -2,6 +2,7 @@ from datetime import date
 import pandas as pd
 import minervini_v2.analysis.stage2 as stage2_module
 from minervini_v2.analysis.stage2 import check_stage2
+from minervini_v2.analysis.stage1 import analyze_institutional_accumulation
 
 
 def _frame():
@@ -72,3 +73,24 @@ def test_stage2_uses_completed_weekly_history_for_live_context(monkeypatch):
     r=check_stage2(live,weekly_history_df=hist)
     assert r["weekly_bars"]==len(hist)
     assert r["passed"] is None
+
+
+def test_institutional_accumulation_reports_multiple_weekly_demand_supply_clues(monkeypatch):
+    monkeypatch.setattr(stage2_module, "current_trading_week_is_complete", lambda: True)
+    idx = pd.date_range("2024-01-05", periods=8, freq="W-FRI")
+    close = [100.0, 110.0, 105.0, 116.0, 110.0, 122.0, 115.0, 128.0]
+    frame = pd.DataFrame({
+        "open": [value * 0.99 for value in close],
+        "high": [value * 1.02 for value in close],
+        "low": [value * 0.98 for value in close],
+        "close": close,
+        "volume": [100.0, 220.0, 80.0, 240.0, 75.0, 250.0, 70.0, 260.0],
+    }, index=idx)
+    result = analyze_institutional_accumulation(frame)
+    assert result["qualification_role"] == "diagnostic_only"
+    assert result["up_weeks"] == 4
+    assert result["down_weeks"] == 3
+    assert result["up_to_down_average_volume_ratio"] > 1
+    assert result["up_weeks_on_above_average_volume"] > result["down_weeks_on_above_average_volume"]
+    assert result["average_up_week_return_pct"] is not None
+    assert result["average_up_week_close_location_pct"] is not None
