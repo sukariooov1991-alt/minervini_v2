@@ -1,13 +1,31 @@
-"""Mark Minervini Stage 1 context: qualitative neglect/consolidation.
-The book describes sideways price action, often around the 200-day or 40-week
-average, and generally quieter volume versus the preceding Stage 4 decline.
-It does not prescribe numeric base widths, durations, slopes, or volume ratios.
+"""Operational Stage 1 detector based on Mark Minervini's neglect/consolidation phase.
+
+The book describes a sideways base around the 200-day/40-week average with
+generally quieter volume. Numeric cutoffs below are transparent implementation
+proxies, not thresholds stated by Minervini.
 """
 from __future__ import annotations
+
 from typing import Any
 import numpy as np
 import pandas as pd
-from minervini_v2.data.market_time import current_trading_week_is_complete, last_trading_day_of_week, today_et
+
+from minervini_v2.data.market_time import (
+    current_trading_week_is_complete, last_trading_day_of_week, today_et,
+)
+
+STAGE1_PROXY = {
+    "minimum_completed_weeks": 26,
+    "base_lookback_weeks": 26,
+    "maximum_base_range_pct": 30.0,
+    "maximum_net_drift_pct": 15.0,
+    "ma200_proximity_pct": 10.0,
+    "minimum_weeks_near_ma200_pct": 60.0,
+    "recent_volume_weeks": 4,
+    "comparison_volume_weeks": 9,
+    "maximum_recent_to_prior_volume_ratio": 0.85,
+    "stage4_context_decline_pct": 20.0,
+}
 
 
 def _prepare_ohlcv(df: pd.DataFrame) -> pd.DataFrame:
@@ -21,15 +39,15 @@ def _prepare_ohlcv(df: pd.DataFrame) -> pd.DataFrame:
     data = df[[aliases[c] for c in required]].copy()
     data.columns = list(required)
     if not isinstance(data.index, pd.DatetimeIndex):
-        raise ValueError("Stage 1 context requires a DatetimeIndex")
+        raise ValueError("Stage 1 requires a DatetimeIndex")
     data = data.sort_index()
     data = data[~data.index.duplicated(keep="last")]
-    for c in required:
-        data[c] = pd.to_numeric(data[c], errors="coerce")
+    for col in required:
+        data[col] = pd.to_numeric(data[col], errors="coerce")
     data = data.dropna(subset=list(required))
-    if not np.isfinite(data[list(required)].to_numpy(dtype=float)).all():
-        raise ValueError("OHLCV data must contain only finite values")
-    if (data[["open","high","low","close"]] <= 0).any().any() or (data["volume"] < 0).any():
+    if data.empty or not np.isfinite(data[list(required)].to_numpy(dtype=float)).all():
+        raise ValueError("Stage 1 OHLCV data must be finite and non-empty")
+    if (data[["open", "high", "low", "close"]] <= 0).any().any() or (data["volume"] < 0).any():
         raise ValueError("OHLC prices must be positive and volume non-negative")
     if ((data["high"] < data["low"]) | (data["open"] > data["high"]) |
         (data["open"] < data["low"]) | (data["close"] > data["high"]) |
@@ -39,13 +57,14 @@ def _prepare_ohlcv(df: pd.DataFrame) -> pd.DataFrame:
 
 
 def _completed_weekly(data: pd.DataFrame) -> pd.DataFrame:
-    weekly = data.resample("W-FRI").agg(
-        {"open":"first","high":"max","low":"min","close":"last","volume":"sum"}
-    ).dropna(subset=["close"])
+    weekly = data.resample("W-FRI").agg({
+        "open": "first", "high": "max", "low": "min",
+        "close": "last", "volume": "sum",
+    }).dropna(subset=["close"])
     if weekly.empty:
         return weekly
     today = today_et()
-    week_end = today + pd.Timedelta(days=4-today.weekday())
+    week_end = today + pd.Timedelta(days=4 - today.weekday())
     if not current_trading_week_is_complete() and weekly.index[-1].date() == week_end:
         weekly = weekly.iloc[:-1]
     else:
@@ -56,140 +75,150 @@ def _completed_weekly(data: pd.DataFrame) -> pd.DataFrame:
 
 
 def find_prior_stage1_base(df: pd.DataFrame) -> dict[str, Any]:
-    """Expose MA200/MA40-week context; do not invent a numeric base detector."""
+    """Classify a current 26-week consolidation using explicit proxy thresholds."""
     data = _prepare_ohlcv(df)
     weekly = _completed_weekly(data)
     ma200 = data["close"].rolling(200, min_periods=200).mean()
-    ma40w = weekly["close"].rolling(40, min_periods=40).mean()
-    daily_ok = len(data) >= 200 and pd.notna(ma200.iloc[-1])
-    weekly_ok = len(weekly) >= 40 and pd.notna(ma40w.iloc[-1])
-    available = bool(daily_ok or weekly_ok)
-    price = float(data["close"].iloc[-1])
-    d = float(ma200.iloc[-1]) if daily_ok else None
-    w = float(ma40w.iloc[-1]) if weekly_ok else None
-    return {
-        "available": available,
-        "status": "QUALITATIVE_REVIEW_REQUIRED" if available else "INSUFFICIENT_DATA",
-        "stage_name": "NEGLECT_CONSOLIDATION", "qualification_role": "diagnostic_only",
-        "reason": ("Stage 1 is qualitative: review sideways price action around the 200-day "
-                   "or 40-week average and volume versus the preceding Stage 4 decline. "
-                   "The source supplies no numeric pass threshold." if available else
-                   "Insufficient history for the 200-day or 40-week average context."),
-        "price": round(price,4),
-        "moving_averages": {"ma200_daily": round(d,4) if d is not None else None,
-                            "ma40_weekly": round(w,4) if w is not None else None},
-        "price_relationship": {
-            "vs_ma200_daily": "ABOVE" if d is not None and price>d else "BELOW" if d is not None and price<d else "AT_OR_UNAVAILABLE",
-            "vs_ma40_weekly": "ABOVE" if w is not None and price>w else "BELOW" if w is not None and price<w else "AT_OR_UNAVAILABLE"},
+    available = len(data) >= 200 and pd.notna(ma200.iloc[-1])
+    result: dict[str, Any] = {
+        "available": bool(available),
+        "passed": False if available else None,
+        "status": "INSUFFICIENT_DATA",
+        "stage_name": "NEGLECT_CONSOLIDATION",
+        "qualification_role": "stage_classification",
+        "qualification_source": "stage1_operational_proxy",
+        "reason": "At least 200 daily bars and 26 completed weekly bars are required.",
+        "proxy_thresholds": dict(STAGE1_PROXY),
+        "moving_averages": {
+            "ma200_daily": round(float(ma200.iloc[-1]), 4) if available else None,
+            "ma40_weekly": None,
+        },
         "weekly_bars": int(len(weekly)),
-        }
+        "conditions": {
+            "sideways_base": None,
+            "price_oscillates_around_ma200": None,
+            "volume_contracts": None,
+            "prior_stage4_decline_context": None,
+        },
+        "metrics": {},
+    }
+    if not available or len(weekly) < STAGE1_PROXY["minimum_completed_weeks"]:
+        return result
+
+    base = weekly.tail(STAGE1_PROXY["base_lookback_weeks"])
+    base_low = float(base["low"].min())
+    base_high = float(base["high"].max())
+    base_range_pct = (base_high / base_low - 1.0) * 100.0
+    net_drift_pct = abs(float(base["close"].iloc[-1]) / float(base["close"].iloc[0]) - 1.0) * 100.0
+
+    weekly_ma200 = ma200.reindex(base.index, method="ffill")
+    valid_ma = weekly_ma200.notna() & (weekly_ma200 > 0)
+    proximity_pct = ((base["close"] / weekly_ma200 - 1.0).abs() * 100.0).where(valid_ma)
+    near_ma_pct = float((proximity_pct <= STAGE1_PROXY["ma200_proximity_pct"]).sum() / max(int(valid_ma.sum()), 1) * 100.0)
+    ma40w = weekly["close"].rolling(40, min_periods=40).mean()
+    ma40_value = float(ma40w.iloc[-1]) if pd.notna(ma40w.iloc[-1]) else None
+
+    recent_volume = float(base["volume"].tail(STAGE1_PROXY["recent_volume_weeks"]).mean())
+    prior_volume = float(base["volume"].iloc[-(STAGE1_PROXY["recent_volume_weeks"] + STAGE1_PROXY["comparison_volume_weeks"]):-STAGE1_PROXY["recent_volume_weeks"]].mean())
+    volume_ratio = recent_volume / prior_volume if prior_volume > 0 else None
+
+    sideways = (
+        base_range_pct <= STAGE1_PROXY["maximum_base_range_pct"]
+        and net_drift_pct <= STAGE1_PROXY["maximum_net_drift_pct"]
+    )
+    around_ma = near_ma_pct >= STAGE1_PROXY["minimum_weeks_near_ma200_pct"]
+    volume_contracts = volume_ratio is not None and volume_ratio <= STAGE1_PROXY["maximum_recent_to_prior_volume_ratio"]
+
+    # Stage 4 is described as a common predecessor, not a mandatory Stage 1 rule.
+    prior = weekly.iloc[:-STAGE1_PROXY["base_lookback_weeks"]].tail(26)
+    prior_stage4_decline = None
+    if len(prior) >= 13:
+        prior_peak = float(prior["high"].max())
+        prior_trough = float(prior["low"].min())
+        prior_stage4_decline = (prior_peak - prior_trough) / prior_peak * 100.0 >= STAGE1_PROXY["stage4_context_decline_pct"]
+
+    conditions = {
+        "sideways_base": bool(sideways),
+        "price_oscillates_around_ma200": bool(around_ma),
+        "volume_contracts": bool(volume_contracts),
+        "prior_stage4_decline_context": prior_stage4_decline,
+    }
+    passed = bool(sideways and around_ma and volume_contracts)
+    result.update({
+        "passed": passed,
+        "status": "STAGE1_CONFIRMED" if passed else "STAGE1_NOT_CONFIRMED",
+        "reason": (
+            "Base meets the operational sideways, MA200-proximity, and volume-contraction tests."
+            if passed else "One or more operational Stage 1 consolidation tests did not pass."
+        ),
+        "conditions": conditions,
+        "metrics": {
+            "base_range_pct": round(base_range_pct, 2),
+            "absolute_net_drift_pct": round(net_drift_pct, 2),
+            "weeks_with_close_within_10pct_of_ma200_pct": round(near_ma_pct, 2),
+            "recent_4_week_average_volume": round(recent_volume, 2),
+            "prior_9_week_average_volume": round(prior_volume, 2),
+            "recent_to_prior_volume_ratio": round(volume_ratio, 3) if volume_ratio is not None else None,
+            "base_low": round(base_low, 4),
+            "base_high": round(base_high, 4),
+        },
+        "moving_averages": {
+            "ma200_daily": round(float(ma200.iloc[-1]), 4),
+            "ma40_weekly": round(ma40_value, 4) if ma40_value is not None else None,
+        },
+    })
+    return result
 
 
 def analyze_institutional_accumulation(df: pd.DataFrame) -> dict[str, Any]:
-    """Measure weekly price/volume evidence consistent with accumulation.
-
-    All outputs are descriptive. The source does not prescribe a fixed
-    lookback, volume multiple, or pass threshold, so no qualification gate
-    is created here.
-    """
+    """Measure weekly demand/supply clues; not proof of institutional identity."""
     weekly = _completed_weekly(_prepare_ohlcv(df))
     if len(weekly) < 2:
         return {
-            "status": "INSUFFICIENT_DATA",
-            "qualification_role": "diagnostic_only",
-            "weeks_analyzed": int(len(weekly)),
-            "up_weeks": 0,
-            "down_weeks": 0,
-            "average_up_week_volume": None,
-            "average_down_week_volume": None,
+            "status": "INSUFFICIENT_DATA", "qualification_role": "diagnostic_only",
+            "weeks_analyzed": int(len(weekly)), "up_weeks": 0, "down_weeks": 0,
+            "average_up_week_volume": None, "average_down_week_volume": None,
             "reason": "At least two completed weekly bars are required.",
         }
-
-    previous_close = weekly["close"].shift(1)
-    up = weekly["close"] > previous_close
-    down = weekly["close"] < previous_close
-    flat = ~(up | down) & previous_close.notna()
-    up_weeks, down_weeks = weekly.loc[up], weekly.loc[down]
-    up_volume = up_weeks["volume"]
-    down_volume = down_weeks["volume"]
-    avg_up_volume = float(up_volume.mean()) if not up_volume.empty else None
-    avg_down_volume = float(down_volume.mean()) if not down_volume.empty else None
-    avg_all_volume = float(weekly["volume"].iloc[1:].mean())
-
-    def _mean_or_none(values: pd.Series) -> float | None:
-        return float(values.mean()) if not values.empty else None
-
-    up_return = ((weekly["close"] / previous_close) - 1.0) * 100.0
-    up_return_mean = _mean_or_none(up_return.loc[up])
-    down_return_mean = _mean_or_none(up_return.loc[down])
-    up_volume_total = float(up_volume.sum())
-    down_volume_total = float(down_volume.sum())
-    directional_volume_total = up_volume_total + down_volume_total
-    up_volume_share = (
-        up_volume_total / directional_volume_total * 100.0
-        if directional_volume_total > 0 else None
-    )
-    volume_ratio = (
-        avg_up_volume / avg_down_volume
-        if avg_up_volume is not None and avg_down_volume not in (None, 0.0)
-        else None
-    )
-
-    # Close location within each completed week's high-low range is a
-    # descriptive measure of where that week's demand/supply battle ended.
-    week_range = (weekly["high"] - weekly["low"]).replace(0, np.nan)
-    close_location = ((weekly["close"] - weekly["low"]) / week_range) * 100.0
-    up_close_location = _mean_or_none(close_location.loc[up])
-    down_close_location = _mean_or_none(close_location.loc[down])
-
-    above_average = weekly["volume"] > avg_all_volume
-    high_volume_up = int((up & above_average).sum())
-    high_volume_down = int((down & above_average).sum())
-    status = (
-        "INCOMPLETE_COMPARISON"
-        if avg_up_volume is None or avg_down_volume is None
-        else "UP_WEEKS_AVERAGE_VOLUME_HIGHER"
-        if avg_up_volume > avg_down_volume
-        else "DOWN_WEEKS_AVERAGE_VOLUME_HIGHER"
-        if avg_up_volume < avg_down_volume
-        else "AVERAGES_EQUAL"
-    )
-
+    previous = weekly["close"].shift(1)
+    up = weekly["close"] > previous
+    down = weekly["close"] < previous
+    up_volume, down_volume = weekly.loc[up, "volume"], weekly.loc[down, "volume"]
+    avg_up = float(up_volume.mean()) if not up_volume.empty else None
+    avg_down = float(down_volume.mean()) if not down_volume.empty else None
+    avg_all = float(weekly["volume"].iloc[1:].mean())
+    high_volume = weekly["volume"] > avg_all
+    up_return = ((weekly["close"] / previous) - 1.0) * 100.0
+    down_return = ((weekly["close"] / previous) - 1.0) * 100.0
+    ranges = (weekly["high"] - weekly["low"]).replace(0, np.nan)
+    close_location = (weekly["close"] - weekly["low"]) / ranges * 100.0
+    up_total, down_total = float(up_volume.sum()), float(down_volume.sum())
+    total = up_total + down_total
+    ratio = avg_up / avg_down if avg_up is not None and avg_down not in (None, 0.0) else None
     return {
-        "status": status,
+        "status": "UP_WEEKS_AVERAGE_VOLUME_HIGHER" if avg_up is not None and avg_down is not None and avg_up > avg_down else "DOWN_WEEKS_AVERAGE_VOLUME_HIGHER" if avg_up is not None and avg_down is not None and avg_up < avg_down else "INCOMPLETE_COMPARISON",
         "qualification_role": "diagnostic_only",
         "weeks_analyzed": int(len(weekly) - 1),
-        "up_weeks": int(up.sum()),
-        "down_weeks": int(down.sum()),
-        "unchanged_weeks": int(flat.sum()),
-        "average_up_week_volume": round(avg_up_volume, 2) if avg_up_volume is not None else None,
-        "average_down_week_volume": round(avg_down_volume, 2) if avg_down_volume is not None else None,
-        "up_to_down_average_volume_ratio": round(volume_ratio, 3) if volume_ratio is not None else None,
-        "up_week_share_of_directional_volume_pct": round(up_volume_share, 2) if up_volume_share is not None else None,
-        "average_weekly_volume_reference": round(avg_all_volume, 2),
-        "up_weeks_on_above_average_volume": high_volume_up,
-        "down_weeks_on_above_average_volume": high_volume_down,
-        "average_up_week_return_pct": round(up_return_mean, 3) if up_return_mean is not None else None,
-        "average_down_week_return_pct": round(down_return_mean, 3) if down_return_mean is not None else None,
-        "average_up_week_close_location_pct": round(up_close_location, 2) if up_close_location is not None else None,
-        "average_down_week_close_location_pct": round(down_close_location, 2) if down_close_location is not None else None,
+        "up_weeks": int(up.sum()), "down_weeks": int(down.sum()),
+        "average_up_week_volume": round(avg_up, 2) if avg_up is not None else None,
+        "average_down_week_volume": round(avg_down, 2) if avg_down is not None else None,
+        "up_to_down_average_volume_ratio": round(ratio, 3) if ratio is not None else None,
+        "up_week_share_of_directional_volume_pct": round(up_total / total * 100.0, 2) if total > 0 else None,
+        "average_weekly_volume_reference": round(avg_all, 2),
+        "up_weeks_on_above_average_volume": int((up & high_volume).sum()),
+        "down_weeks_on_above_average_volume": int((down & high_volume).sum()),
+        "average_up_week_return_pct": round(float(up_return.loc[up].mean()), 3) if up.any() else None,
+        "average_down_week_return_pct": round(float(down_return.loc[down].mean()), 3) if down.any() else None,
+        "average_up_week_close_location_pct": round(float(close_location.loc[up].mean()), 2) if up.any() else None,
+        "average_down_week_close_location_pct": round(float(close_location.loc[down].mean()), 2) if down.any() else None,
         "volume_reference_scope": "ALL_AVAILABLE_COMPLETED_WEEKS_EXCLUDING_FIRST_COMPARISON_BAR",
-        "reason": (
-            "Measures relative volume on advancing versus declining weeks, "
-            "the frequency of above-average-volume weeks, weekly price progress, "
-            "and close location. These are observable accumulation clues, not "
-            "proof of institutional identity and not a pass/fail filter."
-        ),
+        "reason": "Observable weekly demand/supply evidence; this does not identify the traders behind volume.",
     }
 
 
 def evaluate_stage1_accumulation(df: pd.DataFrame) -> dict[str, Any]:
-    """Return qualitative Stage 1 context; accumulation evidence belongs to Stage 2."""
-    return {
-        **find_prior_stage1_base(df),
-        "accumulation_passed": None,
-        "qualification_role": "diagnostic_only",
-    }
+    """Compatibility wrapper retained for the scanner's Stage 1 interface."""
+    return find_prior_stage1_base(df)
 
 
-__all__=["find_prior_stage1_base","analyze_institutional_accumulation","evaluate_stage1_accumulation"]
+__all__ = ["find_prior_stage1_base", "analyze_institutional_accumulation", "evaluate_stage1_accumulation"]
