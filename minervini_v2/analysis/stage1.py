@@ -103,6 +103,11 @@ def find_prior_stage1_base(df: pd.DataFrame) -> dict[str, Any]:
         "metrics": {},
     }
     if not available or len(weekly) < STAGE1_PROXY["minimum_completed_weeks"]:
+        result["passed"] = None
+        result["status"] = "INSUFFICIENT_DATA"
+        result["reason"] = (
+            "At least 200 daily bars and 26 completed weekly bars are required."
+        )
         return result
 
     base = weekly.tail(STAGE1_PROXY["base_lookback_weeks"])
