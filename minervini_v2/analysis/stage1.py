@@ -184,10 +184,8 @@ def analyze_institutional_accumulation(df: pd.DataFrame) -> dict[str, Any]:
 
 
 def evaluate_stage1_accumulation(df: pd.DataFrame) -> dict[str, Any]:
-    """Return qualitative Stage 1 context; never block a stock on this module."""
-    return {**find_prior_stage1_base(df),
-            "institutional_accumulation":analyze_institutional_accumulation(df),
-            "accumulation_passed":None,"qualification_role":"diagnostic_only"}
+    """Return qualitative Stage 1 context; accumulation evidence belongs to Stage 2."""
+    return find_prior_stage1_base(df)
 
 
 __all__=["find_prior_stage1_base","analyze_institutional_accumulation","evaluate_stage1_accumulation"]
