@@ -297,12 +297,15 @@ def test_pullback_can_remain_forming_without_intraday_resume_confirmation():
     assert result.resume_signal is False
 
 
-def test_pipeline_stage1_is_context_only_and_trend_template_is_the_gate(monkeypatch):
+def test_pipeline_evaluates_stage2_even_when_stage1_base_is_not_confirmed(monkeypatch):
     frame = _ohlcv(pd.Series([100.0 + i * 0.1 for i in range(516)]))
     monkeypatch.setattr(pipeline, "evaluate_stage1_accumulation",
-        lambda _df: {"available": True, "status": "QUALITATIVE_REVIEW_REQUIRED"})
+        lambda _df: {"available": True, "passed": False, "status": "STAGE1_NOT_CONFIRMED"})
     monkeypatch.setattr(pipeline, "check_stage2",
-        lambda _df, _stage1: {"passed": None, "conditions": {}, "transition_evidence": {}})
+        lambda _df, _stage1: {
+            "passed": True, "status": "STAGE2_CONFIRMED", "conditions": {},
+            "qualification_source": "minervini_stage2_transition_and_characteristics",
+        })
     monkeypatch.setattr(pipeline, "check_trend_template",
         lambda _df: {"passed": True, "score": 7, "total_criteria": 7, "criteria": {}})
     monkeypatch.setattr(pipeline, "analyze_vcp", lambda *_a, **_k: {"is_vcp": False})
@@ -311,7 +314,7 @@ def test_pipeline_stage1_is_context_only_and_trend_template_is_the_gate(monkeypa
     monkeypatch.setattr(pipeline, "check_market_regime", lambda *_a, **_k: {"market_favorable": True})
     result = pipeline.evaluate_stock("TEST", frame, frame)
     assert result["stage"] == "WAITING"
-    assert "passed" not in result["stage1"]
+    assert result["stage1"]["passed"] is False
     assert result["stage2"]["passed"] is True
     assert result["stage2"]["qualification_source"] == "minervini_stage2_transition_and_characteristics"
     assert result["stage2"]["trend_template_passed"] is True
