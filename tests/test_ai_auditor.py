@@ -78,5 +78,23 @@ def test_gemini_prompt_matches_swing_based_vcp_and_seven_rule_template():
     assert "exactly these 7 rules" in prompt
     assert "two to six contractions" in prompt
     assert "confirm swing highs and lows" in prompt.lower()
-    assert "prior.tail(60)" not in prompt
+    assert "prior.tail(300)" in prompt
+    assert "prior.tail(120)" not in prompt
     assert "1.4*v50" not in prompt
+
+
+def test_gemini_payload_includes_latest_bar_plus_full_vcp_lookback():
+    frame = pd.DataFrame(
+        {
+            "open": range(1, 351),
+            "high": range(2, 352),
+            "low": range(1, 351),
+            "close": range(1, 351),
+            "volume": [1000] * 350,
+        },
+        index=pd.bdate_range("2024-01-02", periods=350),
+    )
+
+    payload = gemini_auditor._bars_payload(frame)
+
+    assert len(payload) == 301
