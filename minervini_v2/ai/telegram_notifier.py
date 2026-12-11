@@ -38,7 +38,7 @@ def build_candidate_message(symbol: str, result: dict, audit: dict | None = None
         f"الرمز: {symbol}",
         f"الحالة: {stage}",
         f"المسار: {setup_path}",
-        f"Stage 1 — قاعدة المرحلة الأولى: {'اجتاز' if stage1.get('passed') else 'لم يجتز'}",
+        f"Stage 1 — سياق المرحلة الأولى: {'متاح للمراجعة الوصفية' if stage1.get('available') else 'بيانات غير كافية'}",
         f"Stage 2 — الصعود: {'اجتاز' if stage2.get('passed') else 'لم يجتز'}",
         f"Trend Template: {trend.get('score_text') or str(trend.get('score', 'غير متاح')) + '/7'}",
         f"VCP: {vcp.get('pattern_state', 'غير متاح')}",
