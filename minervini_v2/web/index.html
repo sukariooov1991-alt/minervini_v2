@@ -671,100 +671,37 @@
     }
 
   
-    /* Five numbered, cumulative analysis steps. */
-    .criteria-row {
-      display: flex;
-      flex-direction: column;
-      gap: 7px;
-      padding: 9px;
-      border: 1px solid var(--border-soft);
-      border-radius: 10px;
-      background: #fff;
+    /* Approved five-panel stock-card layout. */
+    .main-content { max-width: 1120px; width: 100%; margin-inline: auto; }
+    .criteria-row { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:8px; padding:9px; border:1px solid var(--border-soft); border-radius:12px; background:#fff; }
+    .criteria-row::before { content:none; }
+    .criterion-box { display:flex; flex-direction:column; align-items:center; justify-content:flex-start; gap:9px; min-width:0; min-height:154px; padding:13px 8px 10px; border:1px solid #cbdcff; border-radius:12px; background:linear-gradient(180deg,#f8fbff 0%,#fff 100%); text-align:center; }
+    .criterion-box::before { content:none; }
+    .criterion-head { display:flex; flex-direction:column; align-items:center; gap:5px; width:100%; min-width:0; text-align:center; }
+    .criterion-title { color:#172f68; font-size:.88rem; font-weight:800; line-height:1.35; white-space:normal; overflow:visible; text-overflow:clip; }
+    .criterion-sub { color:var(--text-dim); font-size:.68rem; line-height:1.3; white-space:normal; overflow:visible; text-overflow:clip; }
+    .criterion-box .mini-badge { flex:0 0 auto; min-width:82px; padding:7px 10px; border-radius:999px; font-size:.76rem; font-weight:800; line-height:1.25; }
+    .criterion-score { width:100%; margin-top:auto; padding:8px 5px; border:1px solid #d5e2fb; border-radius:8px; background:#eaf1ff; color:#17366f; font-size:.73rem; font-weight:700; line-height:1.35; text-align:center; }
+    .criterion-score strong { display:block; margin-top:2px; font-size:1.08rem; font-weight:900; direction:ltr; unicode-bidi:isolate; }
+    .criterion-score.unavailable { background:#f2f4f8; border-color:#e1e5ec; color:var(--text-dim); font-weight:600; }
+    .criterion-box[data-kind="stage1"] { background:linear-gradient(180deg,#f5f8ff 0%,#fff 100%); }
+    .criterion-box[data-kind="stage2"] { background:linear-gradient(180deg,#f4fbf6 0%,#fff 100%); border-color:#c9e8d2; }
+    .criterion-box[data-kind="stage2"] .criterion-score { background:#edf8f0; border-color:#d1ead8; color:#17643a; }
+    @media(max-width:760px) {
+      .main-content { max-width:560px; }
+      .criteria-row { grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; }
+      .criterion-box { min-height:124px; padding:10px 6px 8px; gap:7px; }
+      .criterion-title { font-size:.76rem; }
+      .criterion-sub { font-size:.61rem; }
+      .criterion-box .mini-badge { min-width:72px; font-size:.68rem; padding:6px 8px; }
+      .criterion-score { font-size:.65rem; padding:6px 4px; }
+      .criterion-score strong { font-size:.98rem; }
     }
-    .criteria-row::before {
-      content: "مراحل التحليل المستمر";
-      display: block;
-      color: var(--text-main);
-      font-size: .76rem;
-      font-weight: 800;
-      padding: 0 1px 3px;
-    }
-    .criterion-box {
-      position: relative;
-      display: flex;
-      flex-direction: row;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-      width: 100%;
-      min-height: 42px;
-      padding: 6px 42px 6px 9px;
-      border: 1px solid var(--border-soft);
-      border-radius: 8px;
-      background: #f8faff;
-    }
-    .criterion-box::before {
-      content: attr(data-step);
-      position: absolute;
-      right: 9px;
-      top: 50%;
-      transform: translateY(-50%);
-      width: 23px;
-      height: 23px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      border-radius: 50%;
-      background: #e8efff;
-      border: 1px solid #cbd9ff;
-      color: #2457d6;
-      font-size: .7rem;
-      font-weight: 800;
-      z-index: 1;
-    }
-    .criterion-box[data-kind="market"] {
-      margin-top: 1px;
-      border-style: dashed;
-      background: #fffdf7;
-    }
-    .criterion-box[data-kind="market"]::before {
-      background: #fff3d6;
-      border-color: #f0d59a;
-      color: #9a6700;
-    }
-    .criterion-head {
-      align-items: flex-start;
-      text-align: right;
-      gap: 2px;
-      min-width: 0;
-    }
-    .criterion-title {
-      font-size: .7rem;
-      line-height: 1.3;
-      white-space: normal;
-    }
-    .criterion-sub {
-      font-size: .59rem;
-      line-height: 1.25;
-      white-space: normal;
-    }
-    .mini-badge {
-      flex: 0 0 auto;
-      padding: 4px 7px;
-      font-size: .62rem;
-      line-height: 1.2;
-    }
-    .criterion-box[data-kind="market"] .criterion-title::before {
-      content: "تنبيه: ";
-      color: var(--accent-amber-text);
-    }
-    @media (max-width: 420px) {
-      .criteria-row { display: flex; flex-direction: column; gap: 5px; }
-      .criterion-box { min-height: 46px; padding: 6px 9px 6px 9px; }
-      .criterion-head { flex: 1 1 auto; min-width: 0; padding-right: 31px; }
-      .criterion-title { font-size: .72rem; line-height: 1.35; }
-      .criterion-sub { font-size: .6rem; line-height: 1.3; }
-      .mini-badge { font-size: .62rem; padding: 4px 7px; }
+    @media(max-width:360px) {
+      .criteria-row { gap:5px; padding:6px; }
+      .criterion-box { min-height:116px; }
+      .criterion-title { font-size:.69rem; }
+      .criterion-sub { font-size:.56rem; }
     }
 
   </style>
@@ -995,9 +932,19 @@
         const badge = document.createElement("span");
         badge.className = "mini-badge wait";
 
+        let score = null;
+        if (kind === "stage1" || kind === "stage2") {
+          score = document.createElement("div");
+          score.className = "criterion-score unavailable";
+          score.textContent = "النقاط غير متاحة حالياً";
+          box.appendChild(head);
+          box.appendChild(badge);
+          box.appendChild(score);
+          return { box, badge, score };
+        }
         box.appendChild(head);
         box.appendChild(badge);
-        return { box, badge };
+        return { box, badge, score };
       }
 
       function createTradeMetric(labelText, extraClass) {
@@ -1111,7 +1058,7 @@
         criteriaRow.className = "criteria-row";
 
         const cStage1 = createCriterionBox("المرحلة الأولى: التجميع", "بناء القاعدة وإشارات التجميع", "stage1");
-        const cStage2 = createCriterionBox("Stage 2: مرحلة الصعود", "اختراق القاعدة ومتوسط 30 أسبوعاً صاعد", "stage2");
+        const cStage2 = createCriterionBox("المرحلة الثانية: الصعود", "اختراق القاعدة ومتوسط 30 أسبوعاً صاعد", "stage2");
         const cTrend = createCriterionBox("Trend Template", "الشروط السبعة — 7/7", "trend");
         const cVcp = createCriterionBox("نموذج الانكماش VCP", "نموذج الدخول الأول", "vcp");
         const cPullback = createCriterionBox("نموذج التراجع Pullback", "نموذج الدخول الثاني", "pullback");
@@ -1162,7 +1109,9 @@
           vLbl,
           statusPill,
           cStage1Badge: cStage1.badge,
+          cStage1Score: cStage1.score,
           cStage2Badge: cStage2.badge,
+          cStage2Score: cStage2.score,
           cTrendBadge: cTrend.badge,
           cVcpBadge: cVcp.badge,
           cPullbackBadge: cPullback.badge,
@@ -1290,12 +1239,28 @@
         if (refs.cStage1Badge.className !== stage1BadgeCls) refs.cStage1Badge.className = stage1BadgeCls;
         if (refs.cStage1Badge.textContent !== stage1BadgeTxt) refs.cStage1Badge.textContent = stage1BadgeTxt;
 
+        const updateStageScore = (node, value) => {
+          if (!node) return;
+          const score = Number(value);
+          if (value !== null && value !== undefined && value !== "" && Number.isFinite(score)) {
+            const valueNode = document.createElement("strong");
+            valueNode.textContent = `${Math.max(0, Math.min(100, score)).toFixed(0)} / 100`;
+            node.className = "criterion-score";
+            node.replaceChildren("نقاط المرحلة", valueNode);
+          } else {
+            node.className = "criterion-score unavailable";
+            node.textContent = "النقاط غير متاحة حالياً";
+          }
+        };
+        updateStageScore(refs.cStage1Score, item.stage1_score);
+
         const stage2Ok = item.stage2_ok === true;
         const stage2Evaluated = item.stage2_evaluated === true;
         const s2BadgeCls = `mini-badge ${stage2Ok ? "ok" : stage2Evaluated ? "no" : "wait"}`;
         const s2BadgeTxt = stage2Ok ? "اجتاز ✓" : stage2Evaluated ? (item.stage2_label ? translateDiagnosticText(item.stage2_label) : "لم يجتز") : "بانتظار المرحلة الأولى";
         if (refs.cStage2Badge.className !== s2BadgeCls) refs.cStage2Badge.className = s2BadgeCls;
         if (refs.cStage2Badge.textContent !== s2BadgeTxt) refs.cStage2Badge.textContent = s2BadgeTxt;
+        updateStageScore(refs.cStage2Score, item.stage2_score);
 
         const trendOk = item.trend_ok === true;
         const trendChecks = Object.values(item.trend_criteria || {});
