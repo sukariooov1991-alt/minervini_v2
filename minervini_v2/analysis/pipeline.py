@@ -148,9 +148,7 @@ def evaluate_stock(
     stage2["trend_template_score"] = trend.get("score")
     stage2["trend_template_total"] = trend.get("total_criteria", 7)
     stage2.setdefault("conditions", {})
-    stage2["conditions"]["price_above_ma150_and_ma200"] = (trend.get("criteria") or {}).get("1_price_above_ma150_and_ma200")
-    stage2["conditions"]["ma150_above_ma200"] = (trend.get("criteria") or {}).get("2_ma150_above_ma200")
-    stage2["conditions"]["ma200_rising"] = (trend.get("criteria") or {}).get("3_ma200_trending_up_for_at_least_one_month")
+    stage2["trend_template_reference"] = "Trend Template 7/7"
     result["stage2"] = stage2
     logger.info("STAGE2_MINERVINI_RESULT | symbol=%s | passed=%s | evidence=%s",
                 symbol, stage2["passed"], stage2.get("transition_evidence"))
