@@ -1188,6 +1188,7 @@ class MinerviniScanner:
             "stage2_reason": stage2.get("reason"),
             "stage2_conditions": stage2.get("conditions") or {},
             "stage2_transition_evidence": stage2.get("transition_evidence") or {},
+            "stage2_institutional_accumulation": stage2.get("institutional_accumulation") or {},
             "trend_ok": trend_ok,
             "trend_evaluated": item.get("trend_template") is not None,
             "trend_label": "متوافق ✓" if trend_ok else f"{trend.get('score_text') or 'غير مكتمل'}",
