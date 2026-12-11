@@ -44,10 +44,12 @@ def _normalize_ohlcv(df: pd.DataFrame) -> pd.DataFrame:
     data = data.dropna()
     if data.empty or not np.isfinite(data.to_numpy(dtype=float)).all():
         raise ValueError("Stage 2 OHLCV values must be finite")
-    if (data[["close", "high", "low"]] <= 0).any().any() or (data["volume"] < 0).any():
+    price_columns = ["close"] + [name for name in ("high", "low") if name in data.columns]
+    if (data[price_columns] <= 0).any().any() or (data["volume"] < 0).any():
         raise ValueError("Stage 2 prices must be positive and volume non-negative")
-    if ((data["high"] < data["low"]) | (data["close"] > data["high"]) | (data["close"] < data["low"])).any():
-        raise ValueError("Invalid Stage 2 OHLC relationship")
+    if {"high", "low"}.issubset(data.columns):
+        if ((data["high"] < data["low"]) | (data["close"] > data["high"]) | (data["close"] < data["low"])).any():
+            raise ValueError("Invalid Stage 2 OHLC relationship")
     return data
 
 
