@@ -313,6 +313,17 @@ def test_pipeline_stage1_is_context_only_and_trend_template_is_the_gate(monkeypa
     assert result["stage2"]["qualification_source"] == "trend_template_7_of_7"
 
 
+def test_pipeline_preserves_insufficient_trend_data_in_stage2_status(monkeypatch):
+    frame = _ohlcv(pd.Series([100.0] * 200))
+    monkeypatch.setattr(pipeline, "evaluate_stage1_accumulation", lambda _df: {"available": True})
+    monkeypatch.setattr(pipeline, "check_stage2", lambda *_args: {"passed": None, "status": "TRANSITION_EVIDENCE_ONLY", "conditions": {}})
+    monkeypatch.setattr(pipeline, "check_trend_template", lambda _df: {"status": "INSUFFICIENT_DATA", "passed": False, "score": None, "criteria": {}})
+
+    result = pipeline.evaluate_stock("TEST", frame, frame)
+
+    assert result["stage"] == "TREND_TEMPLATE_FAILED"
+    assert result["stage2"]["status"] == "INSUFFICIENT_DATA"
+
 def test_pipeline_keeps_qualified_stock_waiting_until_a_setup_path_passes(monkeypatch):
     frame = _ohlcv(pd.Series([100.0] * 516))
     monkeypatch.setattr(
