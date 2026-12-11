@@ -79,7 +79,6 @@ def check_stage2(df: pd.DataFrame, stage1_result: dict[str,Any] | None=None,
     }
     evidence={}
     if len(weekly)>=2:
-        last,prior=weekly.iloc[-1],weekly.iloc[-2]
         swings="high" in weekly.columns and "low" in weekly.columns
         hh_series = weekly["high"] > weekly["high"].shift(1) if swings else None
         hl_series = weekly["low"] > weekly["low"].shift(1) if swings else None
