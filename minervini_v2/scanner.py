@@ -1177,17 +1177,26 @@ class MinerviniScanner:
             "live_monitor_created": live_monitor_created,
             "live_monitor_subscribed": live_monitor_active,
             "live_monitor_error": item.get("live_monitor_error"),
-            "stage1_ok": bool(stage1.get("available")),
-            "stage1_label": "سياق المرحلة الأولى متاح — مراجعة وصفية" if stage1.get("available") else "بيانات غير كافية لسياق المرحلة الأولى",
+            "stage1_ok": stage1.get("passed") is True,
+            "stage1_evaluated": stage1.get("passed") is not None,
+            "stage1_label": (
+                "قاعدة Stage 1 مؤكدة ✓" if stage1.get("passed") is True
+                else "شروط قاعدة Stage 1 غير مكتملة" if stage1.get("passed") is False
+                else "بيانات غير كافية لتصنيف Stage 1"
+            ),
             "stage1_reason": stage1.get("reason"),
-            "stage1_conditions": stage1.get("price_relationship") or {},
+            "stage1_conditions": stage1.get("conditions") or {},
             "stage1_accumulation": stage1.get("institutional_accumulation") or {},
-            "stage2_ok": bool(stage2.get("passed")),
-            "stage2_evaluated": item.get("stage2") is not None,
-            "stage2_label": "مرحلة الصعود مؤكدة ✓" if stage2.get("passed") else ("بيانات غير كافية" if stage2.get("status") == "INSUFFICIENT_DATA" else "مرحلة الصعود غير مؤكدة"),
+            "stage2_ok": stage2.get("passed") is True,
+            "stage2_evaluated": stage2.get("passed") is not None,
+            "stage2_label": (
+                "مرحلة الصعود مؤكدة ✓" if stage2.get("passed") is True
+                else "مرحلة الصعود غير مكتملة الشروط" if stage2.get("passed") is False
+                else "بيانات غير كافية لتصنيف Stage 2"
+            ),
             "stage2_reason": stage2.get("reason"),
             "stage2_conditions": stage2.get("conditions") or {},
-            "stage2_transition_evidence": stage2.get("transition_evidence") or {},
+            "stage2_transition_evidence": stage2.get("metrics") or {},
             "stage2_institutional_accumulation": stage2.get("institutional_accumulation") or {},
             "trend_ok": trend_ok,
             "trend_evaluated": item.get("trend_template") is not None,
