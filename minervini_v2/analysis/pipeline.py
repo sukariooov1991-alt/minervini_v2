@@ -110,9 +110,7 @@ def evaluate_stock(
 
     started_at = time.perf_counter()
     logger.info("بدء تحليل السهم | الرمز: %s | عدد الشموع: %d", symbol, len(stock_df))
-    # 1) Weinstein Stage 1: qualify the weekly base after a prior decline.
-    # Volume participation remains contextual because Weinstein describes
-    # both quieter volume during the base and possible expansion late in it.
+    # Stage 1 is qualitative context only; it is never a qualification gate.
     stage_started = time.perf_counter()
     stage1 = (
         dict(stage1_override)
@@ -123,8 +121,8 @@ def evaluate_stock(
     accumulation = stage1.get("institutional_accumulation") or {}
     result["institutional_accumulation"] = accumulation
     logger.info(
-        "STAGE1_WEINSTEIN_BASE_RESULT | symbol=%s | passed=%s | base_status=%s | volume_context=%s | elapsed_seconds=%.3f",
-        symbol, stage1.get("passed"), stage1.get("status"),
+        "STAGE1_MINERVINI_CONTEXT | symbol=%s | available=%s | status=%s | volume_context=%s | elapsed_seconds=%.3f",
+        symbol, stage1.get("available"), stage1.get("status"),
         accumulation.get("status"), time.perf_counter() - stage_started,
     )
     # Evaluate the existing seven-rule Trend Template exactly once.
@@ -149,6 +147,7 @@ def evaluate_stock(
     stage2["qualification_source"] = "trend_template_7_of_7"
     stage2["trend_template_score"] = trend.get("score")
     stage2["trend_template_total"] = trend.get("total_criteria", 7)
+    stage2.setdefault("conditions", {})
     stage2["conditions"]["price_above_ma150_and_ma200"] = (trend.get("criteria") or {}).get("1_price_above_ma150_and_ma200")
     stage2["conditions"]["ma150_above_ma200"] = (trend.get("criteria") or {}).get("2_ma150_above_ma200")
     stage2["conditions"]["ma200_rising"] = (trend.get("criteria") or {}).get("3_ma200_trending_up_for_at_least_one_month")
@@ -167,7 +166,7 @@ def evaluate_stock(
         return result
 
     logger.info(
-        "DAILY_QUALIFICATION_PASSED | symbol=%s | stage1_base_date=%s | stage1_bars_ago=%s | stage2=%s | trend_score=%s",
+        "DAILY_QUALIFICATION_PASSED | symbol=%s | stage1_context=%s | stage2=%s | trend_score=%s",
         symbol,
         stage1.get("status"),
         None,
