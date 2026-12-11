@@ -119,8 +119,16 @@ def find_prior_stage1_base(df: pd.DataFrame) -> dict[str, Any]:
     ma40_value = float(ma40w.iloc[-1]) if pd.notna(ma40w.iloc[-1]) else None
 
     recent_volume = float(base["volume"].tail(STAGE1_PROXY["recent_volume_weeks"]).mean())
-    prior_volume = float(base["volume"].iloc[-(STAGE1_PROXY["recent_volume_weeks"] + STAGE1_PROXY["comparison_volume_weeks"]):-STAGE1_PROXY["recent_volume_weeks"]].mean())
-    volume_ratio = recent_volume / prior_volume if prior_volume > 0 else None
+    prior_stage4_window = weekly.iloc[
+        -(STAGE1_PROXY["base_lookback_weeks"] + STAGE1_PROXY["comparison_volume_weeks"]):
+        -STAGE1_PROXY["base_lookback_weeks"]
+    ]
+    prior_volume = (
+        float(prior_stage4_window["volume"].mean())
+        if len(prior_stage4_window) >= STAGE1_PROXY["comparison_volume_weeks"]
+        else None
+    )
+    volume_ratio = recent_volume / prior_volume if prior_volume is not None and prior_volume > 0 else None
 
     sideways = (
         base_range_pct <= STAGE1_PROXY["maximum_base_range_pct"]
@@ -130,9 +138,9 @@ def find_prior_stage1_base(df: pd.DataFrame) -> dict[str, Any]:
     volume_contracts = volume_ratio is not None and volume_ratio <= STAGE1_PROXY["maximum_recent_to_prior_volume_ratio"]
 
     # Stage 4 is described as a common predecessor, not a mandatory Stage 1 rule.
-    prior = weekly.iloc[:-STAGE1_PROXY["base_lookback_weeks"]].tail(26)
+    prior = prior_stage4_window
     prior_stage4_decline = None
-    if len(prior) >= 13:
+    if len(prior) >= STAGE1_PROXY["comparison_volume_weeks"]:
         prior_peak = float(prior["high"].max())
         prior_trough = float(prior["low"].min())
         prior_stage4_decline = (prior_peak - prior_trough) / prior_peak * 100.0 >= STAGE1_PROXY["stage4_context_decline_pct"]
@@ -157,7 +165,7 @@ def find_prior_stage1_base(df: pd.DataFrame) -> dict[str, Any]:
             "absolute_net_drift_pct": round(net_drift_pct, 2),
             "weeks_with_close_within_10pct_of_ma200_pct": round(near_ma_pct, 2),
             "recent_4_week_average_volume": round(recent_volume, 2),
-            "prior_9_week_average_volume": round(prior_volume, 2),
+            "prior_stage4_13_week_average_volume": round(prior_volume, 2) if prior_volume is not None else None,
             "recent_to_prior_volume_ratio": round(volume_ratio, 3) if volume_ratio is not None else None,
             "base_low": round(base_low, 4),
             "base_high": round(base_high, 4),
