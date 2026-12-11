@@ -852,7 +852,7 @@ def create_handler(state: ScannerAppState) -> Callable[..., SimpleHTTPRequestHan
                         logger.info(
                             "SERVER_LONGBRIDGE_AUTO_MONITOR_BEGIN | symbol=%s | stage=%s | stage1=%s | stage2=%s | trend=%s/7",
                             canonical, result.get("stage"),
-                            (result.get("stage1") or {}).get("passed"),
+                            (result.get("stage1") or {}).get("available"),
                             (result.get("stage2") or {}).get("passed"),
                             (result.get("trend_template") or {}).get("score"),
                         )
