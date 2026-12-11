@@ -1234,8 +1234,8 @@
         if (refs.statusPill.textContent !== nextPillText) refs.statusPill.textContent = nextPillText;
 
         const stage1Ok = item.stage1_ok === true;
-        const stage1BadgeCls = `mini-badge ${stage1Ok ? "ok" : "no"}`;
-        const stage1BadgeTxt = stage1Ok ? "اجتاز ✓" : (item.stage1_label ? translateDiagnosticText(item.stage1_label) : "لم يجتز");
+        const stage1BadgeCls = `mini-badge ${stage1Ok ? "wait" : "no"}`;
+        const stage1BadgeTxt = stage1Ok ? "سياق وصفي" : (item.stage1_label ? translateDiagnosticText(item.stage1_label) : "البيانات غير كافية");
         if (refs.cStage1Badge.className !== stage1BadgeCls) refs.cStage1Badge.className = stage1BadgeCls;
         if (refs.cStage1Badge.textContent !== stage1BadgeTxt) refs.cStage1Badge.textContent = stage1BadgeTxt;
 
@@ -1257,7 +1257,7 @@
         const stage2Ok = item.stage2_ok === true;
         const stage2Evaluated = item.stage2_evaluated === true;
         const s2BadgeCls = `mini-badge ${stage2Ok ? "ok" : stage2Evaluated ? "no" : "wait"}`;
-        const s2BadgeTxt = stage2Ok ? "اجتاز ✓" : stage2Evaluated ? (item.stage2_label ? translateDiagnosticText(item.stage2_label) : "لم يجتز") : "بانتظار المرحلة الأولى";
+        const s2BadgeTxt = stage2Ok ? "اجتاز ✓" : stage2Evaluated ? (item.stage2_label ? translateDiagnosticText(item.stage2_label) : "لم يجتز") : "بانتظار Trend Template 7/7";
         if (refs.cStage2Badge.className !== s2BadgeCls) refs.cStage2Badge.className = s2BadgeCls;
         if (refs.cStage2Badge.textContent !== s2BadgeTxt) refs.cStage2Badge.textContent = s2BadgeTxt;
         updateStageScore(refs.cStage2Score, item.stage2_score);
@@ -1307,7 +1307,7 @@
             diagnosticChecks.push(`${label} / ${translateDiagnosticText(key)}: ${passed === true ? "اجتاز" : passed === false ? "لم يجتز" : translateDiagnosticText(passed)}`);
           });
         };
-        appendChecks("المرحلة الأولى: القاعدة", item.stage1_conditions);
+        appendChecks("Stage 1: سياق التماسك", item.stage1_conditions);
         appendChecks("Stage 2: مرحلة الصعود", item.stage2_conditions);
         const stage2Ma = item.stage2_moving_averages || {};
         if (stage2Ma.ma30_week != null) {
