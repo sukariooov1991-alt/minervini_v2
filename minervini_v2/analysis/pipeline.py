@@ -118,12 +118,10 @@ def evaluate_stock(
         else evaluate_stage1_accumulation(stock_df)
     )
     result["stage1"] = stage1
-    accumulation = stage1.get("institutional_accumulation") or {}
-    result["institutional_accumulation"] = accumulation
     logger.info(
-        "STAGE1_MINERVINI_CONTEXT | symbol=%s | available=%s | status=%s | volume_context=%s | elapsed_seconds=%.3f",
+        "STAGE1_MINERVINI_CONTEXT | symbol=%s | available=%s | status=%s | elapsed_seconds=%.3f",
         symbol, stage1.get("available"), stage1.get("status"),
-        accumulation.get("status"), time.perf_counter() - stage_started,
+        time.perf_counter() - stage_started,
     )
     # Evaluate the existing seven-rule Trend Template exactly once.
     stage_started = time.perf_counter()
@@ -144,6 +142,7 @@ def evaluate_stock(
     stage2 = check_stage2(stage2_history, stage1)
     # Institutional accumulation is a dedicated Stage 2 evidence set, not a gate.
     stage2["institutional_accumulation"] = analyze_institutional_accumulation(stage2_history)
+    result["institutional_accumulation"] = stage2["institutional_accumulation"]
     stage2["passed"] = bool(trend.get("passed", False))
     stage2["status"] = (
         "STAGE2_CONFIRMED"
