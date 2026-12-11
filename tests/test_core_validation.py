@@ -119,12 +119,12 @@ def test_stage1_does_not_claim_an_automatic_base_confirmation():
     assert result["status"] == "QUALITATIVE_REVIEW_REQUIRED"
 
 
-def test_stage1_volume_diagnostics_do_not_create_a_numeric_gate():
+def test_stage1_context_keeps_accumulation_analysis_in_stage2():
     result = evaluate_stage1_accumulation(_ohlcv(pd.Series([100.0 + i * 0.1 for i in range(600)])))
     assert "passed" not in result
     assert result["qualification_role"] == "diagnostic_only"
     assert result["accumulation_passed"] is None
-    assert "up_weeks" in result["institutional_accumulation"]
+    assert "institutional_accumulation" not in result
 
 
 def test_stage1_rejects_invalid_ohlc_relationship():
