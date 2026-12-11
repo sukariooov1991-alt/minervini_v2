@@ -50,9 +50,19 @@ jobs:
           const match = html.match(/function translateDiagnosticText\(value\)\s*\{[\s\S]*?\n      \}\n\n      function updateCardInPlace/);
           if (!match) throw new Error("Dashboard diagnostic translator was not found");
           const source = match[0].replace(/\n\n      function updateCardInPlace$/, "");
-          const translated = new Function(source + '; return translateDiagnosticText("VCP is not fully confirmed; unmet conditions: contract");')();
-          if (!translated.includes("الانكماش السعري") || !translated.includes("انكماش نطاق السعر")) {
-            throw new Error("Dashboard diagnostic translation smoke test failed: " + translated);
+          const translated = new Function(source + '; return ['
+            + 'translateDiagnosticText("Stage 1 is qualitative: review sideways price action around the 200-day or 40-week average and volume versus the preceding Stage 4 decline. The source supplies no numeric pass threshold."),'
+            + 'translateDiagnosticText("Moving-average criteria are evaluated once by Trend Template 7/7; remaining transition evidence is diagnostic."),'
+            + 'translateDiagnosticText("VCP is not fully confirmed; unmet conditions: contract")'
+            + '];')();
+          if (!translated[0].includes("المرحلة الأولى وصفية")
+              || !translated[1].includes("تُقيّم معايير المتوسطات مرة واحدة")
+              || !translated[2].includes("الانكماش السعري")
+              || !translated[2].includes("انكماش نطاق السعر")) {
+            throw new Error("Dashboard diagnostic translation smoke test failed: " + JSON.stringify(translated));
+          }
+          if (/Weinstein|30-week|prior Stage 1 base resistance/.test(html)) {
+            throw new Error("Obsolete Stage 1/Stage 2 dashboard logic remains");
           }
           JS
       - name: Run deterministic calculation tests
