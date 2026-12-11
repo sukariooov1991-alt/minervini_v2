@@ -314,8 +314,8 @@ def audit_symbol(symbol: str, stock_df, scanner_result: dict) -> dict:
             audit.setdefault("discrepancies", []).append(
                 f"Trend Template score differs: scanner={expected_score}/7, Gemini={actual_score}/7."
             )
-        # A strategy gate can intentionally stop before Trend Template.
-        # Do not call an unevaluated scanner stage a mismatch.
+        # VCP and Pullback are intentionally not evaluated when Trend Template fails.
+        # Do not call an unevaluated entry stage a mismatch.
         expected_pass = bool(expected_trend.get("passed"))
         if (
             expected_trend
