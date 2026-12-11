@@ -104,75 +104,27 @@ def test_trend_template_returns_seven_independent_criteria():
     assert result["passed"] is (result["score"] == 7)
 
 
-def test_stage1_uses_weekly_30_week_average_and_requires_prior_decline():
-    import numpy as np
-
-    decline = np.linspace(200.0, 150.0, 40)
-    prior_decline = np.linspace(150.0, 120.0, 13)
-    base = np.array([120, 121, 119, 122, 120, 123, 121, 124, 122, 130, 132, 138, 140], dtype=float)
-    latest = np.array([130.0])
-    close = np.concatenate([decline, prior_decline, base, latest])
-    index = pd.date_range("2023-01-06", periods=len(close), freq="W-FRI")
-    frame = pd.DataFrame(
-        {
-            "open": close,
-            "high": close * 1.005,
-            "low": close * 0.995,
-            "close": close,
-            "volume": 1_000_000.0,
-        },
-        index=index,
-    )
-
-    result = find_prior_stage1_base(frame, lookback_bars=252)
-    assert result["passed"] is True
-    assert result["status"] == "PRIOR_STAGE1_CONFIRMED"
-    assert result["conditions"]["prior_decline"] is True
-    assert result["conditions"]["30_week_average_flattening"] is True
-    assert result["conditions"]["sideways_base"] is True
-    assert result["conditions"]["price_oscillates_around_30_week_average"] is True
-    assert result["bars_ago"] == 1
-    assert result["resistance_ceiling"] > result["support_floor"]
-
-
-def test_stage1_does_not_call_a_flat_non_declining_stock_a_stage1_base():
-    frame = _ohlcv(pd.Series([100.0] * 600))
-    result = find_prior_stage1_base(frame)
+def test_stage1_reports_minervini_context_without_numeric_base_gate():
+    result = find_prior_stage1_base(_ohlcv(pd.Series([100.0 + i * 0.1 for i in range(600)])))
     assert result["passed"] is False
-    assert result["status"] == "NO_PRIOR_STAGE1_BASE"
+    assert result["available"] is True
+    assert result["qualification_role"] == "diagnostic_only"
+    assert "ma200_daily" in result["moving_averages"]
+    assert "ma40_weekly" in result["moving_averages"]
 
 
-def test_stage1_volume_participation_is_diagnostic_not_a_hard_gate(monkeypatch):
-    import minervini_v2.analysis.stage1 as stage1_module
+def test_stage1_does_not_claim_an_automatic_base_confirmation():
+    result = find_prior_stage1_base(_ohlcv(pd.Series([100.0] * 600)))
+    assert result["passed"] is False
+    assert result["status"] == "QUALITATIVE_REVIEW_REQUIRED"
 
-    monkeypatch.setattr(
-        stage1_module,
-        "find_prior_stage1_base",
-        lambda _df: {
-            "passed": True,
-            "status": "PRIOR_STAGE1_CONFIRMED",
-            "conditions": {},
-            "resistance_ceiling": 120.0,
-        },
-    )
-    monkeypatch.setattr(
-        stage1_module,
-        "analyze_institutional_accumulation",
-        lambda _df: {"status": "FAVORABLE", "daily": {"available": True}, "weekly": {"available": True}},
-    )
-    favorable = evaluate_stage1_accumulation(_ohlcv(pd.Series([100.0] * 300)))
-    assert favorable["passed"] is True
-    assert favorable["accumulation_passed"] is True
 
-    monkeypatch.setattr(
-        stage1_module,
-        "analyze_institutional_accumulation",
-        lambda _df: {"status": "MIXED", "daily": {"available": True}, "weekly": {"available": True}},
-    )
-    mixed = evaluate_stage1_accumulation(_ohlcv(pd.Series([100.0] * 300)))
-    assert mixed["passed"] is True
-    assert mixed["accumulation_passed"] is False
-    assert mixed["institutional_accumulation"]["status"] == "MIXED"
+def test_stage1_volume_diagnostics_do_not_create_a_numeric_gate():
+    result = evaluate_stage1_accumulation(_ohlcv(pd.Series([100.0 + i * 0.1 for i in range(600)])))
+    assert result["passed"] is False
+    assert result["qualification_role"] == "diagnostic_only"
+    assert result["accumulation_passed"] is None
+    assert "up_weeks" in result["institutional_accumulation"]
 
 
 def test_stage1_rejects_invalid_ohlc_relationship():
@@ -342,26 +294,23 @@ def test_pullback_can_remain_forming_without_intraday_resume_confirmation():
     assert result.resume_signal is False
 
 
-def test_pipeline_stops_in_order_when_stage1_fails(monkeypatch):
-    monkeypatch.setattr(
-        pipeline,
-        "evaluate_stage1_accumulation",
-        lambda _df: {"passed": False, "status": "STAGE1_NOT_CONFIRMED", "reason": "stage1 fail"},
-    )
-    monkeypatch.setattr(
-        pipeline,
-        "check_trend_template",
-        lambda _df: (_ for _ in ()).throw(AssertionError("Trend Template ran before Stage 1 passed")),
-    )
-    result = pipeline.evaluate_stock(
-        "TEST",
-        _ohlcv(pd.Series([100.0] * 300)),
-        _ohlcv(pd.Series([100.0] * 300)),
-    )
-    assert result["stage"] == "STAGE1_NOT_CONFIRMED"
-    assert result["trend_template"] is None
-    assert result["vcp"] is None
-    assert result["pullback"] is None
+def test_pipeline_stage1_is_context_only_and_trend_template_is_the_gate(monkeypatch):
+    frame = _ohlcv(pd.Series([100.0 + i * 0.1 for i in range(516)]))
+    monkeypatch.setattr(pipeline, "evaluate_stage1_accumulation",
+        lambda _df: {"passed": False, "available": True, "status": "QUALITATIVE_REVIEW_REQUIRED"})
+    monkeypatch.setattr(pipeline, "check_stage2",
+        lambda _df, _stage1: {"passed": None, "conditions": {}, "transition_evidence": {}})
+    monkeypatch.setattr(pipeline, "check_trend_template",
+        lambda _df: {"passed": True, "score": 7, "total_criteria": 7, "criteria": {}})
+    monkeypatch.setattr(pipeline, "analyze_vcp", lambda *_a, **_k: {"is_vcp": False})
+    monkeypatch.setattr(pipeline, "detect_pullback",
+        lambda *_a, **_k: SimpleNamespace(resume_signal=False, to_dict=lambda: {"resume_signal": False}))
+    monkeypatch.setattr(pipeline, "check_market_regime", lambda *_a, **_k: {"market_favorable": True})
+    result = pipeline.evaluate_stock("TEST", frame, frame)
+    assert result["stage"] == "WAITING"
+    assert result["stage1"]["passed"] is False
+    assert result["stage2"]["passed"] is True
+    assert result["stage2"]["qualification_source"] == "trend_template_7_of_7"
 
 
 def test_pipeline_keeps_qualified_stock_waiting_until_a_setup_path_passes(monkeypatch):
@@ -1010,17 +959,13 @@ def test_completed_daily_signal_gate_respects_data_session_type(
     assert result["stage"] == "WAITING"
 
 
-def test_weekly_accumulation_requires_the_full_reference_window(monkeypatch):
-    import minervini_v2.analysis.stage1 as stage1_module
-
-    frame = _ohlcv(pd.Series([100.0 + i * 0.1 for i in range(115)]))
-    monkeypatch.setattr(stage1_module, "current_trading_week_is_complete", lambda: False)
-    monkeypatch.setattr(stage1_module, "today_et", lambda: date(2024, 6, 7))
-    result = stage1_module.analyze_institutional_accumulation(frame)
-    assert result["status"] == "INSUFFICIENT_DATA"
-    assert result["daily"]["available"] is True
-    assert result["weekly"]["available"] is False
-
+def test_stage1_volume_diagnostic_does_not_impose_a_fixed_window():
+    result = analyze_institutional_accumulation(_ohlcv(pd.Series([100.0 + i * 0.1 for i in range(115)])))
+    assert result["qualification_role"] == "diagnostic_only"
+    assert result["status"] in {
+        "UP_WEEKS_AVERAGE_VOLUME_HIGHER", "DOWN_WEEKS_AVERAGE_VOLUME_HIGHER",
+        "AVERAGES_EQUAL", "INCOMPLETE_COMPARISON", "INSUFFICIENT_DATA",
+    }
 
 
 def test_package_import_does_not_eagerly_import_scanner():

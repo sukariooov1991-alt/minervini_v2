@@ -85,11 +85,11 @@ def evaluate_stock(
     completed_history_df: Optional[pd.DataFrame] = None,
     allow_completed_signal_confirmation: Optional[bool] = None,
 ) -> Dict[str, Any]:
-    """Run the stock filters in their strategy order.
+    """Assess qualitative Stage 1 context, qualify with TT 7/7, then inspect entries.
 
-    Weinstein Stage 1 base (with volume diagnostics) -> independent Stage 2 ->
-    seven-rule Minervini Trend Template -> VCP/Pullback.
-    The general market assessment remains warning-only.
+    Stage 1 is descriptive, not a numeric gate. Stage 2 reuses the seven-rule
+    Trend Template for overlapping moving-average criteria; higher highs/lows
+    and volume behavior remain diagnostics, not extra gates.
     """
     result = {
         "symbol": symbol,
@@ -127,42 +127,7 @@ def evaluate_stock(
         symbol, stage1.get("passed"), stage1.get("status"),
         accumulation.get("status"), time.perf_counter() - stage_started,
     )
-    if not stage1.get("passed", False):
-        result["stage"] = "STAGE1_NOT_CONFIRMED"
-        result["reason"] = stage1.get(
-            "reason", "Stage 1 accumulation/base is not confirmed."
-        )
-        result["diagnostic_only"] = True
-        logger.info("STOCK_FILTER_STOP | symbol=%s | stopped_at=STAGE1", symbol)
-        return result
-
-    # 2) Weinstein Stage 2: independent weekly-trend and base-breakout gate.
-    stage_started = time.perf_counter()
-    stage2 = (
-        check_stage2(stock_df, stage1)
-        if completed_history_df is None
-        else check_stage2(
-            stock_df,
-            stage1,
-            weekly_history_df=completed_history_df,
-        )
-    )
-    result["stage2"] = stage2
-    logger.info(
-        "STAGE2_WEINSTEIN_RESULT | symbol=%s | passed=%s | conditions=%s | elapsed_seconds=%.3f",
-        symbol, stage2.get("passed"), stage2.get("conditions"),
-        time.perf_counter() - stage_started,
-    )
-    if not stage2.get("passed", False):
-        result["stage"] = "STAGE2_NOT_CONFIRMED"
-        result["reason"] = stage2.get(
-            "reason", "Weinstein Stage 2 is not confirmed."
-        )
-        result["diagnostic_only"] = True
-        logger.info("STOCK_FILTER_STOP | symbol=%s | stopped_at=STAGE2", symbol)
-        return result
-
-    # 3) Evaluate the existing seven-rule Trend Template exactly once.
+    # Evaluate the existing seven-rule Trend Template exactly once.
     stage_started = time.perf_counter()
     trend = (
         dict(trend_template_override)
@@ -175,6 +140,22 @@ def evaluate_stock(
         symbol, trend.get("passed"), trend.get("score"),
         trend.get("total_criteria", 7), time.perf_counter() - stage_started,
     )
+    # Stage 2's first three transition criteria are already included in TT.
+    # Remaining transition observations are descriptive, not extra gates.
+    stage2 = check_stage2(stock_df, stage1)
+    stage2["passed"] = bool(trend.get("passed", False))
+    stage2["status"] = "STAGE2_CONFIRMED" if stage2["passed"] else "STAGE2_NOT_CONFIRMED"
+    stage2["qualification_role"] = "trend_template_gate"
+    stage2["qualification_source"] = "trend_template_7_of_7"
+    stage2["trend_template_score"] = trend.get("score")
+    stage2["trend_template_total"] = trend.get("total_criteria", 7)
+    stage2["conditions"]["price_above_ma150_and_ma200"] = (trend.get("criteria") or {}).get("1_price_above_ma150_and_ma200")
+    stage2["conditions"]["ma150_above_ma200"] = (trend.get("criteria") or {}).get("2_ma150_above_ma200")
+    stage2["conditions"]["ma200_rising"] = (trend.get("criteria") or {}).get("3_ma200_trending_up_for_at_least_one_month")
+    result["stage2"] = stage2
+    logger.info("STAGE2_MINERVINI_RESULT | symbol=%s | passed=%s | evidence=%s",
+                symbol, stage2["passed"], stage2.get("transition_evidence"))
+
     if not trend.get("passed", False):
         result["stage"] = "TREND_TEMPLATE_FAILED"
         result["reason"] = (
@@ -188,8 +169,8 @@ def evaluate_stock(
     logger.info(
         "DAILY_QUALIFICATION_PASSED | symbol=%s | stage1_base_date=%s | stage1_bars_ago=%s | stage2=%s | trend_score=%s",
         symbol,
-        stage1.get("base_date"),
-        stage1.get("bars_ago"),
+        stage1.get("status"),
+        None,
         stage2.get("status"),
         trend.get("score_text"),
     )
