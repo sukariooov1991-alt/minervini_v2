@@ -1274,11 +1274,30 @@
         const diagnosticChecks = [];
         const appendChecks = (label, checks) => {
           Object.entries(checks || {}).forEach(([key, passed]) => {
-            diagnosticChecks.push(`${label} / ${translateDiagnosticText(key)}: ${passed === true ? "اجتاز" : passed === false ? "لم يجتز" : translateDiagnosticText(passed)}`);
+            diagnosticChecks.push(`${label} / ${translateDiagnosticText(key)}: ${passed === true ? "اجتاز" : passed === false ? "لم يجتز" : (translateDiagnosticText(passed) || "غير متاح")}`);
           });
         };
-        appendChecks("Stage 1: سياق التماسك", item.stage1_conditions);
+        appendChecks("Stage 1: قاعدة التجميع", item.stage1_conditions);
         appendChecks("Stage 2: مرحلة الصعود", item.stage2_conditions);
+        const stage1Metrics = item.stage1_metrics || {};
+        if (stage1Metrics.base_range_pct != null) {
+          diagnosticChecks.push(`نطاق قاعدة Stage 1: ${stage1Metrics.base_range_pct}%؛ صافي الانحراف: ${stage1Metrics.absolute_net_drift_pct}%`);
+          diagnosticChecks.push(`الأسابيع ضمن ±10% من MA200: ${stage1Metrics.weeks_with_close_within_10pct_of_ma200_pct}%`);
+          diagnosticChecks.push(`نسبة حجم آخر 4 أسابيع إلى فترة Stage 4 السابقة: ${stage1Metrics.recent_to_prior_volume_ratio}`);
+        }
+        const stage1Thresholds = item.stage1_proxy_thresholds || {};
+        if (stage1Thresholds.base_lookback_weeks != null) {
+          diagnosticChecks.push(`عتبات Stage 1 التشغيلية: ${stage1Thresholds.base_lookback_weeks} أسبوعاً؛ نطاق ≤${stage1Thresholds.maximum_base_range_pct}%؛ انحراف ≤${stage1Thresholds.maximum_net_drift_pct}%؛ قرب MA200 ${stage1Thresholds.minimum_weeks_near_ma200_pct}%؛ نسبة الحجم ≤${stage1Thresholds.maximum_recent_to_prior_volume_ratio}`);
+        }
+        const stage2Metrics = item.stage2_metrics || {};
+        if (stage2Metrics.ma200_rise_over_20_sessions_pct != null) {
+          diagnosticChecks.push(`MA50 / MA150 / MA200: ${stage2Metrics.ma50} / ${stage2Metrics.ma150} / ${stage2Metrics.ma200}`);
+          diagnosticChecks.push(`ارتفاع MA200 خلال 20 جلسة: ${stage2Metrics.ma200_rise_over_20_sessions_pct}%؛ الصعود من قاع 52 أسبوعاً: ${stage2Metrics.percent_above_52w_low}%`);
+        }
+        const stage2Thresholds = item.stage2_proxy_thresholds || {};
+        if (stage2Thresholds.ma200_rise_lookback_sessions != null) {
+          diagnosticChecks.push(`عتبات Stage 2 التشغيلية: ارتفاع MA200 ≥${stage2Thresholds.minimum_ma200_rise_pct}% خلال ${stage2Thresholds.ma200_rise_lookback_sessions} جلسة؛ صعود ≥${stage2Thresholds.minimum_advance_from_52w_low_pct}% من قاع 52 أسبوعاً؛ مقارنة بنية آخر ${stage2Thresholds.swing_comparison_weeks} أسابيع بالسابق.`);
+        }
         const stage2Evidence = item.stage2_transition_evidence || {};
         if (stage2Evidence.consecutive_higher_high_and_low_weeks != null) {
           diagnosticChecks.push(`تتابع الأسابيع ذات القمة والقاع الأعلى معاً: ${stage2Evidence.consecutive_higher_high_and_low_weeks}`);
