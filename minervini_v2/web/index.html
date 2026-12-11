@@ -1279,6 +1279,7 @@
             diagnosticChecks.push(`متوسط حجم أسابيع الهبوط: ${formatVolume(accumulation.average_down_week_volume)}`);
           }
         }
+        diagnosticChecks.push("ملاحظة: هذه مقارنة بين أحجام أسابيع الصعود والهبوط، وليست مقارنة مباشرة مع حجم مرحلة Stage 4 السابقة.");
         appendChecks("Trend Template", item.trend_criteria);
         appendChecks("الانكماش السعري", item.vcp_conditions);
         appendChecks("التراجع", item.pullback_diagnostics);
