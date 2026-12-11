@@ -886,7 +886,7 @@ def create_handler(state: ScannerAppState) -> Callable[..., SimpleHTTPRequestHan
                     if card is None:
                         message = result.get("reason") or (
                             "لم يستوفِ الرمز شروط الظهور في بطاقة التحليل."
-                            if result.get("stage") in {"TREND_TEMPLATE_FAILED", "STAGE2_NOT_CONFIRMED", "STAGE1_NOT_CONFIRMED"}
+                            if result.get("stage") == "TREND_TEMPLATE_FAILED"
                             else "تعذر إنشاء بطاقة لهذا الرمز."
                         )
                     self._send_json({
