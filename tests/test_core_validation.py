@@ -104,26 +104,29 @@ def test_trend_template_returns_seven_independent_criteria():
     assert result["passed"] is (result["score"] == 7)
 
 
-def test_stage1_reports_minervini_context_without_numeric_base_gate():
+def test_stage1_reports_operational_base_metrics_and_explicit_proxy_thresholds():
     result = find_prior_stage1_base(_ohlcv(pd.Series([100.0 + i * 0.1 for i in range(600)])))
-    assert "passed" not in result
     assert result["available"] is True
-    assert result["qualification_role"] == "diagnostic_only"
+    assert result["qualification_role"] == "stage_classification"
+    assert result["passed"] is False
+    assert result["status"] == "STAGE1_NOT_CONFIRMED"
+    assert result["proxy_thresholds"]["base_lookback_weeks"] == 26
+    assert "base_range_pct" in result["metrics"]
     assert "ma200_daily" in result["moving_averages"]
     assert "ma40_weekly" in result["moving_averages"]
 
 
-def test_stage1_does_not_claim_an_automatic_base_confirmation():
-    result = find_prior_stage1_base(_ohlcv(pd.Series([100.0] * 600)))
-    assert "passed" not in result
-    assert result["status"] == "QUALITATIVE_REVIEW_REQUIRED"
+def test_stage1_insufficient_history_is_not_misclassified():
+    result = find_prior_stage1_base(_ohlcv(pd.Series([100.0] * 180)))
+    assert result["available"] is False
+    assert result["passed"] is None
+    assert result["status"] == "INSUFFICIENT_DATA"
 
 
-def test_stage1_context_keeps_accumulation_analysis_in_stage2():
+def test_stage1_classification_keeps_institutional_volume_analysis_separate():
     result = evaluate_stage1_accumulation(_ohlcv(pd.Series([100.0 + i * 0.1 for i in range(600)])))
-    assert "passed" not in result
-    assert result["qualification_role"] == "diagnostic_only"
-    assert result["accumulation_passed"] is None
+    assert "passed" in result
+    assert result["qualification_role"] == "stage_classification"
     assert "institutional_accumulation" not in result
 
 
@@ -310,7 +313,8 @@ def test_pipeline_stage1_is_context_only_and_trend_template_is_the_gate(monkeypa
     assert result["stage"] == "WAITING"
     assert "passed" not in result["stage1"]
     assert result["stage2"]["passed"] is True
-    assert result["stage2"]["qualification_source"] == "trend_template_7_of_7"
+    assert result["stage2"]["qualification_source"] == "minervini_stage2_transition_and_characteristics"
+    assert result["stage2"]["trend_template_passed"] is True
 
 
 def test_pipeline_preserves_insufficient_trend_data_in_stage2_status(monkeypatch):
@@ -322,7 +326,7 @@ def test_pipeline_preserves_insufficient_trend_data_in_stage2_status(monkeypatch
     result = pipeline.evaluate_stock("TEST", frame, frame)
 
     assert result["stage"] == "TREND_TEMPLATE_FAILED"
-    assert result["stage2"]["status"] == "INSUFFICIENT_DATA"
+    assert result["stage2"]["status"] == "TRANSITION_EVIDENCE_ONLY"
 
 def test_pipeline_keeps_qualified_stock_waiting_until_a_setup_path_passes(monkeypatch):
     frame = _ohlcv(pd.Series([100.0] * 516))
