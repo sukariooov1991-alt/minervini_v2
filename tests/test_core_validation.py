@@ -536,6 +536,37 @@ def test_longbridge_price_only_quote_does_not_claim_live_volume(monkeypatch):
     assert updates[0]["volume_available"] is False
 
 
+def test_invalid_longbridge_quote_does_not_advance_timestamp_watermark(monkeypatch):
+    monkeypatch.setattr(
+        longbridge_provider_module, "now_et",
+        lambda: datetime(2024, 1, 2, 10, 0, tzinfo=ZoneInfo("America/New_York")),
+    )
+    provider = LongbridgeLiveProvider()
+    updates = []
+
+    class FakeMonitor:
+        def update_live(self, **kwargs):
+            updates.append(kwargs)
+            return {"last_price": kwargs["price"]}
+
+    provider.register_monitor("AAPL", FakeMonitor())
+    invalid_time = datetime(2024, 1, 2, 15, 0, 5, tzinfo=ZoneInfo("UTC"))
+    valid_time = datetime(2024, 1, 2, 15, 0, 4, tzinfo=ZoneInfo("UTC"))
+
+    assert provider.dispatch_quote(
+        "AAPL.US",
+        SimpleNamespace(timestamp=invalid_time, sequence=10, last_done=float("nan")),
+    ) is None
+    result = provider.dispatch_quote(
+        "AAPL.US",
+        SimpleNamespace(timestamp=valid_time, sequence=11, last_done=100.0, volume=500),
+    )
+
+    assert result == {"last_price": 100.0}
+    assert len(updates) == 1
+    assert provider._latest_quote_timestamps["AAPL.US"] == valid_time
+
+
 def test_longbridge_sparse_volume_push_is_forwarded_without_price(monkeypatch):
     monkeypatch.setattr(
         longbridge_provider_module, "now_et",
