@@ -230,7 +230,7 @@ def evaluate_stock(
 
     if not candidates:
         result["reason"] = (
-            "اجتاز السهم التجميع ومرحلة الصعود وشروط Trend Template السبعة؛ "
+            "اجتاز السهم شروط Trend Template السبعة؛ "
             "بانتظار تأكيد أحد مساري VCP أو Pullback."
         )
     else:
