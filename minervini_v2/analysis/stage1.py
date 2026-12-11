@@ -86,23 +86,101 @@ def find_prior_stage1_base(df: pd.DataFrame) -> dict[str, Any]:
 
 
 def analyze_institutional_accumulation(df: pd.DataFrame) -> dict[str, Any]:
-    """Compare up/down-week average volume descriptively; no arbitrary cutoff."""
+    """Measure weekly price/volume evidence consistent with accumulation.
+
+    All outputs are descriptive. The source does not prescribe a fixed
+    lookback, volume multiple, or pass threshold, so no qualification gate
+    is created here.
+    """
     weekly = _completed_weekly(_prepare_ohlcv(df))
-    if len(weekly)<2:
-        return {"status":"INSUFFICIENT_DATA","qualification_role":"diagnostic_only",
-                "up_weeks":0,"down_weeks":0,"average_up_week_volume":None,"average_down_week_volume":None}
-    up=weekly["close"]>weekly["close"].shift(1)
-    down=weekly["close"]<weekly["close"].shift(1)
-    uv,dv=weekly.loc[up,"volume"],weekly.loc[down,"volume"]
-    ua=float(uv.mean()) if not uv.empty else None
-    da=float(dv.mean()) if not dv.empty else None
-    status=("INCOMPLETE_COMPARISON" if ua is None or da is None else
-            "UP_WEEKS_AVERAGE_VOLUME_HIGHER" if ua>da else
-            "DOWN_WEEKS_AVERAGE_VOLUME_HIGHER" if ua<da else "AVERAGES_EQUAL")
-    return {"status":status,"qualification_role":"diagnostic_only","up_weeks":int(up.sum()),
-            "down_weeks":int(down.sum()),"average_up_week_volume":round(ua,2) if ua is not None else None,
-            "average_down_week_volume":round(da,2) if da is not None else None,
-            "reason":"Descriptive only: the source gives no numeric volume threshold."}
+    if len(weekly) < 2:
+        return {
+            "status": "INSUFFICIENT_DATA",
+            "qualification_role": "diagnostic_only",
+            "weeks_analyzed": int(len(weekly)),
+            "up_weeks": 0,
+            "down_weeks": 0,
+            "average_up_week_volume": None,
+            "average_down_week_volume": None,
+            "reason": "At least two completed weekly bars are required.",
+        }
+
+    previous_close = weekly["close"].shift(1)
+    up = weekly["close"] > previous_close
+    down = weekly["close"] < previous_close
+    flat = ~(up | down) & previous_close.notna()
+    up_weeks, down_weeks = weekly.loc[up], weekly.loc[down]
+    up_volume = up_weeks["volume"]
+    down_volume = down_weeks["volume"]
+    avg_up_volume = float(up_volume.mean()) if not up_volume.empty else None
+    avg_down_volume = float(down_volume.mean()) if not down_volume.empty else None
+    avg_all_volume = float(weekly["volume"].iloc[1:].mean())
+
+    def _mean_or_none(values: pd.Series) -> float | None:
+        return float(values.mean()) if not values.empty else None
+
+    up_return = ((weekly["close"] / previous_close) - 1.0) * 100.0
+    up_return_mean = _mean_or_none(up_return.loc[up])
+    down_return_mean = _mean_or_none(up_return.loc[down])
+    up_volume_total = float(up_volume.sum())
+    down_volume_total = float(down_volume.sum())
+    directional_volume_total = up_volume_total + down_volume_total
+    up_volume_share = (
+        up_volume_total / directional_volume_total * 100.0
+        if directional_volume_total > 0 else None
+    )
+    volume_ratio = (
+        avg_up_volume / avg_down_volume
+        if avg_up_volume is not None and avg_down_volume not in (None, 0.0)
+        else None
+    )
+
+    # Close location within each completed week's high-low range is a
+    # descriptive measure of where that week's demand/supply battle ended.
+    week_range = (weekly["high"] - weekly["low"]).replace(0, np.nan)
+    close_location = ((weekly["close"] - weekly["low"]) / week_range) * 100.0
+    up_close_location = _mean_or_none(close_location.loc[up])
+    down_close_location = _mean_or_none(close_location.loc[down])
+
+    above_average = weekly["volume"] > avg_all_volume
+    high_volume_up = int((up & above_average).sum())
+    high_volume_down = int((down & above_average).sum())
+    status = (
+        "INCOMPLETE_COMPARISON"
+        if avg_up_volume is None or avg_down_volume is None
+        else "UP_WEEKS_AVERAGE_VOLUME_HIGHER"
+        if avg_up_volume > avg_down_volume
+        else "DOWN_WEEKS_AVERAGE_VOLUME_HIGHER"
+        if avg_up_volume < avg_down_volume
+        else "AVERAGES_EQUAL"
+    )
+
+    return {
+        "status": status,
+        "qualification_role": "diagnostic_only",
+        "weeks_analyzed": int(len(weekly) - 1),
+        "up_weeks": int(up.sum()),
+        "down_weeks": int(down.sum()),
+        "unchanged_weeks": int(flat.sum()),
+        "average_up_week_volume": round(avg_up_volume, 2) if avg_up_volume is not None else None,
+        "average_down_week_volume": round(avg_down_volume, 2) if avg_down_volume is not None else None,
+        "up_to_down_average_volume_ratio": round(volume_ratio, 3) if volume_ratio is not None else None,
+        "up_week_share_of_directional_volume_pct": round(up_volume_share, 2) if up_volume_share is not None else None,
+        "average_weekly_volume_reference": round(avg_all_volume, 2),
+        "up_weeks_on_above_average_volume": high_volume_up,
+        "down_weeks_on_above_average_volume": high_volume_down,
+        "average_up_week_return_pct": round(up_return_mean, 3) if up_return_mean is not None else None,
+        "average_down_week_return_pct": round(down_return_mean, 3) if down_return_mean is not None else None,
+        "average_up_week_close_location_pct": round(up_close_location, 2) if up_close_location is not None else None,
+        "average_down_week_close_location_pct": round(down_close_location, 2) if down_close_location is not None else None,
+        "volume_reference_scope": "ALL_AVAILABLE_COMPLETED_WEEKS_EXCLUDING_FIRST_COMPARISON_BAR",
+        "reason": (
+            "Measures relative volume on advancing versus declining weeks, "
+            "the frequency of above-average-volume weeks, weekly price progress, "
+            "and close location. These are observable accumulation clues, not "
+            "proof of institutional identity and not a pass/fail filter."
+        ),
+    }
 
 
 def evaluate_stage1_accumulation(df: pd.DataFrame) -> dict[str, Any]:
