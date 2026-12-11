@@ -14,7 +14,7 @@ import pandas as pd
 
 
 VERSION = "6.0.0"
-LOOKBACK_BARS = 120
+LOOKBACK_BARS = 300  # Up to 60 weeks of daily bars, matching Minervini's described footprint range.
 MINIMUM_CONTRACTIONS = 2
 MAXIMUM_CONTRACTIONS = 6
 PIVOT_LEFT_BARS = 2
