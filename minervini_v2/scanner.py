@@ -415,9 +415,9 @@ class _WaitingCandidateMonitor:
         if result.get("stage") == "READY_FOR_LIVE_MONITORING":
             self.confirmed_setup = self._confirmed_setup_snapshot(result)
         elif session_is_regular:
-            # A regular-session recheck or a failed daily Stage 1 invalidates
-            # the remembered setup path; outside regular hours, retain it so
-            # a temporary Stage 2/Trend Template price dip can recover.
+            # A regular-session recheck that no longer confirms the setup invalidates
+            # the remembered path; outside regular hours, retain it so a
+            # temporary price-dependent Trend Template failure can recover.
             self.confirmed_setup = None
 
         retained_setup = _restore_confirmed_setup_for_monitoring(
@@ -1177,7 +1177,7 @@ class MinerviniScanner:
             "live_monitor_created": live_monitor_created,
             "live_monitor_subscribed": live_monitor_active,
             "live_monitor_error": item.get("live_monitor_error"),
-            "stage1_ok": bool(stage1.get("available", stage1.get("passed"))),
+            "stage1_ok": bool(stage1.get("available")),
             "stage1_label": "سياق المرحلة الأولى متاح — مراجعة وصفية" if stage1.get("available") else "بيانات غير كافية لسياق المرحلة الأولى",
             "stage1_reason": stage1.get("reason"),
             "stage1_conditions": stage1.get("price_relationship") or {},
