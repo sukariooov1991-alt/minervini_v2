@@ -1042,7 +1042,7 @@
         criteriaRow.className = "criteria-row";
 
         const cStage1 = createCriterionBox("المرحلة الأولى: التجميع", "سياق التماسك حول المتوسطات والحجم", "stage1");
-        const cStage2 = createCriterionBox("المرحلة الثانية: الصعود", "التأهيل عبر Trend Template 7/7 وأدلة الانتقال", "stage2");
+        const cStage2 = createCriterionBox("المرحلة الثانية: الصعود", "معايير الانتقال وخصائص الاتجاه الصاعد", "stage2");
         const cTrend = createCriterionBox("Trend Template", "الشروط السبعة — 7/7", "trend");
         const cVcp = createCriterionBox("نموذج الانكماش VCP", "نموذج الدخول الأول", "vcp");
         const cPullback = createCriterionBox("نموذج التراجع Pullback", "نموذج الدخول الثاني", "pullback");
@@ -1198,15 +1198,16 @@
         if (refs.statusPill.textContent !== nextPillText) refs.statusPill.textContent = nextPillText;
 
         const stage1Ok = item.stage1_ok === true;
-        const stage1BadgeCls = `mini-badge ${stage1Ok ? "wait" : "no"}`;
-        const stage1BadgeTxt = stage1Ok ? "سياق وصفي" : (item.stage1_label ? translateDiagnosticText(item.stage1_label) : "البيانات غير كافية");
+        const stage1Evaluated = item.stage1_evaluated === true;
+        const stage1BadgeCls = `mini-badge ${stage1Ok ? "ok" : stage1Evaluated ? "no" : "wait"}`;
+        const stage1BadgeTxt = stage1Ok ? "قاعدة Stage 1 مؤكدة ✓" : stage1Evaluated ? (item.stage1_label ? translateDiagnosticText(item.stage1_label) : "لم تجتز") : "بيانات Stage 1 غير كافية";
         if (refs.cStage1Badge.className !== stage1BadgeCls) refs.cStage1Badge.className = stage1BadgeCls;
         if (refs.cStage1Badge.textContent !== stage1BadgeTxt) refs.cStage1Badge.textContent = stage1BadgeTxt;
 
         const stage2Ok = item.stage2_ok === true;
         const stage2Evaluated = item.stage2_evaluated === true;
         const s2BadgeCls = `mini-badge ${stage2Ok ? "ok" : stage2Evaluated ? "no" : "wait"}`;
-        const s2BadgeTxt = stage2Ok ? "اجتاز ✓" : stage2Evaluated ? (item.stage2_label ? translateDiagnosticText(item.stage2_label) : "لم يجتز") : "بانتظار Trend Template 7/7";
+        const s2BadgeTxt = stage2Ok ? "اجتاز ✓" : stage2Evaluated ? (item.stage2_label ? translateDiagnosticText(item.stage2_label) : "لم يجتز") : "بيانات Stage 2 غير كافية";
         if (refs.cStage2Badge.className !== s2BadgeCls) refs.cStage2Badge.className = s2BadgeCls;
         if (refs.cStage2Badge.textContent !== s2BadgeTxt) refs.cStage2Badge.textContent = s2BadgeTxt;
 
