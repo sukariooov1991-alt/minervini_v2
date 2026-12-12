@@ -711,6 +711,8 @@ class MinerviniScanner:
 
         for result in self.results.values():
             result["market_filter"] = dict(self.market_status)
+        for card in self._saved_cards.values():
+            card["market_filter"] = dict(self.market_status)
         return dict(self.market_status)
 
     def _record_card_order(self, canonical: str) -> None:
