@@ -372,6 +372,4 @@ def check_stage2(
     )
 
 
-
-
 __all__ = ["Stage2Config", "DEFAULT_CONFIG", "analyze_stage2", "check_stage2"]
