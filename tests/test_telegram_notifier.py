@@ -55,4 +55,4 @@ def test_telegram_notification_distinguishes_insufficient_stage2_data():
         },
     )
 
-    assert "Stage 2 — الصعود: بيانات غير كافية" in message
+    assert "Stage 2 — Trend Template: بيانات غير كافية" in message
