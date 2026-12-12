@@ -85,6 +85,7 @@ def _load_raw(symbol: str, store_dir: str) -> pd.DataFrame:
         return pd.DataFrame()
 
     df = pd.read_csv(path, index_col=0, parse_dates=True)
+    original_row_count = len(df)
     df.index = pd.to_datetime(df.index, errors="coerce")
     df = df[df.index.notna()]
     df.index = _normalize_dt_index(df.index)
@@ -112,7 +113,9 @@ def _load_raw(symbol: str, store_dir: str) -> pd.DataFrame:
         df = df[finite_mask]
         df = _validate_ohlcv(df)
 
-    return df[list(REQUIRED_COLUMNS)]
+    result = df[list(REQUIRED_COLUMNS)]
+    result.attrs["cache_rows_dropped"] = max(0, original_row_count - len(result))
+    return result
 
 
 def _save_raw(symbol: str, df: pd.DataFrame, store_dir: str) -> None:
@@ -227,21 +230,26 @@ def sync_symbol(
         )
         existing = pd.DataFrame()
 
+    cache_rows_dropped = int(existing.attrs.get("cache_rows_dropped", 0) or 0)
+    cache_needs_repair = cache_rows_dropped > 0
     if not existing.empty:
         existing = existing.tail(WINDOW_SIZE)
 
     expected_latest = _latest_completed_session()
 
-    # Any cache that already contains the latest completed session is
-    # authoritative for today, even when a newly listed symbol has fewer than
-    # WINDOW_SIZE candles. Re-fetching its full history on every search only
-    # increases Yahoo traffic and rate-limit exposure.
-    if not existing.empty and existing.index[-1].date() == expected_latest:
+    # A cache with rejected rows must be rebuilt even when its newest date is
+    # current; otherwise an interior gap could silently contaminate indicators.
+    # A clean, current cache remains a no-network hit, including short IPO history.
+    if (
+        not existing.empty
+        and not cache_needs_repair
+        and existing.index[-1].date() == expected_latest
+    ):
         logger.info("CANDLE_CACHE_HIT | symbol=%s | rows=%d | latest=%s | expected_latest=%s | elapsed_seconds=%.3f", symbol, len(existing), existing.index[-1], expected_latest, time.perf_counter() - started_at)
         return _attach_freshness(existing, expected_latest, 0)
 
     fetch_period = "3y"
-    if not existing.empty:
+    if not existing.empty and not cache_needs_repair:
         last_cached_date = existing.index[-1].date()
         missing_sessions = _sessions_between(last_cached_date, expected_latest)
         if 0 < missing_sessions <= MAX_INCREMENTAL_GAP_SESSIONS:
@@ -263,6 +271,12 @@ def sync_symbol(
         logger.exception("CANDLE_YAHOO_FETCH_FAILED | symbol=%s | period=%s | error=%s", symbol, fetch_period, exc)
         if existing.empty:
             raise
+        if cache_needs_repair:
+            raise ValueError(
+                f"Refusing incomplete cached candles for {symbol!r}: "
+                f"{cache_rows_dropped} invalid or duplicate row(s) were removed "
+                "and the full historical refresh failed."
+            ) from exc
 
         cached_latest = existing.index[-1].date()
         stale_sessions = _sessions_between(cached_latest, expected_latest)
