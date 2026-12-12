@@ -206,7 +206,13 @@ def analyze_vcp(data: Any, allow_breakout: bool = True) -> dict[str, Any]:
     is_vcp = bool(breakout)
     if is_vcp:
         state = "VCP_BREAKOUT"
-    elif contract and dry_up and above_sma50 and near_pivot:
+    elif (
+        contract and dry_up and above_sma50
+        and (near_pivot or (breakout_close_above and not allow_breakout))
+    ):
+        # A price move above the pivot outside regular hours is not a
+        # confirmed breakout, but the completed pattern is still waiting
+        # for session-eligible confirmation rather than "forming" again.
         state = "VCP_WAITING_BREAKOUT"
     elif contract:
         state = "VCP_FORMING"
@@ -233,7 +239,15 @@ def analyze_vcp(data: Any, allow_breakout: bool = True) -> dict[str, Any]:
         "during the contractions, price above SMA50, and a pivot breakout "
         "with expanding volume were confirmed."
         if is_vcp
-        else "VCP is not fully confirmed; unmet conditions: " + ", ".join(failed)
+        else (
+            "The VCP structure and price move above the pivot are present; "
+            "breakout confirmation is deferred until the regular US session."
+            if (
+                not allow_breakout and contract and dry_up
+                and above_sma50 and breakout_close_above
+            )
+            else "VCP is not fully confirmed; unmet conditions: " + ", ".join(failed)
+        )
     )
 
     return {
