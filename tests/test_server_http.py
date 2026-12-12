@@ -193,3 +193,19 @@ def test_stale_symbol_service_result_is_ignored_after_reanalysis(monkeypatch):
     assert "gemini_audit" not in state.scanner.results["AAPL"]
     assert published == []
 
+
+
+
+def test_global_market_refresh_republishes_every_visible_card():
+    state = object.__new__(ScannerAppState)
+    state.scanner = SimpleNamespace(
+        _card_order=["AAPL", "MSFT", "AAPL"],
+        _saved_cards={"NVDA": {}},
+        results={"TSLA": {}},
+    )
+    published = []
+    state._publish_symbol_update = lambda symbol: published.append(symbol)
+
+    state._publish_all_symbol_updates()
+
+    assert published == ["AAPL", "MSFT", "NVDA", "TSLA"]
