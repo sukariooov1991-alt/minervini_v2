@@ -396,7 +396,7 @@ def audit_symbol(symbol: str, stock_df, scanner_result: dict) -> dict:
                 f"VCP state differs: scanner={expected_vcp_state}, Gemini={actual_vcp_state}."
             )
 
-        trend_evaluated = bool(expected_trend.get("criteria"))
+        stage2_evaluated = bool(expected_trend.get("criteria"))
         vcp_verified = (
             expected_vcp_state is not None
             and actual_vcp_state is not None
@@ -412,7 +412,7 @@ def audit_symbol(symbol: str, stock_df, scanner_result: dict) -> dict:
         )
         if (
             audit.get("status") == "MATCH"
-            and not (trend_evaluated and vcp_verified and pullback_verified)
+            and not (stage2_evaluated and vcp_verified and pullback_verified)
         ):
             audit["status"] = "UNABLE_TO_VERIFY"
             audit.setdefault("discrepancies", []).append(
