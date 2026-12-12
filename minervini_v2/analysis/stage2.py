@@ -139,6 +139,8 @@ def _normalize_ohlcv(data: pd.DataFrame, ohlc_validation_tolerance: float = 1e-9
 
 
 def _finite_float(value: Any, name: str) -> float:
+    if isinstance(value, (bool, np.bool_)):
+        raise ValueError(f"{name} must be a finite number")
     try:
         result = float(value)
     except (TypeError, ValueError, OverflowError) as exc:
@@ -272,8 +274,8 @@ def analyze_stage2(
             methodology_notes=["Insufficient history is not a pass."],
         )
     price = float(frame["close"].iloc[-1]) if current_price is None else _finite_float(current_price, "current_price")
-    live_high = float(frame["high"].iloc[-1]) if current_high is None else _finite_float(current_high, "current_high")
-    live_low = float(frame["low"].iloc[-1]) if current_low is None else _finite_float(current_low, "current_low")
+    live_high = max(float(frame["high"].iloc[-1]), price) if current_high is None else _finite_float(current_high, "current_high")
+    live_low = min(float(frame["low"].iloc[-1]), price) if current_low is None else _finite_float(current_low, "current_low")
     if min(price, live_high, live_low) <= 0 or live_high < live_low or not (live_low <= price <= live_high):
         raise ValueError("Live price/high/low values are inconsistent")
 
@@ -313,7 +315,7 @@ def analyze_stage2(
         "volume_evidence": volume.get("score"),
         "price_strength": min(100.0, max(0.0, percent_above_low)),
         "moving_average_alignment": 100.0 if criteria["2_ma150_above_ma200"] and criteria["4_ma50_above_ma150_and_ma200"] else 0.0,
-        "ma200_trend_quality": _score_band(abs(ma200_slope_pct), 0.0, max(1.0, config.minimum_ma200_slope_pct * 4.0 + 1.0)),
+        "ma200_trend_quality": min(100.0, max(0.0, ma200_slope_pct * 10.0)),
     }
     weights = {
         "core_seven_conditions": config.core_weight,
