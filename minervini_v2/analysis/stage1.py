@@ -33,12 +33,14 @@ Important data conventions:
     drop_last_week=False only when the caller can guarantee that the last
     weekly bar is complete.
 
-    OHLC prices must be consistently adjusted for splits and distributions
-    across the full history. If using Yahoo Finance, request auto_adjust=True
-    (or provide another consistently adjusted OHLCV series). This module
-    cannot reliably detect or repair corporate-action discontinuities from
-    OHLCV values alone. Volume should use the provider's correspondingly
-    split-adjusted convention where available.
+    OHLC prices must use one consistent corporate-action basis across the
+    full history. The application's stock-history path currently requests
+    Yahoo Finance with auto_adjust=False: Yahoo's split-adjusted OHLC values
+    are used, but cash distributions are not back-adjusted. Do not mix this
+    series with auto_adjust=True data or Adj Close-derived prices. Changing
+    this basis requires rebuilding the candle cache and validating all
+    downstream price/volume calculations. This module cannot detect or repair
+    corporate-action discontinuities from OHLCV values alone.
 """
 
 from __future__ import annotations
