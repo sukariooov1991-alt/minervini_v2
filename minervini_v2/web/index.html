@@ -1042,14 +1042,12 @@
         criteriaRow.className = "criteria-row";
 
         const cStage1 = createCriterionBox("المرحلة الأولى: التجميع", "سياق التماسك حول المتوسطات والحجم", "stage1");
-        const cStage2 = createCriterionBox("المرحلة الثانية: الصعود", "معايير الانتقال وخصائص الاتجاه الصاعد", "stage2");
-        const cTrend = createCriterionBox("Trend Template", "الشروط السبعة — 7/7", "trend");
+        const cTrend = createCriterionBox("المرحلة الثانية — Trend Template", "البوابة الوحيدة: الشروط السبعة 7/7", "trend");
         const cVcp = createCriterionBox("نموذج الانكماش VCP", "نموذج الدخول الأول", "vcp");
         const cPullback = createCriterionBox("نموذج التراجع Pullback", "نموذج الدخول الثاني", "pullback");
 
         criteriaRow.setAttribute("aria-label", "مراحل التحليل المستمر");
         criteriaRow.appendChild(cStage1.box);
-        criteriaRow.appendChild(cStage2.box);
         criteriaRow.appendChild(cTrend.box);
         criteriaRow.appendChild(cVcp.box);
         criteriaRow.appendChild(cPullback.box);
@@ -1093,7 +1091,6 @@
           vLbl,
           statusPill,
           cStage1Badge: cStage1.badge,
-          cStage2Badge: cStage2.badge,
           cTrendBadge: cTrend.badge,
           cVcpBadge: cVcp.badge,
           cPullbackBadge: cPullback.badge,
@@ -1226,13 +1223,6 @@
         if (refs.cStage1Badge.className !== stage1BadgeCls) refs.cStage1Badge.className = stage1BadgeCls;
         if (refs.cStage1Badge.textContent !== stage1BadgeTxt) refs.cStage1Badge.textContent = stage1BadgeTxt;
 
-        const stage2Ok = item.stage2_ok === true;
-        const stage2Evaluated = item.stage2_evaluated === true;
-        const s2BadgeCls = `mini-badge ${stage2Ok ? "ok" : stage2Evaluated ? "no" : "wait"}`;
-        const s2BadgeTxt = stage2Ok ? "اجتاز ✓" : stage2Evaluated ? (item.stage2_label ? translateDiagnosticText(item.stage2_label) : "لم يجتز") : "بيانات Stage 2 غير كافية";
-        if (refs.cStage2Badge.className !== s2BadgeCls) refs.cStage2Badge.className = s2BadgeCls;
-        if (refs.cStage2Badge.textContent !== s2BadgeTxt) refs.cStage2Badge.textContent = s2BadgeTxt;
-
         const trendOk = item.trend_ok === true;
         const trendChecks = Object.values(item.trend_criteria || {});
         const trendPassedCount = trendChecks.filter(value => value === true).length;
@@ -1261,8 +1251,7 @@
 
         const diagnosticReasons = [
           ["المرحلة الأولى: التجميع", item.stage1_reason],
-          ["Stage 2: مرحلة الصعود", item.stage2_reason],
-          ["Trend Template", item.trend_reason],
+          ["المرحلة الثانية — Trend Template", item.trend_reason || item.stage2_reason],
           ["VCP", item.vcp_reason],
           ["Pullback", item.pullback_reason]
         ].filter(([, reason]) => reason);
@@ -1279,7 +1268,6 @@
           });
         };
         appendChecks("Stage 1: قاعدة التجميع", item.stage1_conditions);
-        appendChecks("Stage 2: مرحلة الصعود", item.stage2_conditions);
         const stage1Metrics = item.stage1_metrics || {};
         if (stage1Metrics.base_range_pct != null) {
           diagnosticChecks.push(`نطاق قاعدة Stage 1: ${stage1Metrics.base_range_pct}%؛ صافي الانحراف: ${stage1Metrics.absolute_net_drift_pct}%`);
@@ -1291,45 +1279,12 @@
           diagnosticChecks.push(`عتبات Stage 1 التشغيلية: ${stage1Thresholds.base_lookback_weeks} أسبوعاً؛ نطاق ≤${stage1Thresholds.maximum_base_range_pct}%؛ انحراف ≤${stage1Thresholds.maximum_net_drift_pct}%؛ قرب MA200 ${stage1Thresholds.minimum_weeks_near_ma200_pct}%؛ نسبة الحجم ≤${stage1Thresholds.maximum_recent_to_prior_volume_ratio}`);
         }
         const stage2Metrics = item.stage2_metrics || {};
-        if (stage2Metrics.ma200_rise_over_20_sessions_pct != null) {
-          diagnosticChecks.push(`MA50 / MA150 / MA200: ${stage2Metrics.ma50} / ${stage2Metrics.ma150} / ${stage2Metrics.ma200}`);
-          diagnosticChecks.push(`ارتفاع MA200 خلال 20 جلسة: ${stage2Metrics.ma200_rise_over_20_sessions_pct}%؛ الصعود من قاع 52 أسبوعاً: ${stage2Metrics.percent_above_52w_low}%`);
+        if (stage2Metrics.ma200_slope_pct != null) {
+          diagnosticChecks.push("MA50 / MA150 / MA200: " + stage2Metrics.ma50 + " / " + stage2Metrics.ma150 + " / " + stage2Metrics.ma200);
+          diagnosticChecks.push("ميل MA200 خلال " + stage2Metrics.ma200_slope_lookback_sessions + " جلسة: " + stage2Metrics.ma200_slope_pct + "%");
+          diagnosticChecks.push("المسافة من قاع / قمة 52 أسبوعاً: +" + stage2Metrics.percent_above_52w_low + "% / -" + stage2Metrics.percent_below_52w_high + "%");
         }
-        const stage2Thresholds = item.stage2_proxy_thresholds || {};
-        if (stage2Thresholds.ma200_rise_lookback_sessions != null) {
-          diagnosticChecks.push(`عتبات Stage 2 التشغيلية: ارتفاع MA200 ≥${stage2Thresholds.minimum_ma200_rise_pct}% خلال ${stage2Thresholds.ma200_rise_lookback_sessions} جلسة؛ صعود ≥${stage2Thresholds.minimum_advance_from_52w_low_pct}% من قاع 52 أسبوعاً؛ مقارنة بنية آخر ${stage2Thresholds.swing_comparison_weeks} أسابيع بالسابق.`);
-        }
-        const stage2Evidence = item.stage2_transition_evidence || {};
-        if (stage2Evidence.consecutive_higher_high_and_low_weeks != null) {
-          diagnosticChecks.push(`تتابع الأسابيع ذات القمة والقاع الأعلى معاً: ${stage2Evidence.consecutive_higher_high_and_low_weeks}`);
-        }
-        if (stage2Evidence.up_weeks_on_above_average_volume != null) {
-          diagnosticChecks.push(`أسابيع الصعود بحجم أعلى من المتوسط: ${stage2Evidence.up_weeks_on_above_average_volume}؛ أسابيع الهبوط: ${stage2Evidence.down_weeks_on_above_average_volume}`);
-        }
-        if (stage2Evidence.average_weekly_volume_reference != null) {
-          diagnosticChecks.push(`مرجع متوسط الحجم الأسبوعي (جميع الأسابيع المكتملة المتاحة): ${formatVolume(stage2Evidence.average_weekly_volume_reference)}`);
-        }
-        const stage2Accumulation = item.stage2_institutional_accumulation || {};
-        if (stage2Accumulation.status === "INSUFFICIENT_DATA") {
-          diagnosticChecks.push("تحليل التجميع المؤسسي في Stage 2: بيانات أسبوعية غير كافية");
-        } else if (stage2Accumulation.weeks_analyzed != null) {
-          diagnosticChecks.push(`التجميع المؤسسي — الأسابيع المكتملة محل التحليل: ${stage2Accumulation.weeks_analyzed}`);
-          diagnosticChecks.push(`أسابيع الصعود/الهبوط: ${stage2Accumulation.up_weeks ?? 0} / ${stage2Accumulation.down_weeks ?? 0}`);
-          if (stage2Accumulation.up_to_down_average_volume_ratio != null) {
-            diagnosticChecks.push(`نسبة متوسط حجم أسابيع الصعود إلى الهبوط: ${stage2Accumulation.up_to_down_average_volume_ratio}`);
-          }
-          if (stage2Accumulation.up_week_share_of_directional_volume_pct != null) {
-            diagnosticChecks.push(`حصة حجم أسابيع الصعود من حجم الأسابيع ذات الحركة: ${stage2Accumulation.up_week_share_of_directional_volume_pct}%`);
-          }
-          diagnosticChecks.push(`أسابيع الصعود/الهبوط بحجم أعلى من المتوسط: ${stage2Accumulation.up_weeks_on_above_average_volume ?? 0} / ${stage2Accumulation.down_weeks_on_above_average_volume ?? 0}`);
-          if (stage2Accumulation.average_up_week_return_pct != null || stage2Accumulation.average_down_week_return_pct != null) {
-            diagnosticChecks.push(`متوسط التغير الأسبوعي للصعود/الهبوط: ${stage2Accumulation.average_up_week_return_pct ?? "—"}% / ${stage2Accumulation.average_down_week_return_pct ?? "—"}%`);
-          }
-          if (stage2Accumulation.average_up_week_close_location_pct != null || stage2Accumulation.average_down_week_close_location_pct != null) {
-            diagnosticChecks.push(`متوسط موقع الإغلاق داخل نطاق الأسبوع (صعود/هبوط): ${stage2Accumulation.average_up_week_close_location_pct ?? "—"}% / ${stage2Accumulation.average_down_week_close_location_pct ?? "—"}%`);
-          }
-        }
-        appendChecks("Trend Template", item.trend_criteria);
+        appendChecks("المرحلة الثانية — الشروط السبعة", item.stage2_conditions || item.trend_criteria);
         appendChecks("الانكماش السعري", item.vcp_conditions);
         appendChecks("التراجع", item.pullback_diagnostics);
         const freshnessNotice = item.data_stale && item.data_freshness_message
