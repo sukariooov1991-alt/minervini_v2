@@ -105,6 +105,15 @@ def test_stage2_returns_seven_independent_criteria():
     assert result["passed"] is (result["score"] == 7)
 
 
+def test_stage1_rejects_non_numeric_and_boolean_threshold_configuration():
+    from minervini_v2.analysis.stage1 import Stage1Config, analyze_stage1
+
+    with pytest.raises(ValueError, match="maximum_base_range_pct must be a finite number"):
+        analyze_stage1(pd.DataFrame(), Stage1Config(maximum_base_range_pct="30"))
+    with pytest.raises(ValueError, match="minimum_average_daily_dollar_volume must be a finite number"):
+        analyze_stage1(pd.DataFrame(), Stage1Config(minimum_average_daily_dollar_volume=True))
+
+
 def test_stage1_reports_operational_base_metrics_and_explicit_proxy_thresholds():
     result = find_prior_stage1_base(_ohlcv(pd.Series([100.0 + i * 0.1 for i in range(600)])))
     assert result["available"] is True
