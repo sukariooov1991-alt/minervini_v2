@@ -1030,7 +1030,7 @@ class MinerviniScanner:
                 "ready_title": "تعذر إكمال التحليل",
                 "ready_subtitle": item.get("reason") or "تعذر جلب البيانات أو تحليلها.",
                 "stage1_ok": False,
-                "trend_ok": False,
+                "stage2_ok": False,
                 "vcp_ok": False,
                 "pullback_ok": False,
                 "stage1_label": "غير متاح",
