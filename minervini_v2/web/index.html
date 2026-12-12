@@ -324,12 +324,40 @@
       overflow-wrap: anywhere;
     }
 
-    .diagnostic-box[hidden] { display: none; }
-    .diagnostic-summary { font-weight: 750; }
-    .diagnostic-details { margin-top: 5px; }
-    .diagnostic-details summary { cursor: pointer; color: var(--text-muted); font-weight: 700; }
-    .diagnostic-details ul { margin: 5px 0 0; padding: 0 18px 0 0; }
-    .diagnostic-details li { margin: 3px 0; }
+    .criterion-details {
+      width: 100%;
+      margin-top: 2px;
+      text-align: center;
+      font-size: .68rem;
+    }
+    .criterion-details summary {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 30px;
+      padding: 5px 12px;
+      border: 1px solid var(--border-subtle);
+      border-radius: 8px;
+      background: var(--bg-card-soft);
+      color: var(--accent-blue-text);
+      font-weight: 700;
+      cursor: pointer;
+      list-style: none;
+    }
+    .criterion-details summary::-webkit-details-marker { display: none; }
+    .criterion-details[open] summary { background: var(--accent-blue-soft); }
+    .criterion-detail-list {
+      margin: 8px 0 0;
+      padding: 8px 22px 8px 8px;
+      border: 1px solid var(--border-soft);
+      border-radius: 8px;
+      background: var(--bg-card-soft);
+      text-align: right;
+      line-height: 1.6;
+      overflow-wrap: anywhere;
+    }
+    .criterion-detail-list li { margin: 3px 0; }
+    .criterion-detail-list:empty { display: none; }
 
     .delete-btn {
       width: 28px;
@@ -917,9 +945,19 @@
         const badge = document.createElement("span");
         badge.className = "mini-badge wait";
 
+        const details = document.createElement("details");
+        details.className = "criterion-details";
+        const detailsButton = document.createElement("summary");
+        detailsButton.textContent = "التفاصيل";
+        const detailList = document.createElement("ul");
+        detailList.className = "criterion-detail-list";
+        details.appendChild(detailsButton);
+        details.appendChild(detailList);
+
         box.appendChild(head);
         box.appendChild(badge);
-        return { box, badge };
+        box.appendChild(details);
+        return { box, badge, detailList };
       }
 
       function createTradeMetric(labelText, extraClass) {
@@ -1056,23 +1094,8 @@
         footer.appendChild(mZone.col);
         footer.appendChild(mTarget.col);
 
-        const diagnosticBox = document.createElement("section");
-        diagnosticBox.className = "diagnostic-box";
-        const diagnosticSummary = document.createElement("div");
-        diagnosticSummary.className = "diagnostic-summary";
-        const diagnosticDetails = document.createElement("details");
-        diagnosticDetails.className = "diagnostic-details";
-        const diagnosticDetailsLabel = document.createElement("summary");
-        diagnosticDetailsLabel.textContent = "تفاصيل كل مرحلة وأسباب النتيجة";
-        const diagnosticList = document.createElement("ul");
-        diagnosticDetails.appendChild(diagnosticDetailsLabel);
-        diagnosticDetails.appendChild(diagnosticList);
-        diagnosticBox.appendChild(diagnosticSummary);
-        diagnosticBox.appendChild(diagnosticDetails);
-
         card.appendChild(headerGrid);
         card.appendChild(criteriaRow);
-        card.appendChild(diagnosticBox);
         card.appendChild(footer);
 
         const refs = {
@@ -1088,10 +1111,11 @@
           cVcpBadge: cVcp.badge,
           cPullbackBadge: cPullback.badge,
           cMarketBadge: cMarket.badge,
-          diagnosticBox,
-          diagnosticSummary,
-          diagnosticDetails,
-          diagnosticList,
+          stage1Details: cStage1.detailList,
+          stage2Details: cTrend.detailList,
+          vcpDetails: cVcp.detailList,
+          pullbackDetails: cPullback.detailList,
+          marketDetails: cMarket.detailList,
           stopVal: mStop.val,
           zoneVal: mZone.val,
           targetVal: mTarget.val
@@ -1277,61 +1301,69 @@
         refs.cMarketBadge.className = `mini-badge ${marketBadgeClass}`;
         refs.cMarketBadge.textContent = marketBadgeText;
 
-        const diagnosticReasons = [
-          ["المرحلة الأولى: الإهمال/التماسك", item.stage1_reason],
-          ["المرحلة الثانية — Stage 2", item.stage2_reason],
-          ["VCP", item.vcp_reason],
-          ["Pullback", item.pullback_reason]
-        ].filter(([, reason]) => reason);
-        if (item.retained_setup_path && item.retained_setup_reason) {
-          diagnosticReasons.push(["مسار إعداد مؤكد سابقاً قيد المراقبة", item.retained_setup_reason]);
-        }
-        if (item.data_stale && item.data_freshness_message) {
-          diagnosticReasons.push(["جودة البيانات التاريخية", item.data_freshness_message]);
-        }
-        const diagnosticChecks = [];
-        const appendChecks = (label, checks) => {
-          Object.entries(checks || {}).forEach(([key, passed]) => {
-            diagnosticChecks.push(`${label} / ${translateDiagnosticText(key)}: ${passed === true ? "اجتاز" : passed === false ? "لم يجتز" : (translateDiagnosticText(passed) || "غير متاح")}`);
+        const setDetails = (list, entries) => {
+          list.replaceChildren();
+          entries.filter(value => value != null && String(value).trim() !== "").forEach((value) => {
+            const li = document.createElement("li");
+            li.textContent = String(value);
+            list.appendChild(li);
           });
         };
-        appendChecks("Stage 1: قاعدة التماسك", item.stage1_conditions);
+        const formatReason = (reason) => translateDiagnosticText(reason) || reason || "";
+        const stage1Details = [];
+        if (item.stage1_reason) stage1Details.push(formatReason(item.stage1_reason));
+        Object.entries(item.stage1_conditions || {}).forEach(([key, passed]) => {
+          stage1Details.push(`${translateDiagnosticText(key)}: ${passed === true ? "اجتاز" : passed === false ? "لم يجتز" : (translateDiagnosticText(passed) || "غير متاح")}`);
+        });
         const stage1Metrics = item.stage1_metrics || {};
         if (stage1Metrics.base_range_pct != null) {
-          diagnosticChecks.push(`نطاق قاعدة Stage 1: ${stage1Metrics.base_range_pct}%؛ صافي الانحراف: ${stage1Metrics.absolute_net_drift_pct}%`);
-          diagnosticChecks.push(`الأسابيع قرب MA200 أو MA40 ذي الميل المحدود (±10%): ${stage1Metrics.weeks_near_flat_ma200_or_ma40_pct}%`);
-          diagnosticChecks.push(`نسبة متوسط حجم آخر 4 أسابيع إلى 13 أسبوعاً قبل القاعدة: ${stage1Metrics.recent_to_comparison_volume_ratio}`);
+          stage1Details.push(`نطاق القاعدة: ${stage1Metrics.base_range_pct}%؛ صافي الانحراف: ${stage1Metrics.absolute_net_drift_pct}%`);
+          stage1Details.push(`الأسابيع قرب MA200 أو MA40: ${stage1Metrics.weeks_near_flat_ma200_or_ma40_pct}%`);
+          stage1Details.push(`نسبة حجم آخر 4 أسابيع إلى 13 أسبوعاً: ${stage1Metrics.recent_to_comparison_volume_ratio}`);
         }
         const stage1Thresholds = item.stage1_proxy_thresholds || {};
         if (stage1Thresholds.base_lookback_weeks != null) {
-          diagnosticChecks.push(`عتبات Stage 1 التشغيلية: ${stage1Thresholds.base_lookback_weeks} أسبوعاً؛ نطاق ≤${stage1Thresholds.maximum_base_range_pct}%؛ انحراف ≤${stage1Thresholds.maximum_net_drift_pct}%؛ قرب MA200 أو MA40 ${stage1Thresholds.minimum_weeks_near_either_ma_pct}%؛ الحجم غير متوسع بنسبة ≤${stage1Thresholds.maximum_non_expanding_volume_ratio}`);
+          stage1Details.push(`العتبات التشغيلية: ${stage1Thresholds.base_lookback_weeks} أسبوعاً؛ نطاق ≤${stage1Thresholds.maximum_base_range_pct}%؛ انحراف ≤${stage1Thresholds.maximum_net_drift_pct}%؛ قرب المتوسطات ${stage1Thresholds.minimum_weeks_near_either_ma_pct}%؛ نسبة الحجم ≤${stage1Thresholds.maximum_non_expanding_volume_ratio}`);
         }
+        if (item.data_stale && item.data_freshness_message) stage1Details.push(`تنبيه جودة البيانات: ${formatReason(item.data_freshness_message)}`);
+        setDetails(refs.stage1Details, stage1Details);
+
+        const stage2Details = [];
+        if (item.stage2_reason) stage2Details.push(formatReason(item.stage2_reason));
+        Object.entries(item.stage2_conditions || {}).forEach(([key, passed]) => {
+          stage2Details.push(`${translateDiagnosticText(key)}: ${passed === true ? "اجتاز" : passed === false ? "لم يجتز" : (translateDiagnosticText(passed) || "غير متاح")}`);
+        });
         const stage2Metrics = item.stage2_metrics || {};
         if (stage2Metrics.ma200_slope_pct != null) {
-          diagnosticChecks.push("MA50 / MA150 / MA200: " + stage2Metrics.ma50 + " / " + stage2Metrics.ma150 + " / " + stage2Metrics.ma200);
-          diagnosticChecks.push("ميل MA200 خلال " + stage2Metrics.ma200_slope_lookback_sessions + " جلسة: " + stage2Metrics.ma200_slope_pct + "%");
-          diagnosticChecks.push("المسافة من قاع / قمة 52 أسبوعاً: +" + stage2Metrics.percent_above_52w_low + "% / -" + stage2Metrics.percent_below_52w_high + "%");
+          stage2Details.push(`MA50 / MA150 / MA200: ${stage2Metrics.ma50} / ${stage2Metrics.ma150} / ${stage2Metrics.ma200}`);
+          stage2Details.push(`ميل MA200 خلال ${stage2Metrics.ma200_slope_lookback_sessions} جلسة: ${stage2Metrics.ma200_slope_pct}%`);
+          stage2Details.push(`الابتعاد عن قاع / قمة 52 أسبوعاً: +${stage2Metrics.percent_above_52w_low}% / -${stage2Metrics.percent_below_52w_high}%`);
         }
-        appendChecks("المرحلة الثانية — الشروط السبعة", item.stage2_conditions);
-        appendChecks("الانكماش السعري", item.vcp_conditions);
-        appendChecks("التراجع", item.pullback_diagnostics);
-        const freshnessNotice = item.data_stale && item.data_freshness_message
-          ? ` — ⚠ ${item.data_freshness_message}`
-          : "";
-        refs.diagnosticSummary.textContent = `${item.ready_title || "نتيجة التحليل"} — ${translateDiagnosticText(item.ready_subtitle || "لا توجد رسالة إضافية")}${freshnessNotice}`;
-        refs.diagnosticList.replaceChildren();
-        diagnosticReasons.forEach(([label, reason]) => {
-          const li = document.createElement("li");
-          li.textContent = `${label}: ${translateDiagnosticText(reason)}`;
-          refs.diagnosticList.appendChild(li);
+        setDetails(refs.stage2Details, stage2Details);
+
+        const vcpDetails = [];
+        if (item.vcp_reason) vcpDetails.push(formatReason(item.vcp_reason));
+        Object.entries(item.vcp_conditions || {}).forEach(([key, passed]) => {
+          vcpDetails.push(`${translateDiagnosticText(key)}: ${passed === true ? "اجتاز" : passed === false ? "لم يجتز" : (translateDiagnosticText(passed) || "غير متاح")}`);
         });
-        diagnosticChecks.forEach((check) => {
-          const li = document.createElement("li");
-          li.textContent = check;
-          refs.diagnosticList.appendChild(li);
+        if (item.retained_setup_path === "VCP_PATH" && item.retained_setup_reason) vcpDetails.push(formatReason(item.retained_setup_reason));
+        setDetails(refs.vcpDetails, vcpDetails);
+
+        const pullbackDetails = [];
+        if (item.pullback_reason) pullbackDetails.push(formatReason(item.pullback_reason));
+        Object.entries(item.pullback_diagnostics || {}).forEach(([key, passed]) => {
+          pullbackDetails.push(`${translateDiagnosticText(key)}: ${passed === true ? "اجتاز" : passed === false ? "لم يجتز" : (translateDiagnosticText(passed) || "غير متاح")}`);
         });
-        refs.diagnosticDetails.hidden = diagnosticReasons.length === 0 && diagnosticChecks.length === 0;
-        refs.diagnosticBox.hidden = !item.diagnostic_only && item.stage !== "WAITING" && !item.data_stale;
+        if (item.retained_setup_path === "PULLBACK_PATH" && item.retained_setup_reason) pullbackDetails.push(formatReason(item.retained_setup_reason));
+        setDetails(refs.pullbackDetails, pullbackDetails);
+
+        const marketDetails = [];
+        marketDetails.push(`تصنيف السوق: ${marketLabels[marketRegime] || "غير متاح"}`);
+        if (market.distribution_days != null) marketDetails.push(`أيام التوزيع: ${market.distribution_days}`);
+        if (market.market_favorable != null) marketDetails.push(`ملاءمة السوق: ${market.market_favorable ? "ملائم" : "غير ملائم"} — للعرض التحذيري فقط ولا يمنع تقييم السهم`);
+        if (market.reason) marketDetails.push(formatReason(market.reason));
+        if (market.data_stale) marketDetails.push("بيانات السوق متأخرة");
+        setDetails(refs.marketDetails, marketDetails);
 
         const stopText = item.stop_loss != null ? formatPrice(item.stop_loss) : "—";
         const zoneText = (item.entry_zone_low != null && item.entry_zone_high != null)
