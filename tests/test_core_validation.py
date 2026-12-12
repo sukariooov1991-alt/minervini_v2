@@ -2169,3 +2169,52 @@ def test_market_filter_diagnostic_exception_does_not_block_scanner(monkeypatch):
         assert any("stock qualification continues" in reason for reason in status["reasons"])
     finally:
         scanner.close()
+
+
+def test_pipeline_runs_all_independent_diagnostics_when_stage2_fails(monkeypatch):
+    frame = _ohlcv(pd.Series([100.0 + i * 0.1 for i in range(300)]))
+    calls = {"vcp": 0, "pullback": 0, "market": 0}
+    monkeypatch.setattr(
+        pipeline, "evaluate_stage1_accumulation",
+        lambda _df: {"available": True, "passed": False, "status": "STAGE1_NOT_QUALIFIED"},
+    )
+    monkeypatch.setattr(
+        pipeline, "check_stage2",
+        lambda _df: {
+            "passed": False, "status": "STAGE2_NOT_CONFIRMED",
+            "score": 5, "total_criteria": 7, "criteria": {},
+        },
+    )
+    monkeypatch.setattr(
+        pipeline, "analyze_institutional_accumulation",
+        lambda _df: {"qualification_role": "diagnostic_only"},
+    )
+
+    def fake_vcp(*_args, **_kwargs):
+        calls["vcp"] += 1
+        return {"is_vcp": False, "pattern_state": "VCP_FORMING"}
+
+    def fake_pullback(*_args, **_kwargs):
+        calls["pullback"] += 1
+        return SimpleNamespace(
+            resume_signal=False,
+            to_dict=lambda: {"pullback_active": True, "resume_signal": False},
+        )
+
+    def fake_market(*_args, **_kwargs):
+        calls["market"] += 1
+        return {"market_favorable": False, "regime": "BEARISH"}
+
+    monkeypatch.setattr(pipeline, "analyze_vcp", fake_vcp)
+    monkeypatch.setattr(pipeline, "detect_pullback", fake_pullback)
+    monkeypatch.setattr(pipeline, "check_market_regime", fake_market)
+
+    result = pipeline.evaluate_stock("TEST", frame, frame)
+
+    assert result["stage"] == "STAGE2_FAILED"
+    assert result["stage2"]["passed"] is False
+    assert result["vcp"]["pattern_state"] == "VCP_FORMING"
+    assert result["pullback"]["pullback_active"] is True
+    assert result["market_filter"]["regime"] == "BEARISH"
+    assert result["setup_candidates"] == []
+    assert calls == {"vcp": 1, "pullback": 1, "market": 1}
