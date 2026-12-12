@@ -7,7 +7,6 @@ def test_stage1_notification_describes_context_without_pass_fail_language():
         {
             "stage": "WAITING",
             "stage1": {"available": True, "passed": False},
-            "stage2": {"passed": False},
             "stage2": {"score": 6, "score_text": "6/7"},
         },
     )
@@ -22,7 +21,6 @@ def test_stage1_notification_reports_insufficient_context_data():
         {
             "stage": "STAGE2_FAILED",
             "stage1": {"available": False, "passed": False},
-            "stage2": {"passed": False},
             "stage2": {"score": 5, "score_text": "5/7"},
         },
     )
@@ -36,7 +34,6 @@ def test_telegram_notification_does_not_render_none_as_trend_score():
         {
             "stage": "STAGE2_FAILED",
             "stage1": {"available": False},
-            "stage2": {"passed": False},
             "stage2": {"score": None, "score_text": None},
         },
     )
@@ -50,7 +47,6 @@ def test_telegram_notification_distinguishes_insufficient_stage2_data():
         {
             "stage": "STAGE2_FAILED",
             "stage1": {"available": False},
-            "stage2": {"passed": False, "status": "INSUFFICIENT_DATA"},
             "stage2": {"score": None, "score_text": "غير مكتمل"},
         },
     )
