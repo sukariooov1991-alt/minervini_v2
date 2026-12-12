@@ -354,7 +354,7 @@
 
     .criteria-row {
       display: grid;
-      grid-template-columns: repeat(4, 1fr);
+      grid-template-columns: repeat(3, minmax(0, 1fr));
       gap: 6px;
       padding-bottom: 10px;
       border-bottom: 1px solid var(--border-soft);
@@ -495,58 +495,6 @@
       color: var(--text-muted);
       font-size: 0.85rem;
       padding: 6px 2px;
-    }
-
-    @media (max-width: 420px) {
-      .card-header-grid {
-        grid-template-columns: minmax(42px, 0.8fr) minmax(76px, 1.2fr) minmax(48px, 0.7fr) auto;
-        gap: 5px;
-      }
-
-      .volume-block {
-        display: flex;
-      }
-      .col-label { font-size: 0.62rem; }
-      .price-value { font-size: 0.88rem; }
-      .vol-value { font-size: 0.62rem; }
-      .confirm-pill { font-size: 0.62rem; padding: 4px 6px; }
-      .delete-btn { width: 25px; height: 25px; }
-
-      .criteria-row {
-        gap: 4px;
-      }
-
-      .criterion-box {
-        padding: 6px 3px;
-      }
-
-      .entry-footer {
-        grid-template-columns: repeat(3, minmax(0, 1fr));
-        gap: 5px;
-        padding: 7px 6px;
-      }
-
-      .trade-metric {
-        border-right: none;
-        padding: 5px 2px;
-        align-items: center;
-        text-align: center;
-        background-color: #ffffff;
-        border-radius: 8px;
-      }
-
-      .trade-label {
-        font-size: 0.56rem;
-        gap: 1px;
-      }
-
-      .trade-val {
-        font-size: 0.68rem;
-      }
-
-      .trade-val.zone {
-        font-size: 0.59rem;
-      }
     }
 
     @media (max-width: 360px) {
@@ -950,11 +898,7 @@
       function createCriterionBox(title, subtitle, kind) {
         const box = document.createElement("div");
         box.className = "criterion-box";
-        if (kind) {
-          box.dataset.kind = kind;
-          const stepNumbers = { stage1: "1", trend: "2", vcp: "3", pullback: "4" };
-          box.dataset.step = stepNumbers[kind] || "";
-        }
+        if (kind) box.dataset.kind = kind;
 
         const head = document.createElement("div");
         head.className = "criterion-head";
