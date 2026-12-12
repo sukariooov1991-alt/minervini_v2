@@ -205,8 +205,10 @@ def sync_symbol(
     """
     Return the latest 600 completed candles when available.
 
-    First run (or an undersized cache): fetch the full history.
-    Same session: return the cache without a provider request.
+    First run or a damaged/empty cache: fetch the full history.
+    If the cache already contains the latest completed session, return it
+    without another provider request, including for newly listed symbols
+    whose complete history is shorter than WINDOW_SIZE.
     New session(s): fetch only a short recent period and roll the 600-row
     window forward. A long outage triggers a full refresh to repair gaps.
     """
