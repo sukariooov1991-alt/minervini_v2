@@ -1040,7 +1040,7 @@
         const criteriaRow = document.createElement("div");
         criteriaRow.className = "criteria-row";
 
-        const cStage1 = createCriterionBox("المرحلة الأولى: التجميع", "سياق التماسك حول المتوسطات والحجم", "stage1");
+        const cStage1 = createCriterionBox("المرحلة الأولى: الإهمال/التماسك", "سياق الحركة الجانبية حول المتوسطات والحجم", "stage1");
         const cTrend = createCriterionBox("المرحلة الثانية — Trend Template", "البوابة الوحيدة: الشروط السبعة 7/7", "trend");
         const cVcp = createCriterionBox("نموذج الانكماش VCP", "نموذج الدخول الأول", "vcp");
         const cPullback = createCriterionBox("نموذج التراجع Pullback", "نموذج الدخول الثاني", "pullback");
@@ -1249,7 +1249,7 @@
         if (refs.cPullbackBadge.textContent !== pBadgeTxt) refs.cPullbackBadge.textContent = pBadgeTxt;
 
         const diagnosticReasons = [
-          ["المرحلة الأولى: التجميع", item.stage1_reason],
+          ["المرحلة الأولى: الإهمال/التماسك", item.stage1_reason],
           ["المرحلة الثانية — Trend Template", item.trend_reason || item.stage2_reason],
           ["VCP", item.vcp_reason],
           ["Pullback", item.pullback_reason]
@@ -1266,16 +1266,16 @@
             diagnosticChecks.push(`${label} / ${translateDiagnosticText(key)}: ${passed === true ? "اجتاز" : passed === false ? "لم يجتز" : (translateDiagnosticText(passed) || "غير متاح")}`);
           });
         };
-        appendChecks("Stage 1: قاعدة التجميع", item.stage1_conditions);
+        appendChecks("Stage 1: قاعدة التماسك", item.stage1_conditions);
         const stage1Metrics = item.stage1_metrics || {};
         if (stage1Metrics.base_range_pct != null) {
           diagnosticChecks.push(`نطاق قاعدة Stage 1: ${stage1Metrics.base_range_pct}%؛ صافي الانحراف: ${stage1Metrics.absolute_net_drift_pct}%`);
-          diagnosticChecks.push(`الأسابيع ضمن ±10% من MA200: ${stage1Metrics.weeks_with_close_within_10pct_of_ma200_pct}%`);
-          diagnosticChecks.push(`نسبة حجم آخر 4 أسابيع إلى فترة Stage 4 السابقة: ${stage1Metrics.recent_to_prior_volume_ratio}`);
+          diagnosticChecks.push(`الأسابيع قرب MA200 أو MA40 (±10%): ${stage1Metrics.weeks_near_ma200_or_ma40_pct}%`);
+          diagnosticChecks.push(`نسبة متوسط حجم آخر 4 أسابيع إلى 13 أسبوعاً قبل القاعدة: ${stage1Metrics.recent_to_comparison_volume_ratio}`);
         }
         const stage1Thresholds = item.stage1_proxy_thresholds || {};
         if (stage1Thresholds.base_lookback_weeks != null) {
-          diagnosticChecks.push(`عتبات Stage 1 التشغيلية: ${stage1Thresholds.base_lookback_weeks} أسبوعاً؛ نطاق ≤${stage1Thresholds.maximum_base_range_pct}%؛ انحراف ≤${stage1Thresholds.maximum_net_drift_pct}%؛ قرب MA200 ${stage1Thresholds.minimum_weeks_near_ma200_pct}%؛ نسبة الحجم ≤${stage1Thresholds.maximum_recent_to_prior_volume_ratio}`);
+          diagnosticChecks.push(`عتبات Stage 1 التشغيلية: ${stage1Thresholds.base_lookback_weeks} أسبوعاً؛ نطاق ≤${stage1Thresholds.maximum_base_range_pct}%؛ انحراف ≤${stage1Thresholds.maximum_net_drift_pct}%؛ قرب MA200 أو MA40 ${stage1Thresholds.minimum_weeks_near_either_ma_pct}%؛ الحجم غير متوسع بنسبة ≤${stage1Thresholds.maximum_non_expanding_volume_ratio}`);
         }
         const stage2Metrics = item.stage2_metrics || {};
         if (stage2Metrics.ma200_slope_pct != null) {
