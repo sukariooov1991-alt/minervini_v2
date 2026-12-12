@@ -1321,8 +1321,15 @@
         const market = item.market_filter || {};
         const marketRegime = String(market.regime || "UNKNOWN").toUpperCase();
         const marketLabels = { BULLISH: "صاعد", BEARISH: "هابط", SIDEWAYS: "عرضي", UNKNOWN: "غير متاح" };
-        const marketBadgeClass = marketRegime === "BULLISH" ? "ok" : marketRegime === "BEARISH" ? "no" : marketRegime === "SIDEWAYS" ? "wait" : "diagnostic";
-        const marketBadgeText = marketLabels[marketRegime] || "غير متاح";
+        const marketIsStale = market.data_stale === true;
+        const marketBadgeClass = marketIsStale
+          ? "diagnostic"
+          : marketRegime === "BULLISH" ? "ok"
+          : marketRegime === "BEARISH" ? "no"
+          : marketRegime === "SIDEWAYS" ? "wait" : "diagnostic";
+        const marketBadgeText = marketIsStale
+          ? `${marketLabels[marketRegime] || "غير متاح"} — بيانات متأخرة`
+          : (marketLabels[marketRegime] || "غير متاح");
         refs.cMarketBadge.className = `mini-badge ${marketBadgeClass}`;
         refs.cMarketBadge.textContent = marketBadgeText;
 
