@@ -690,10 +690,33 @@ class MinerviniScanner:
                 "reasons": ["market index data is unavailable; stock setup evaluation continues"],
             }
         else:
-            self.market_status = check_market_regime(
-                self.index_df,
-                breadth_pct=self.breadth_pct,
-            )
+            try:
+                self.market_status = check_market_regime(
+                    self.index_df,
+                    breadth_pct=self.breadth_pct,
+                )
+            except Exception as exc:
+                # Market context is warning-only. An unexpected diagnostic
+                # failure must never prevent a stock's own strategy analysis.
+                logger.exception("MARKET_FILTER_DIAGNOSTIC_FAILED")
+                self.market_status = {
+                    "market_favorable": False,
+                    "regime": "UNKNOWN",
+                    "breadth_available": False,
+                    "distribution_days": None,
+                    "above_50": False,
+                    "above_200": False,
+                    "aligned": False,
+                    "breadth": dict(self.breadth_status),
+                    "data_stale": bool(self.index_df.attrs.get("data_stale", False)),
+                    "stale_sessions": self.index_df.attrs.get("stale_sessions", 0),
+                    "data_error": str(exc),
+                    "warning_only": True,
+                    "reasons": [
+                        "market regime diagnostic failed; stock qualification continues",
+                        str(exc),
+                    ],
+                }
             self.market_status["breadth"] = dict(self.breadth_status)
             index_is_stale = bool(self.index_df.attrs.get("data_stale", False))
             self.market_status["data_stale"] = index_is_stale
