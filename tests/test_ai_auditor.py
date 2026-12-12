@@ -56,7 +56,6 @@ def test_gemini_does_not_flag_stages_that_pipeline_did_not_evaluate(monkeypatch)
             "stage": "STAGE2_FAILED",
             "stage1": {"available": False},
             "stage2": None,
-            "stage2": None,
             "vcp": None,
             "pullback": None,
         },
