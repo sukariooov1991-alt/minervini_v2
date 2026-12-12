@@ -264,6 +264,17 @@ def test_vcp_waits_for_breakout_outside_regular_session():
     assert vcp_path_passed(result) is False
 
 
+def test_vcp_breakout_outside_regular_session_remains_waiting_not_forming():
+    result = analyze_vcp(_vcp_contraction_fixture(breakout=True), allow_breakout=False)
+    assert result["pattern_state"] == "VCP_WAITING_BREAKOUT"
+    assert result["conditions"]["contract"] is True
+    assert result["breakout"]["close_above_pivot"] is True
+    assert result["breakout"]["evaluated"] is False
+    assert result["breakout"]["confirmed"] is False
+    assert "deferred until the regular US session" in result["reason"]
+    assert vcp_path_passed(result) is False
+
+
 def test_vcp_confirms_two_to_six_shrinking_contractions_on_volume_breakout():
     result = analyze_vcp(_vcp_contraction_fixture(breakout=True), allow_breakout=True)
     assert result["is_vcp"] is True
