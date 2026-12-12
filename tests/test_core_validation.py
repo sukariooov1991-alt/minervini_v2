@@ -773,7 +773,6 @@ def test_candidate_monitor_remains_registered_after_setup_is_confirmed(monkeypat
     scanner.results["TEST"] = {
         "stage": "STAGE2_FAILED",
         "stage1": {"available": True},
-        "stage2": {"passed": False},
         "stage2": None,
         "live_monitor_created": True,
         "live_monitor_subscribed": True,
@@ -794,7 +793,6 @@ def test_candidate_monitor_remains_registered_after_setup_is_confirmed(monkeypat
             "stage": "READY_FOR_LIVE_MONITORING",
             "setup_path": "PULLBACK_PATH",
             "stage1": {"available": True},
-            "stage2": {"passed": True},
             "stage2": {"passed": True, "score": 7, "total_criteria": 7},
             "vcp": {"is_vcp": False},
             "pullback": {"resume_signal": True},
@@ -871,7 +869,6 @@ def test_candidate_monitor_schedules_official_daily_refresh_without_promoting_pa
             "stage": "STAGE2_FAILED",
             "stage1": {"available": True},
             "stage2": None,
-            "stage2": None,
         },
     )
 
@@ -900,7 +897,6 @@ def test_candidate_monitor_schedules_official_daily_refresh_without_promoting_pa
             {
                 "stage": "WAITING",
                 "stage1": {"available": True},
-                "stage2": {"passed": True},
                 "stage2": {"passed": True, "score": 7, "total_criteria": 7},
             },
             True,
@@ -909,7 +905,6 @@ def test_candidate_monitor_schedules_official_daily_refresh_without_promoting_pa
             {
                 "stage": "READY_FOR_LIVE_MONITORING",
                 "stage1": {"available": True},
-                "stage2": {"passed": True},
                 "stage2": {"passed": True, "score": 7, "total_criteria": 7},
             },
             True,
@@ -918,7 +913,6 @@ def test_candidate_monitor_schedules_official_daily_refresh_without_promoting_pa
             {
                 "stage": "STAGE2_FAILED",
                 "stage1": {"available": True},
-                "stage2": {"passed": False},
                 "stage2": {"passed": False, "score": 0, "total_criteria": 7},
             },
             True,
@@ -927,7 +921,6 @@ def test_candidate_monitor_schedules_official_daily_refresh_without_promoting_pa
             {
                 "stage": "STAGE2_FAILED",
                 "stage1": {"available": True},
-                "stage2": {"passed": False},
                 "stage2": {"passed": False, "score": 0, "total_criteria": 7},
             },
             True,
@@ -936,7 +929,6 @@ def test_candidate_monitor_schedules_official_daily_refresh_without_promoting_pa
             {
                 "stage": "STAGE2_FAILED",
                 "stage1": {"available": True},
-                "stage2": {"passed": True},
                 "stage2": {"passed": False, "score": 6, "total_criteria": 7},
             },
             True,
@@ -945,7 +937,6 @@ def test_candidate_monitor_schedules_official_daily_refresh_without_promoting_pa
             {
                 "stage": "WAITING",
                 "stage1": {"available": True},
-                "stage2": {"passed": True},
                 "stage2": {"passed": True, "score": 6, "total_criteria": 7},
             },
             True,
@@ -974,7 +965,6 @@ def test_unqualified_manual_search_still_creates_dashboard_card(stage):
         "symbol": "TEST",
         "stage": stage,
         "stage1": {"available": True},
-        "stage2": {"passed": stage != "STAGE2_FAILED"},
         "stage2": {
             "passed": stage != "STAGE2_FAILED",
             "score": 6 if stage == "STAGE2_FAILED" else 7,
@@ -1200,7 +1190,6 @@ def test_candidate_monitor_recalculates_trend_and_uses_completed_weekly_history(
         return {
             "stage": "STAGE2_FAILED",
             "stage1": {"available": True},
-            "stage2": {"passed": True},
             "stage2": kwargs["stage2_override"],
         }
 
@@ -1248,7 +1237,6 @@ def test_card_distinguishes_subscription_acceptance_from_first_live_quote():
         "symbol": "TEST",
         "stage": "WAITING",
         "stage1": {"available": True},
-        "stage2": {"passed": True},
         "stage2": {"passed": True, "score": 7, "score_text": "7/7", "criteria": {}},
         "live_monitor_created": True,
         "live_monitor_subscribed": True,
@@ -1280,7 +1268,6 @@ def test_card_exposes_stale_historical_candle_warning_without_hiding_card():
         "symbol": "TEST",
         "stage": "WAITING",
         "stage1": {"available": True},
-        "stage2": {"passed": True},
         "stage2": {"passed": True, "score": 7, "score_text": "7/7", "criteria": {}},
         "data_quality": {
             "data_stale": True,
@@ -1404,7 +1391,6 @@ def test_confirmed_vcp_path_survives_after_hours_and_entry_model_keeps_updating(
         lambda **_kwargs: {
             "stage": "WAITING",
             "stage1": {"available": True},
-            "stage2": {"passed": True},
             "stage2": {"passed": True, "score": 7, "total_criteria": 7},
             "vcp": {"is_vcp": False, "pattern_state": "WAITING_FOR_BREAKOUT"},
             "pullback": {"pullback_active": False, "resume_signal": False},
@@ -1658,7 +1644,6 @@ def test_off_hours_keeps_recalculating_entry_model_when_stage2_temporarily_fails
         lambda **_kwargs: {
             "stage": "STAGE2_FAILED",
             "stage1": {"available": True},
-            "stage2": {"passed": True},
             "stage2": {"passed": False, "score": 6, "total_criteria": 7},
         },
     )
@@ -1720,7 +1705,6 @@ def test_live_monitor_pipeline_result_updates_card_qualification_without_losing_
             "symbol": "TEST",
             "stage": "READY_FOR_LIVE_MONITORING",
             "setup_path": "VCP_PATH",
-            "stage2": {"passed": True},
             "stage2": {"passed": True, "score": 7},
             "vcp": {"is_vcp": True},
             "pullback": {"resume_signal": False},
@@ -1753,7 +1737,6 @@ def test_card_uses_completed_daily_close_when_previous_session_quote_is_not_live
         "symbol": "TEST",
         "stage": "WAITING",
         "stage1": {"available": True},
-        "stage2": {"passed": True},
         "stage2": {"passed": True, "score": 7, "total_criteria": 7},
         "latest_alert": {
             "last_price": 999.0,
