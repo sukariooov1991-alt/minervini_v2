@@ -1451,6 +1451,42 @@ def test_confirmed_vcp_path_survives_after_hours_and_entry_model_keeps_updating(
     assert created["setup_type"] == "VCP"
     scanner.close()
 
+def test_live_entry_monitor_preserves_regular_session_bar_into_after_hours():
+    from minervini_v2.analysis.entry_alerts import LiveEntryAlertMonitor
+    from minervini_v2.data.market_time import next_trading_day
+
+    history = _ohlcv(pd.Series([100.0 + i * 0.1 for i in range(600)]))
+    session_date = next_trading_day(history.index[-1].date())
+    monitor = LiveEntryAlertMonitor(history, "TEST", setup_type="PULLBACK")
+
+    regular_timestamp = datetime(
+        session_date.year, session_date.month, session_date.day, 15, 0,
+        tzinfo=ZoneInfo("America/New_York"),
+    )
+    monitor.update_live(
+        timestamp=regular_timestamp,
+        price=160.0, high=165.0, low=158.0, volume=1_000_000.0,
+        open_price=159.0, session="REGULAR", volume_available=True,
+    )
+
+    after_hours_timestamp = datetime(
+        session_date.year, session_date.month, session_date.day, 17, 0,
+        tzinfo=ZoneInfo("America/New_York"),
+    )
+    monitor.update_live(
+        timestamp=after_hours_timestamp,
+        price=163.0, high=164.0, low=160.0, volume=100_000.0,
+        open_price=162.0, session="AFTER_HOURS", volume_available=True,
+    )
+
+    bar = monitor.current_df.loc[pd.Timestamp(session_date)]
+    assert bar["open"] == 159.0
+    assert bar["high"] == 165.0
+    assert bar["low"] == 158.0
+    assert bar["close"] == 163.0
+    assert bar["volume"] == 1_000_000.0
+
+
 def test_yahoo_401_invalid_crumb_retries_and_recovers(monkeypatch):
     import yfinance as yf
 
