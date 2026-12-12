@@ -255,15 +255,22 @@ def analyze_stage2(
     """Evaluate the seven mandatory Stage 2 conditions and optional evidence."""
     _validate_config(config)
     frame = _normalize_ohlcv(data, config.ohlc_validation_tolerance)
-    if len(frame) < config.minimum_daily_bars:
+    has_live_price = current_price is not None
+    minimum_required_bars = (
+        config.minimum_daily_bars - 1 if has_live_price else config.minimum_daily_bars
+    )
+    if len(frame) < minimum_required_bars:
         return _build_result(
             status="INSUFFICIENT_DATA", passed=False, criteria={}, score=None,
             overall_score=None, metrics={"daily_bars": len(frame)},
             component_scores={}, score_details={}, config=config,
-            reason=f"At least {config.minimum_daily_bars} daily bars are required; received {len(frame)}.",
+            reason=(
+                f"At least {minimum_required_bars} completed prior daily bars are required"
+                f"{' plus the current live session' if has_live_price else ''}; "
+                f"received {len(frame)}."
+            ),
             methodology_notes=["Insufficient history is not a pass."],
         )
-    has_live_price = current_price is not None
     price = (
         float(frame["close"].iloc[-1])
         if current_price is None
