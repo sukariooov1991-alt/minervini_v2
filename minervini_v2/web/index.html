@@ -957,6 +957,182 @@
       .criterion-box[data-kind="market"] { min-height: 58px; }
     }
 
+
+    /* Header: status gets readable room; delete icon is standalone. */
+    .card-header-grid {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr) minmax(0, 1fr) minmax(0, 1.7fr) 22px;
+      gap: 5px;
+      align-items: center;
+    }
+    .card-header-grid .status-col {
+      min-height: 52px;
+      padding: 6px 5px;
+      border: 1px solid var(--border-soft);
+      border-radius: 10px;
+      background: var(--bg-card-soft);
+      justify-content: center;
+    }
+    .card-header-grid .status-col .confirm-pill {
+      max-width: 100%;
+      font-size: .53rem;
+      line-height: 1.25;
+      padding: 3px 5px;
+      white-space: normal;
+      text-align: center;
+    }
+    .card-header-grid .delete-metric {
+      min-height: 0;
+      width: 22px;
+      height: 32px;
+      padding: 0;
+      border: 0;
+      border-radius: 0;
+      background: transparent;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .card-header-grid .header-delete-btn {
+      width: 19px;
+      height: 24px;
+      min-width: 19px;
+      padding: 0;
+      border: 0;
+      border-radius: 0;
+      background: transparent;
+      box-shadow: none;
+      font-size: .72rem;
+    }
+    .card-header-grid .header-delete-btn:hover {
+      background: transparent;
+      color: var(--accent-red-text);
+    }
+
+    /* Five compact, numbered panels in a vertical sequence; tap a panel to expand it. */
+    .criteria-row {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+    .criterion-box {
+      width: 100%;
+      min-height: 0;
+      height: auto;
+      padding: 7px 9px;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      grid-template-rows: auto auto;
+      align-items: center;
+      justify-items: stretch;
+      gap: 4px 8px;
+      cursor: pointer;
+      transition: background-color .15s ease, border-color .15s ease;
+    }
+    .criterion-box .criterion-head {
+      min-height: 0;
+      width: 100%;
+      display: grid;
+      grid-template-columns: 20px minmax(0, 1fr);
+      grid-template-rows: auto auto;
+      gap: 1px 6px;
+      align-items: center;
+      text-align: right;
+    }
+    .criterion-number {
+      grid-column: 1;
+      grid-row: 1 / 3;
+      width: 19px;
+      height: 19px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 50%;
+      background: var(--accent-blue-soft);
+      color: var(--accent-blue-text);
+      font-size: .65rem;
+      font-weight: 800;
+    }
+    .criterion-box .criterion-title {
+      grid-column: 2;
+      min-height: 0;
+      width: 100%;
+      justify-content: flex-start;
+      text-align: right;
+      font-size: .69rem;
+      line-height: 1.25;
+    }
+    .criterion-box .criterion-sub {
+      grid-column: 2;
+      font-size: .53rem;
+      line-height: 1.2;
+      text-align: right;
+    }
+    .criterion-box > .mini-badge {
+      grid-column: 2;
+      grid-row: 1 / 3;
+      justify-self: end;
+      min-width: 0;
+      max-width: 100%;
+      padding: 4px 7px;
+      font-size: .57rem;
+    }
+    .criterion-box .criterion-detail-list {
+      grid-column: 1 / -1;
+      width: 100%;
+      margin: 3px 0 0;
+      padding: 7px 22px 7px 8px;
+      font-size: .66rem;
+      line-height: 1.5;
+      background: #fff;
+    }
+    .criterion-box .criterion-detail-list[hidden] { display: none; }
+    .criterion-box.expanded {
+      background: var(--bg-card-soft);
+      border-color: var(--accent-blue-text);
+    }
+    .criterion-box[data-kind="market"] {
+      grid-column: auto;
+      min-height: 0;
+      grid-template-columns: minmax(0, 1fr) auto;
+      grid-template-rows: auto auto;
+      padding: 7px 9px;
+    }
+    .criterion-box[data-kind="market"] .criterion-head {
+      grid-row: auto;
+      align-items: center;
+      text-align: right;
+    }
+    @media (max-width: 600px) {
+      .card-header-grid {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr) minmax(0, .95fr) minmax(0, 1.65fr) 20px;
+        gap: 3px;
+      }
+      .card-header-grid > .header-metric,
+      .card-header-grid .status-col { min-height: 49px; padding: 5px 3px; }
+      .card-header-grid .status-col .confirm-pill { font-size: .52rem; }
+      .card-header-grid .delete-metric { width: 20px; min-height: 0; padding: 0; }
+      .card-header-grid .header-delete-btn { width: 17px; min-width: 17px; height: 22px; font-size: .65rem; }
+      .criteria-row { display: flex; flex-direction: column; gap: 5px; }
+      .criterion-box { min-height: 0; padding: 6px 8px; gap: 3px 6px; }
+      .criterion-box .criterion-head { grid-template-columns: 18px minmax(0,1fr); }
+      .criterion-number { width: 17px; height: 17px; font-size: .59rem; }
+      .criterion-box .criterion-title { font-size: .65rem; }
+      .criterion-box .criterion-sub { font-size: .5rem; }
+      .criterion-box > .mini-badge { font-size: .54rem; padding: 3px 6px; }
+      .criterion-box .criterion-detail-list { font-size: .62rem; }
+      .criterion-box[data-kind="market"] { min-height: 0; padding: 6px 8px; }
+    }
+    @media (max-width: 370px) {
+      .card-header-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, .9fr) minmax(0, 1.5fr) 18px; }
+      .card-header-grid .col-label { font-size: .43rem; }
+      .card-header-grid .symbol-code,
+      .card-header-grid .price-value,
+      .card-header-grid .vol-value { font-size: .53rem; }
+      .card-header-grid .status-col .confirm-pill { font-size: .45rem; }
+      .card-header-grid .delete-metric { width: 18px; }
+      .card-header-grid .header-delete-btn { width: 16px; min-width: 16px; font-size: .6rem; }
+    }
+
   </style>
 </head>
 <body>
@@ -1163,9 +1339,17 @@
         const box = document.createElement("div");
         box.className = "criterion-box";
         if (kind) box.dataset.kind = kind;
+        const stageNumbers = { stage1: "1", trend: "2", vcp: "3", pullback: "4", market: "5" };
+        box.setAttribute("role", "button");
+        box.setAttribute("tabindex", "0");
+        box.setAttribute("aria-expanded", "false");
 
         const head = document.createElement("div");
         head.className = "criterion-head";
+
+        const number = document.createElement("span");
+        number.className = "criterion-number";
+        number.textContent = stageNumbers[kind] || "";
 
         const t = document.createElement("span");
         t.className = "criterion-title";
@@ -1175,24 +1359,33 @@
         sub.className = "criterion-sub";
         sub.textContent = subtitle;
 
+        head.appendChild(number);
         head.appendChild(t);
         head.appendChild(sub);
 
         const badge = document.createElement("span");
         badge.className = "mini-badge wait";
 
-        const details = document.createElement("details");
-        details.className = "criterion-details";
-        const detailsButton = document.createElement("summary");
-        detailsButton.textContent = "التفاصيل";
         const detailList = document.createElement("ul");
         detailList.className = "criterion-detail-list";
-        details.appendChild(detailsButton);
-        details.appendChild(detailList);
+        detailList.hidden = true;
+
+        const toggleExpanded = () => {
+          const expanded = box.classList.toggle("expanded");
+          box.setAttribute("aria-expanded", expanded ? "true" : "false");
+          detailList.hidden = !expanded;
+        };
+        box.addEventListener("click", toggleExpanded);
+        box.addEventListener("keydown", (event) => {
+          if (event.key === "Enter" || event.key === " ") {
+            event.preventDefault();
+            toggleExpanded();
+          }
+        });
 
         box.appendChild(head);
         box.appendChild(badge);
-        box.appendChild(details);
+        box.appendChild(detailList);
         return { box, badge, detailList };
       }
 
@@ -1302,7 +1495,7 @@
         statusCol.appendChild(statusActions);
 
         const deleteCol = document.createElement("div");
-        deleteCol.className = "delete-metric header-metric";
+        deleteCol.className = "delete-metric";
         delBtn.classList.add("header-delete-btn");
         delBtn.textContent = "🗑";
         deleteCol.appendChild(delBtn);
