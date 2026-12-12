@@ -165,8 +165,8 @@ def evaluate_stock(
             stage2.get("reason") or "بيانات غير كافية لتأكيد شروط Stage 2 السبعة."
             if stage2.get("status") == "INSUFFICIENT_DATA"
             else (
-                f"نتيجة Stage 2 هي {trend.get('score')}/"
-                f"{trend.get('total_criteria', 7)}؛ يجب اجتياز الشروط السبعة الموجودة."
+                f"نتيجة Stage 2 هي {stage2.get('score')}/"
+                f"{stage2.get('total_criteria', 7)}؛ يجب اجتياز الشروط السبعة الموجودة."
             )
         )
         result["diagnostic_only"] = True
