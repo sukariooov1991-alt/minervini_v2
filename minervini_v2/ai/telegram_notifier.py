@@ -21,7 +21,6 @@ def is_configured() -> bool:
 def build_candidate_message(symbol: str, result: dict, audit: dict | None = None) -> str:
     stage1 = result.get("stage1") or {}
     stage2 = result.get("stage2") or {}
-    trend = result.get("trend_template") or {}
     vcp = result.get("vcp") or {}
     pullback = result.get("pullback") or {}
     stage = result.get("stage", "UNKNOWN")
