@@ -112,3 +112,53 @@ def test_gemini_timeout_configuration_is_safe(monkeypatch):
     assert _request_timeout_from_env() == 30.0
     monkeypatch.setenv("GEMINI_TIMEOUT_SECONDS", "45")
     assert _request_timeout_from_env() == 45.0
+
+
+
+def test_gemini_non_boolean_stage2_criteria_cannot_be_reported_as_match(monkeypatch):
+    model_audit = {
+        "status": "MATCH",
+        "stage2": {
+            "score": 7,
+            "passed": True,
+            "criteria": {"rule_one": "true"},
+        },
+        "vcp": {
+            "review_status": "MATCH",
+            "observed_state": "NO_VCP_DETECTED",
+        },
+        "pullback": {
+            "review_status": "MATCH",
+            "pullback_active": False,
+            "resume_signal": False,
+        },
+        "discrepancies": [],
+        "summary": "Independent review completed.",
+    }
+    monkeypatch.setenv("GEMINI_API_KEY", "test-key")
+    monkeypatch.setattr(gemini_auditor, "_wait_for_request_slot", lambda: None)
+    monkeypatch.setattr(
+        gemini_auditor.urllib.request,
+        "urlopen",
+        lambda _request, timeout: _FakeResponse(
+            {"output_text": json.dumps(model_audit)}
+        ),
+    )
+
+    result = gemini_auditor.audit_symbol(
+        "TEST",
+        pd.DataFrame(),
+        {
+            "stage": "WAITING",
+            "stage2": {
+                "score": 7,
+                "passed": True,
+                "criteria": {"rule_one": True},
+            },
+            "vcp": {"pattern_state": "NO_VCP_DETECTED"},
+            "pullback": {"pullback_active": False, "resume_signal": False},
+        },
+    )
+
+    assert result["status"] == "UNABLE_TO_VERIFY"
+    assert any("non-boolean" in item for item in result["discrepancies"])
