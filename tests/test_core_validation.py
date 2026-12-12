@@ -2218,3 +2218,30 @@ def test_pipeline_runs_all_independent_diagnostics_when_stage2_fails(monkeypatch
     assert result["market_filter"]["regime"] == "BEARISH"
     assert result["setup_candidates"] == []
     assert calls == {"vcp": 1, "pullback": 1, "market": 1}
+
+
+def test_card_marks_insufficient_stage2_history_as_evaluated():
+    frame = _ohlcv(pd.Series([100.0 + i * 0.1 for i in range(100)]))
+    scanner = MinerviniScanner()
+    try:
+        scanner._stock_data["TEST"] = frame
+        scanner.results["TEST"] = {
+            "symbol": "TEST",
+            "stage": "STAGE2_FAILED",
+            "stage1": {"available": False, "passed": None},
+            "stage2": {
+                "passed": False,
+                "status": "INSUFFICIENT_DATA",
+                "score": None,
+                "total_criteria": 7,
+                "criteria": {},
+            },
+            "vcp": {"is_vcp": False, "pattern_state": "INSUFFICIENT_DATA_OR_INVALID"},
+            "pullback": {"pullback_active": False, "resume_signal": False},
+            "market_filter": {"regime": "UNKNOWN"},
+        }
+        card = scanner.build_card_for_symbol("TEST")
+        assert card["stage2_evaluated"] is True
+        assert card["stage2_label"] == "بيانات غير كافية لتصنيف Stage 2"
+    finally:
+        scanner.close()
