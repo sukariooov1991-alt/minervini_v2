@@ -744,6 +744,74 @@
       .trade-val, .trade-val.zone, .trade-val.target { font-size: .66rem; }
     }
 
+
+    /* Header metrics are four equal, self-contained tiles. */
+    .card-header-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 8px;
+      align-items: stretch;
+      padding: 0 0 10px;
+    }
+    .header-metric {
+      min-width: 0;
+      min-height: 66px;
+      padding: 9px 6px;
+      border: 1px solid var(--border-soft);
+      border-radius: 10px;
+      background: var(--bg-card-soft);
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      gap: 5px;
+      text-align: center;
+    }
+    .header-metric .col-label {
+      margin: 0;
+      font-size: .66rem;
+      line-height: 1.2;
+      white-space: nowrap;
+    }
+    .header-metric .symbol-code,
+    .header-metric .price-value,
+    .header-metric .vol-value {
+      max-width: 100%;
+      font-size: .86rem;
+      line-height: 1.2;
+      text-align: center;
+      overflow-wrap: anywhere;
+    }
+    .header-metric .status-actions {
+      justify-content: center;
+      flex-wrap: wrap;
+    }
+    .header-metric .confirm-pill {
+      font-size: .65rem;
+      padding: 4px 7px;
+    }
+    .header-metric .delete-btn {
+      width: 23px;
+      height: 23px;
+    }
+    @media (max-width: 600px) {
+      .card-header-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 7px;
+        padding-bottom: 8px;
+      }
+      .header-metric {
+        min-height: 60px;
+        padding: 7px 5px;
+        gap: 4px;
+      }
+      .header-metric .col-label { font-size: .61rem; }
+      .header-metric .symbol-code,
+      .header-metric .price-value,
+      .header-metric .vol-value { font-size: .78rem; }
+      .header-metric .confirm-pill { font-size: .6rem; }
+    }
+
     @media (max-width: 370px) {
       .main-content { padding-inline: 7px; }
       .stock-card { padding: 8px; }
@@ -1053,14 +1121,18 @@
         headerGrid.className = "card-header-grid";
 
         const symBlock = document.createElement("div");
-        symBlock.className = "symbol-block";
+        symBlock.className = "symbol-block header-metric";
+        const symLbl = document.createElement("span");
+        symLbl.className = "col-label";
+        symLbl.textContent = "الرمز";
         const symCode = document.createElement("span");
         symCode.className = "symbol-code";
         symCode.textContent = symbol;
+        symBlock.appendChild(symLbl);
         symBlock.appendChild(symCode);
 
         const priceBlock = document.createElement("div");
-        priceBlock.className = "price-block";
+        priceBlock.className = "price-block header-metric";
         const pLbl = document.createElement("span");
         pLbl.className = "col-label";
         pLbl.textContent = "السعر اللحظي";
@@ -1070,7 +1142,7 @@
         priceBlock.appendChild(pVal);
 
         const volBlock = document.createElement("div");
-        volBlock.className = "volume-block";
+        volBlock.className = "volume-block header-metric";
         const vLbl = document.createElement("span");
         vLbl.className = "col-label";
         vLbl.textContent = "حجم التداول";
@@ -1080,7 +1152,7 @@
         volBlock.appendChild(vVal);
 
         const statusCol = document.createElement("div");
-        statusCol.className = "status-col";
+        statusCol.className = "status-col header-metric";
         const sLbl = document.createElement("span");
         sLbl.className = "col-label";
         sLbl.textContent = "الحالة";
