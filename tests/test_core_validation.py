@@ -326,39 +326,49 @@ def test_pullback_can_remain_forming_without_intraday_resume_confirmation():
     assert result.resume_signal is False
 
 
-def test_pipeline_evaluates_stage2_even_when_stage1_base_is_not_confirmed(monkeypatch):
+def test_pipeline_uses_one_seven_rule_gate_even_when_stage1_base_is_not_confirmed(monkeypatch):
     frame = _ohlcv(pd.Series([100.0 + i * 0.1 for i in range(516)]))
-    monkeypatch.setattr(pipeline, "evaluate_stage1_accumulation",
-        lambda _df: {"available": True, "passed": False, "status": "STAGE1_NOT_CONFIRMED"})
-    monkeypatch.setattr(pipeline, "check_stage2",
-        lambda _df, _stage1: {
-            "passed": True, "status": "STAGE2_CONFIRMED", "conditions": {},
-            "qualification_source": "minervini_stage2_transition_and_characteristics",
-        })
-    monkeypatch.setattr(pipeline, "check_trend_template",
-        lambda _df: {"passed": True, "score": 7, "total_criteria": 7, "criteria": {}})
+    monkeypatch.setattr(
+        pipeline, "evaluate_stage1_accumulation",
+        lambda _df: {"available": True, "passed": False, "status": "STAGE1_NOT_CONFIRMED"},
+    )
+    gate = {
+        "passed": True, "status": "STAGE2_CONFIRMED", "score": 7,
+        "total_criteria": 7, "criteria": {f"rule_{i}": True for i in range(7)},
+        "metrics": {},
+    }
+    monkeypatch.setattr(pipeline, "check_stage2", lambda _df: dict(gate))
+    monkeypatch.setattr(pipeline, "analyze_institutional_accumulation",
+                        lambda _df: {"qualification_role": "diagnostic_only"})
     monkeypatch.setattr(pipeline, "analyze_vcp", lambda *_a, **_k: {"is_vcp": False})
-    monkeypatch.setattr(pipeline, "detect_pullback",
-        lambda *_a, **_k: SimpleNamespace(resume_signal=False, to_dict=lambda: {"resume_signal": False}))
+    monkeypatch.setattr(
+        pipeline, "detect_pullback",
+        lambda *_a, **_k: SimpleNamespace(
+            resume_signal=False, to_dict=lambda: {"resume_signal": False}
+        ),
+    )
     monkeypatch.setattr(pipeline, "check_market_regime", lambda *_a, **_k: {"market_favorable": True})
     result = pipeline.evaluate_stock("TEST", frame, frame)
     assert result["stage"] == "WAITING"
     assert result["stage1"]["passed"] is False
     assert result["stage2"]["passed"] is True
-    assert result["stage2"]["qualification_source"] == "minervini_stage2_transition_and_characteristics"
-    assert result["stage2"]["trend_template_passed"] is True
+    assert result["trend_template"]["passed"] is True
+    assert result["stage2"]["criteria"] == result["trend_template"]["criteria"]
+    assert result["stage2"]["institutional_accumulation"]["qualification_role"] == "diagnostic_only"
 
 
-def test_pipeline_preserves_insufficient_trend_data_in_stage2_status(monkeypatch):
+def test_pipeline_preserves_insufficient_data_in_the_single_stage2_gate(monkeypatch):
     frame = _ohlcv(pd.Series([100.0] * 200))
     monkeypatch.setattr(pipeline, "evaluate_stage1_accumulation", lambda _df: {"available": True})
-    monkeypatch.setattr(pipeline, "check_stage2", lambda *_args: {"passed": None, "status": "TRANSITION_EVIDENCE_ONLY", "conditions": {}})
-    monkeypatch.setattr(pipeline, "check_trend_template", lambda _df: {"status": "INSUFFICIENT_DATA", "passed": False, "score": None, "criteria": {}})
-
+    monkeypatch.setattr(
+        pipeline, "check_stage2",
+        lambda _df: {"passed": False, "status": "INSUFFICIENT_DATA", "score": None, "criteria": {}},
+    )
     result = pipeline.evaluate_stock("TEST", frame, frame)
-
     assert result["stage"] == "TREND_TEMPLATE_FAILED"
-    assert result["stage2"]["status"] == "TRANSITION_EVIDENCE_ONLY"
+    assert result["stage2"]["status"] == "INSUFFICIENT_DATA"
+    assert result["trend_template"]["status"] == "INSUFFICIENT_DATA"
+
 
 def test_pipeline_keeps_qualified_stock_waiting_until_a_setup_path_passes(monkeypatch):
     frame = _ohlcv(pd.Series([100.0] * 516))
@@ -930,21 +940,17 @@ def test_trading_week_remains_incomplete_when_a_future_session_remains():
     assert not current_trading_week_is_complete(datetime(2026, 12, 10, 16, 0, tzinfo=et))
 
 
-def test_stage2_uses_friday_weekly_close_after_market_close(monkeypatch):
+def test_stage2_optional_weekly_evidence_uses_completed_weekly_buckets():
     import minervini_v2.analysis.stage2 as stage2_module
-    monkeypatch.setattr(
-        stage2_module,
-        "current_trading_week_is_complete",
-        lambda: True,
-    )
-    dates = pd.date_range("2025-01-03", periods=220, freq="W-FRI")
+    dates = pd.date_range("2020-01-03", periods=300, freq="W-FRI")
     close = [100.0 + i for i in range(len(dates))]
-    volume = [1_000_000.0] * len(dates)
-    volume[-1] = 6_000_000.0
-    frame = pd.DataFrame({"close": close, "volume": volume}, index=dates)
-    base = {"available": True}
-    result = stage2_module.check_stage2(frame, base)
-    assert result["weekly_bars"] == len(frame)
+    frame = pd.DataFrame({
+        "open": close, "high": [v + 1 for v in close],
+        "low": [v - 1 for v in close], "close": close,
+        "volume": [1_000_000.0] * len(dates),
+    }, index=dates)
+    weekly = stage2_module._weekly_bars(stage2_module._normalize_ohlcv(frame), drop_last_week=True)
+    assert len(weekly) == len(frame) - 1
 
 
 
@@ -1068,15 +1074,15 @@ def test_weekly_volume_diagnostic_does_not_define_an_arbitrary_reference_window(
     assert "average_down_week_volume" in result
 
 
-def test_trend_template_uses_22_elapsed_sessions_for_ma200_slope():
+def test_trend_template_uses_20_elapsed_sessions_for_ma200_slope():
     close = pd.Series([100.0 + i * 0.5 for i in range(300)])
     frame = _ohlcv(close)
     result = check_trend_template(frame)
     expected_ma200 = close.rolling(200, min_periods=200).mean()
 
-    assert result["moving_averages"]["ma200_one_month_observations"] == 23
-    assert result["moving_averages"]["ma200_one_month_start"] == round(float(expected_ma200.iloc[-23]), 4)
-    assert result["moving_averages"]["ma200_one_month_end"] == round(float(expected_ma200.iloc[-1]), 4)
+    assert result["moving_averages"]["ma200_slope_lookback_sessions"] == 20
+    assert result["moving_averages"]["ma200_slope_start"] == round(float(expected_ma200.iloc[-21]), 4)
+    assert result["moving_averages"]["ma200_slope_end"] == round(float(expected_ma200.iloc[-1]), 4)
 
 
 def test_trend_template_rechecks_live_price_against_completed_moving_averages():
@@ -1246,23 +1252,14 @@ def test_stage1_weekly_context_does_not_promote_thursday_when_friday_is_missing(
     assert complete_flag["average_up_week_volume"] == incomplete_flag["average_up_week_volume"]
 
 
-def test_stage2_does_not_use_thursday_as_completed_friday_weekly_close(monkeypatch):
+def test_stage2_excludes_latest_week_bucket_by_default_even_if_last_daily_bar_is_thursday():
     import minervini_v2.analysis.stage2 as stage2_module
 
-    frame = _ohlcv(pd.Series([100.0 + i * 0.1 for i in range(180)]))
+    frame = _ohlcv(pd.Series([100.0 + i * 0.1 for i in range(300)]))
     frame.index = pd.bdate_range(end="2026-12-10", periods=len(frame))
-    expected_friday = date(2026, 12, 11)
-    monkeypatch.setattr(stage2_module, "today_et", lambda: expected_friday)
-    monkeypatch.setattr(stage2_module, "current_trading_week_is_complete", lambda: True)
     raw_weekly_count = len(frame["close"].resample("W-FRI").last().dropna())
-
-    result = stage2_module.check_stage2(
-        frame,
-        {"available": True},
-        weekly_history_df=frame,
-    )
-
-    assert result["weekly_bars"] == raw_weekly_count - 1
+    weekly = stage2_module._weekly_bars(stage2_module._normalize_ohlcv(frame), drop_last_week=True)
+    assert len(weekly) == raw_weekly_count - 1
 
 def test_live_closed_session_quote_cannot_confirm_completed_daily_setup(monkeypatch):
     frame = _ohlcv(pd.Series([100.0 + i * 0.1 for i in range(516)]))
