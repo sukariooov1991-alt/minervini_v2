@@ -507,6 +507,16 @@ class ScannerAppState:
             )
         self.ws_hub.broadcast(payload)
 
+    def _publish_all_symbol_updates(self) -> None:
+        """Refresh every visible card after global market context changes."""
+        symbols = list(dict.fromkeys(
+            list(self.scanner._card_order)
+            + list(self.scanner._saved_cards)
+            + list(self.scanner.results)
+        ))
+        for symbol in symbols:
+            self._publish_symbol_update(symbol)
+
     def current_session(self) -> str:
         return session_for_time(now_et())
 
@@ -878,7 +888,9 @@ def create_handler(state: ScannerAppState) -> Callable[..., SimpleHTTPRequestHan
                             )
                     # Publish every search result, including failed gates and
                     # provider/analysis errors, so the user can see diagnostics.
-                    state._publish_symbol_update(canonical)
+                    # A scan refreshes the shared market index. Republish all
+                    # cards so the per-card market-regime panel stays consistent.
+                    state._publish_all_symbol_updates()
                     card = state.scanner.build_card_for_symbol(canonical, include_waiting=True)
                     if card is not None:
                         state._start_symbol_services(canonical, service_generation)
