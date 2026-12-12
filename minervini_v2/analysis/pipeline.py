@@ -64,7 +64,8 @@ def _setup_entry_candidates(
                 float(alert.reward_risk),
                 -float(alert.stop_distance_pct),
             )
-        except (ValueError, KeyError, TypeError) as exc:
+        except Exception as exc:
+            logger.exception("ENTRY_PREVIEW_CALCULATION_FAILED | symbol=%s | path=%s", symbol, candidate["path"])
             candidate["entry_preview"] = None
             candidate["plan_valid"] = False
             candidate["rank"] = (0, 0, 0.0, 0.0)
@@ -161,9 +162,10 @@ def evaluate_stock(
         accumulation = analyze_institutional_accumulation(
             completed_history_df if completed_history_df is not None else stock_df
         )
-    except (ValueError, KeyError, TypeError) as exc:
+    except Exception as exc:
+        logger.exception("INSTITUTIONAL_VOLUME_DIAGNOSTIC_FAILED | symbol=%s", symbol)
         accumulation = {
-            "status": "INSUFFICIENT_DATA",
+            "status": "DIAGNOSTIC_ERROR",
             "qualification_role": "diagnostic_only",
             "reason": str(exc),
         }
@@ -209,10 +211,11 @@ def evaluate_stock(
     )
     try:
         vcp = analyze_vcp(stock_df, allow_breakout=regular_session)
-    except (ValueError, KeyError, TypeError) as exc:
+    except Exception as exc:
+        logger.exception("VCP_DIAGNOSTIC_FAILED | symbol=%s", symbol)
         vcp = {
             "is_vcp": False,
-            "pattern_state": "INSUFFICIENT_DATA_OR_INVALID",
+            "pattern_state": "DIAGNOSTIC_ERROR",
             "conditions": {},
             "reason": str(exc),
             "diagnostic_error": str(exc),
@@ -226,7 +229,8 @@ def evaluate_stock(
         )
         pullback = pullback_result
         result["pullback"] = pullback_result.to_dict()
-    except (ValueError, KeyError, TypeError) as exc:
+    except Exception as exc:
+        logger.exception("PULLBACK_DIAGNOSTIC_FAILED | symbol=%s", symbol)
         pullback = {
             "pullback_active": False,
             "resume_signal": False,
