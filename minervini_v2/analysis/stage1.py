@@ -71,8 +71,8 @@ class Stage1Config:
     # Moving-average behaviour
     ma_proximity_pct: float = 10.0
     minimum_weeks_near_either_ma_pct: float = 60.0
-    maximum_ma200_slope_pct: float = 5.0
-    maximum_ma40_slope_pct: float = 5.0
+    maximum_ma200_slope_pct: float = 4.0
+    maximum_ma40_slope_pct: float = 4.0
     ma_slope_lookback_weeks: int = 13
 
     # Contraction ratios: recent 4 weeks / preceding 13 weeks within the base
@@ -124,7 +124,9 @@ def _normalise_daily_ohlcv(data: pd.DataFrame) -> pd.DataFrame:
     nonnegative_volume = frame["Volume"] >= 0
     valid_high = frame["High"] >= frame[["Open", "Low", "Close"]].max(axis=1)
     valid_low = frame["Low"] <= frame[["Open", "High", "Close"]].min(axis=1)
-    frame = frame[positive_prices & nonnegative_volume & valid_high & valid_low]
+    if not (valid_high & valid_low).all():
+        raise ValueError("Invalid OHLC relationship")
+    frame = frame[positive_prices & nonnegative_volume]
 
     if frame.empty:
         raise ValueError("No valid OHLCV rows remain after data validation")
@@ -358,9 +360,15 @@ def analyze_stage1(
     comparison_range_mean = float(weekly_range_pct.reindex(comparison.index).mean())
     weekly_range_ratio = _ratio(recent_range_mean, comparison_range_mean)
 
-    # E) Volume contraction, compared within the base (not against pre-base data).
+    # E) Compare recent base volume with the 13 completed weeks immediately
+    # preceding the base. This matches the documented Stage 1 context: volume
+    # generally dries up relative to the preceding decline/base-building phase.
+    pre_base_volume = weekly.loc[weekly.index < base_start].tail(config.comparison_weeks)
     recent_volume_mean = float(recent["Volume"].mean())
-    comparison_volume_mean = float(comparison["Volume"].mean())
+    comparison_volume_mean = (
+        float(pre_base_volume["Volume"].mean())
+        if len(pre_base_volume) == config.comparison_weeks else np.nan
+    )
     volume_ratio = _ratio(recent_volume_mean, comparison_volume_mean)
 
     # F) Liquidity safeguard, not an accumulation signal.
