@@ -26,7 +26,20 @@ _REQUESTS_PER_BATCH = 5
 _BATCH_INTERVAL_SECONDS = 60.0
 # Gemini can take longer than a typical short HTTP request because the audit
 # includes 300 prior daily candles plus the latest candle for independent review.
-_REQUEST_TIMEOUT_SECONDS = max(30.0, float(os.getenv("GEMINI_TIMEOUT_SECONDS", "120")))
+def _request_timeout_from_env() -> float:
+    raw = os.getenv("GEMINI_TIMEOUT_SECONDS", "120")
+    try:
+        value = float(raw)
+    except (TypeError, ValueError, OverflowError):
+        logger.warning("Invalid GEMINI_TIMEOUT_SECONDS=%r; using 120 seconds", raw)
+        return 120.0
+    if not math.isfinite(value):
+        logger.warning("Non-finite GEMINI_TIMEOUT_SECONDS=%r; using 120 seconds", raw)
+        return 120.0
+    return max(30.0, value)
+
+
+_REQUEST_TIMEOUT_SECONDS = _request_timeout_from_env()
 _MAX_REQUEST_ATTEMPTS = 3
 _request_lock = threading.Lock()
 _batch_started_at = 0.0
