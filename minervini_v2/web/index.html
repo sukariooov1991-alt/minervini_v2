@@ -672,7 +672,7 @@
   
     /* Four-panel stock-card layout: Stage 1, Stage 2, VCP, Pullback. */
     .main-content { max-width: 1120px; width: 100%; margin-inline: auto; }
-    .criteria-row { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px; padding:9px; border:1px solid var(--border-soft); border-radius:12px; background:#fff; }
+    .criteria-row { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; padding:9px; border:1px solid var(--border-soft); border-radius:12px; background:#fff; }
     .criteria-row::before { content:none; }
     .criterion-box { display:flex; flex-direction:column; align-items:center; justify-content:flex-start; gap:9px; min-width:0; min-height:154px; padding:13px 8px 10px; border:1px solid #cbdcff; border-radius:12px; background:linear-gradient(180deg,#f8fbff 0%,#fff 100%); text-align:center; }
     .criterion-box::before { content:none; }
@@ -1234,12 +1234,14 @@
         const cTrend = createCriterionBox("المرحلة الثانية", "شروط الاتجاه السبعة الإلزامية 7/7", "trend");
         const cVcp = createCriterionBox("VCP", "نموذج الانكماش ونقطة الاختراق", "vcp");
         const cPullback = createCriterionBox("Pullback", "نموذج التراجع واستعادة الاتجاه", "pullback");
+        const cMarket = createCriterionBox("السوق العام", "اتجاه السوق والمؤشرات العامة", "market");
 
         criteriaRow.setAttribute("aria-label", "مراحل التحليل المستمر");
         criteriaRow.appendChild(cStage1.box);
         criteriaRow.appendChild(cTrend.box);
         criteriaRow.appendChild(cVcp.box);
         criteriaRow.appendChild(cPullback.box);
+        criteriaRow.appendChild(cMarket.box);
 
         const footer = document.createElement("div");
         footer.className = "entry-footer";
@@ -1283,6 +1285,7 @@
           cTrendBadge: cTrend.badge,
           cVcpBadge: cVcp.badge,
           cPullbackBadge: cPullback.badge,
+          cMarketBadge: cMarket.badge,
           diagnosticBox,
           diagnosticSummary,
           diagnosticDetails,
@@ -1456,6 +1459,14 @@
         const pBadgeTxt = pullbackOk ? "اكتمل ✓" : pullbackEvaluated ? (item.diagnostic_only ? "لم يجتز" : (item.pullback_label ? translateDiagnosticText(item.pullback_label) : "قيد الانتظار")) : "بانتظار المراحل السابقة";
         if (refs.cPullbackBadge.className !== pBadgeCls) refs.cPullbackBadge.className = pBadgeCls;
         if (refs.cPullbackBadge.textContent !== pBadgeTxt) refs.cPullbackBadge.textContent = pBadgeTxt;
+
+        const market = item.market_filter || {};
+        const marketRegime = String(market.regime || "UNKNOWN").toUpperCase();
+        const marketLabels = { BULLISH: "صاعد", BEARISH: "هابط", SIDEWAYS: "عرضي", UNKNOWN: "غير متاح" };
+        const marketBadgeClass = marketRegime === "BULLISH" ? "ok" : marketRegime === "BEARISH" ? "no" : marketRegime === "SIDEWAYS" ? "wait" : "diagnostic";
+        const marketBadgeText = marketLabels[marketRegime] || "غير متاح";
+        refs.cMarketBadge.className = `mini-badge ${marketBadgeClass}`;
+        refs.cMarketBadge.textContent = marketBadgeText;
 
         const diagnosticReasons = [
           ["المرحلة الأولى: الإهمال/التماسك", item.stage1_reason],
