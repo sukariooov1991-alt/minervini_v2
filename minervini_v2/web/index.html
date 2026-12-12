@@ -1133,6 +1133,41 @@
       .card-header-grid .header-delete-btn { width: 16px; min-width: 16px; font-size: .6rem; }
     }
 
+
+    /* Clear visual result on the whole panel, not only its small status label. */
+    .criterion-box[data-result="passed"] {
+      border-color: var(--accent-green-border);
+      background: var(--accent-green-soft);
+      box-shadow: inset 3px 0 0 var(--accent-green-text);
+    }
+    .criterion-box[data-result="failed"] {
+      border-color: var(--accent-red-border);
+      background: var(--accent-red-soft);
+      box-shadow: inset 3px 0 0 var(--accent-red-text);
+    }
+    .criterion-box[data-result="pending"] {
+      border-color: var(--accent-amber-border);
+      background: var(--accent-amber-soft);
+      box-shadow: inset 3px 0 0 var(--accent-amber-text);
+    }
+    .criterion-box[data-result="unknown"] {
+      border-color: var(--border-soft);
+      background: var(--bg-card-soft);
+      box-shadow: inset 3px 0 0 var(--text-muted);
+    }
+    .criterion-box[data-result="passed"] .criterion-number {
+      background: var(--accent-green-text);
+      color: #fff;
+    }
+    .criterion-box[data-result="failed"] .criterion-number {
+      background: var(--accent-red-text);
+      color: #fff;
+    }
+    .criterion-box[data-result="pending"] .criterion-number {
+      background: var(--accent-amber-text);
+      color: #fff;
+    }
+
   </style>
 </head>
 <body>
@@ -1545,6 +1580,11 @@
           vVal,
           vLbl,
           statusPill,
+          cStage1Box: cStage1.box,
+          cTrendBox: cTrend.box,
+          cVcpBox: cVcp.box,
+          cPullbackBox: cPullback.box,
+          cMarketBox: cMarket.box,
           cStage1Badge: cStage1.badge,
           cTrendBadge: cTrend.badge,
           cVcpBadge: cVcp.badge,
@@ -1698,6 +1738,7 @@
         const stage1BadgeTxt = stage1Ok ? "قاعدة Stage 1 مؤكدة ✓" : stage1Watch ? "قاعدة Stage 1 قيد المراقبة" : stage1Evaluated ? (item.stage1_label ? translateDiagnosticText(item.stage1_label) : "لم تجتز") : "بيانات Stage 1 غير كافية";
         if (refs.cStage1Badge.className !== stage1BadgeCls) refs.cStage1Badge.className = stage1BadgeCls;
         if (refs.cStage1Badge.textContent !== stage1BadgeTxt) refs.cStage1Badge.textContent = stage1BadgeTxt;
+        refs.cStage1Box.dataset.result = stage1Ok ? "passed" : stage1Watch ? "pending" : stage1Evaluated ? "failed" : "unknown";
 
         const stage2Ok = item.stage2_ok === true;
         const stage2Checks = Object.values(item.stage2_conditions || {});
@@ -1710,6 +1751,7 @@
         const tBadgeTxt = stage2Evaluated && trendHasCriteria ? `${trendPassedCount}/${trendTotalCount} — ${stage2Ok ? "اجتاز ✓" : "لم يجتز"}` : stage2Evaluated ? "بيانات غير كافية" : trendWaitingText;
         if (refs.cTrendBadge.className !== tBadgeCls) refs.cTrendBadge.className = tBadgeCls;
         if (refs.cTrendBadge.textContent !== tBadgeTxt) refs.cTrendBadge.textContent = tBadgeTxt;
+        refs.cTrendBox.dataset.result = stage2Ok ? "passed" : stage2Evaluated && trendHasCriteria ? "failed" : "pending";
 
         const vcpOk = item.vcp_ok === true || item.setup_path === "VCP_PATH";
         const vcpEvaluated = item.vcp_evaluated === true;
@@ -1717,6 +1759,7 @@
         const vBadgeTxt = vcpOk ? "تحقق ✓" : vcpEvaluated ? (item.vcp_label ? translateDiagnosticText(item.vcp_label) : "لم يتحقق") : "بانتظار المراحل السابقة";
         if (refs.cVcpBadge.className !== vBadgeCls) refs.cVcpBadge.className = vBadgeCls;
         if (refs.cVcpBadge.textContent !== vBadgeTxt) refs.cVcpBadge.textContent = vBadgeTxt;
+        refs.cVcpBox.dataset.result = vcpOk ? "passed" : vcpEvaluated && !item.diagnostic_only ? "pending" : vcpEvaluated ? "failed" : "pending";
 
         const pullbackOk = item.pullback_ok === true || item.setup_path === "PULLBACK_PATH";
         const pullbackEvaluated = item.pullback_evaluated === true;
@@ -1724,6 +1767,7 @@
         const pBadgeTxt = pullbackOk ? "اكتمل ✓" : pullbackEvaluated ? (item.diagnostic_only ? "لم يجتز" : (item.pullback_label ? translateDiagnosticText(item.pullback_label) : "قيد الانتظار")) : "بانتظار المراحل السابقة";
         if (refs.cPullbackBadge.className !== pBadgeCls) refs.cPullbackBadge.className = pBadgeCls;
         if (refs.cPullbackBadge.textContent !== pBadgeTxt) refs.cPullbackBadge.textContent = pBadgeTxt;
+        refs.cPullbackBox.dataset.result = pullbackOk ? "passed" : pullbackEvaluated && item.diagnostic_only ? "failed" : "pending";
 
         const market = item.market_filter || {};
         const marketRegime = String(market.regime || "UNKNOWN").toUpperCase();
@@ -1739,6 +1783,7 @@
           : (marketLabels[marketRegime] || "غير متاح");
         refs.cMarketBadge.className = `mini-badge ${marketBadgeClass}`;
         refs.cMarketBadge.textContent = marketBadgeText;
+        refs.cMarketBox.dataset.result = marketIsStale || marketRegime === "UNKNOWN" ? "unknown" : marketRegime === "BULLISH" ? "passed" : marketRegime === "BEARISH" ? "failed" : "pending";
 
         const setDetails = (list, entries) => {
           list.replaceChildren();
