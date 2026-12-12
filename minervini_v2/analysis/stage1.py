@@ -568,11 +568,11 @@ if __name__ == "__main__":
         "a daily OHLCV DataFrame. See module docstring for assumptions."
     )
 
-// ---------------------------------------------------------------------------
-// Application compatibility layer
-// ---------------------------------------------------------------------------
-// The quantitative analyzer above is the source of truth. These adapters retain
-// the established Stage 1 API expected by pipeline.py, stage2.py, and the UI.
+# ---------------------------------------------------------------------------
+# Application compatibility layer
+# ---------------------------------------------------------------------------
+# The quantitative analyzer above is the source of truth. These adapters retain
+# the established Stage 1 API expected by pipeline.py, stage2.py, and the UI.
 
 from datetime import timedelta
 from minervini_v2.data.market_time import (
