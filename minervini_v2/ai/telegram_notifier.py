@@ -33,13 +33,6 @@ def build_candidate_message(symbol: str, result: dict, audit: dict | None = None
         if stage == "READY_FOR_LIVE_MONITORING"
         else "MINERVINI V2 — مرشح قيد المراقبة"
     )
-    trend_score = trend.get("score_text")
-    if not trend_score:
-        trend_score = (
-            f"{trend['score']}/7"
-            if trend.get("score") is not None
-            else "غير متاح"
-        )
     stage2_label = (
         "اجتاز"
         if stage2.get("passed")
@@ -54,7 +47,6 @@ def build_candidate_message(symbol: str, result: dict, audit: dict | None = None
         f"المسار: {setup_path}",
         f"Stage 1 — سياق المرحلة الأولى: {'متاح للمراجعة الوصفية' if stage1.get('available') else 'بيانات غير كافية'}",
         f"Stage 2 — الصعود: {stage2_label}",
-        f"Trend Template: {trend_score}",
         f"VCP: {vcp.get('pattern_state', 'غير متاح')}",
         f"Pullback: {'نشط' if pullback.get('pullback_active') else 'غير نشط'}",
         f"مراجعة Gemini: {audit_status}",
