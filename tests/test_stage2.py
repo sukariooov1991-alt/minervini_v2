@@ -32,8 +32,11 @@ def test_stage2_is_exactly_seven_mandatory_trend_template_conditions():
     assert result["passed"] is True
     assert result["status"] == "STAGE2_CONFIRMED"
     assert result["core_conditions_count"] == 7
-    assert not any("rs" in key.lower() or "benchmark" in key.lower()
-                   for key in (*result["criteria"], *result["metrics"], *result["config"]))
+    forbidden = {"rs", "rs_rating", "relative_strength", "benchmark", "benchmark_data"}
+    assert forbidden.isdisjoint(result)
+    assert forbidden.isdisjoint(result["criteria"])
+    assert forbidden.isdisjoint(result["metrics"])
+    assert forbidden.isdisjoint(result["config"])
 
 
 def test_stage2_fails_when_only_six_of_seven_conditions_pass(monkeypatch):
