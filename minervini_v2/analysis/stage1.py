@@ -77,7 +77,7 @@ class Stage1Config:
     maximum_ma40_slope_pct: float = 6.0
     ma_slope_lookback_weeks: int = 13
 
-    # Contraction ratios: recent 4 weeks / preceding 13 weeks within the base
+    # Contraction ratios: final 4 base weeks / 13 completed weeks before the base
     atr_period: int = 14
     maximum_atr_ratio: float = 0.90
     maximum_weekly_range_ratio: float = 0.90
