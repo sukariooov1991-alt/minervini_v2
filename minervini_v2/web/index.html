@@ -842,6 +842,121 @@
       .trade-val, .trade-val.zone, .trade-val.target { font-size: .6rem; }
     }
 
+
+    /* Final mobile card layout: five compact header tiles stay on one row. */
+    .card-header-grid {
+      direction: rtl;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 4px;
+      align-items: stretch;
+    }
+    .card-header-grid > .header-metric {
+      min-width: 0;
+      min-height: 44px;
+      padding: 4px 2px;
+      gap: 2px;
+    }
+    .card-header-grid .status-col {
+      grid-column: auto;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      gap: 2px;
+      padding: 4px 2px;
+      border-top: 0;
+      min-width: 0;
+    }
+    .card-header-grid .status-actions {
+      width: 100%;
+      min-width: 0;
+      justify-content: center;
+      overflow: hidden;
+    }
+    .card-header-grid .status-col .confirm-pill {
+      display: block;
+      max-width: 100%;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      font-size: .46rem;
+      line-height: 1.2;
+      padding: 2px 3px;
+    }
+    .card-header-grid .col-label { font-size: .49rem; }
+    .card-header-grid .symbol-code,
+    .card-header-grid .price-value,
+    .card-header-grid .vol-value { font-size: .62rem; }
+    .card-header-grid .delete-metric { justify-content: center; }
+    .card-header-grid .header-delete-btn {
+      width: 21px;
+      height: 21px;
+      min-width: 21px;
+      font-size: .68rem;
+    }
+
+    /* Reduce the five strategy panels while preserving the 2x2 + market order. */
+    .criteria-row {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      grid-auto-rows: minmax(94px, auto);
+      gap: 6px;
+    }
+    .criterion-box {
+      min-height: 94px;
+      padding: 6px 4px;
+      grid-template-rows: minmax(30px, 1fr) auto auto;
+      gap: 4px;
+      border-radius: 9px;
+    }
+    .criterion-head { min-height: 32px; gap: 2px; }
+    .criterion-title {
+      min-height: 1.8em;
+      font-size: .64rem;
+      line-height: 1.2;
+    }
+    .criterion-sub {
+      font-size: .49rem;
+      line-height: 1.15;
+    }
+    .criterion-box .mini-badge {
+      min-width: 0;
+      max-width: 100%;
+      padding: 3px 4px;
+      font-size: .53rem;
+      line-height: 1.1;
+    }
+    .criterion-details { margin-top: 0; }
+    .criterion-details summary {
+      min-height: 23px;
+      padding: 2px 7px;
+      font-size: .57rem;
+    }
+    .criterion-box[data-kind="market"] {
+      grid-column: 1 / -1;
+      min-height: 62px;
+      padding: 6px 9px;
+      grid-template-columns: minmax(0, 1fr) auto;
+      grid-template-rows: 1fr auto;
+    }
+    .criterion-box[data-kind="market"] .criterion-head { min-height: 0; }
+    .criterion-box[data-kind="market"] .criterion-title { min-height: 0; }
+
+    @media (max-width: 370px) {
+      .card-header-grid { gap: 3px; }
+      .card-header-grid > .header-metric { min-height: 41px; padding: 3px 1px; }
+      .card-header-grid .col-label { font-size: .44rem; }
+      .card-header-grid .symbol-code,
+      .card-header-grid .price-value,
+      .card-header-grid .vol-value { font-size: .56rem; }
+      .card-header-grid .status-col .confirm-pill { font-size: .41rem; }
+      .card-header-grid .header-delete-btn { width: 19px; height: 19px; min-width: 19px; }
+      .criteria-row { grid-auto-rows: minmax(88px, auto); gap: 5px; }
+      .criterion-box { min-height: 88px; padding: 5px 3px; }
+      .criterion-title { font-size: .6rem; }
+      .criterion-sub { font-size: .46rem; }
+      .criterion-box .mini-badge { font-size: .5rem; }
+      .criterion-box[data-kind="market"] { min-height: 58px; }
+    }
+
   </style>
 </head>
 <body>
