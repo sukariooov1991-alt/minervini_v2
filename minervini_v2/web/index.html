@@ -587,7 +587,7 @@
     .delete-btn { width: 23px; height: 23px; border-radius: 7px; }
     .status-actions { gap: 3px; }
 
-    /* Five compact criteria: two per row; the fifth spans the full row. */
+    /* Four compact criteria: two per row on narrow screens. */
     .criteria-row {
       grid-template-columns: repeat(2, minmax(0, 1fr));
       gap: 5px;
@@ -601,7 +601,6 @@
       gap: 1px;
       background: #f8faff;
     }
-    .criterion-box:nth-child(5) { grid-column: 1 / -1; }
     .criterion-head { gap: 0; }
     .criterion-title { font-size: .5rem; line-height: 1; }
     .criterion-sub { font-size: .4rem; line-height: 1; }
@@ -671,9 +670,9 @@
     }
 
   
-    /* Approved five-panel stock-card layout. */
+    /* Four-panel stock-card layout: Stage 1, Stage 2/Trend Template, VCP, Pullback. */
     .main-content { max-width: 1120px; width: 100%; margin-inline: auto; }
-    .criteria-row { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:8px; padding:9px; border:1px solid var(--border-soft); border-radius:12px; background:#fff; }
+    .criteria-row { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px; padding:9px; border:1px solid var(--border-soft); border-radius:12px; background:#fff; }
     .criteria-row::before { content:none; }
     .criterion-box { display:flex; flex-direction:column; align-items:center; justify-content:flex-start; gap:9px; min-width:0; min-height:154px; padding:13px 8px 10px; border:1px solid #cbdcff; border-radius:12px; background:linear-gradient(180deg,#f8fbff 0%,#fff 100%); text-align:center; }
     .criterion-box::before { content:none; }
@@ -682,7 +681,7 @@
     .criterion-sub { color:var(--text-dim); font-size:.68rem; line-height:1.3; white-space:normal; overflow:visible; text-overflow:clip; }
     .criterion-box .mini-badge { flex:0 0 auto; min-width:82px; padding:7px 10px; border-radius:999px; font-size:.76rem; font-weight:800; line-height:1.25; }
     .criterion-box[data-kind="stage1"] { background:linear-gradient(180deg,#f5f8ff 0%,#fff 100%); }
-    .criterion-box[data-kind="stage2"] { background:linear-gradient(180deg,#f4fbf6 0%,#fff 100%); border-color:#c9e8d2; }
+    .criterion-box[data-kind="trend"] { background:linear-gradient(180deg,#f4fbf6 0%,#fff 100%); border-color:#c9e8d2; }
     @media(max-width:760px) {
       .main-content { max-width:560px; }
       .criteria-row { grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; }
