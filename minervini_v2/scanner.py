@@ -15,9 +15,9 @@ from minervini_v2.analysis import (
     evaluate_stock,
     create_live_monitor,
     calculate_entry_alert,
+    check_trend_template,
 )
 from minervini_v2.analysis.entry_alerts import _merge_live_bar
-from minervini_v2.analysis.trend_template import check_trend_template
 from minervini_v2.data import (
     sync_symbol,
     LongbridgeLiveProvider,
