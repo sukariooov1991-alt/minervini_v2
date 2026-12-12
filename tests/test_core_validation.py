@@ -1965,3 +1965,22 @@ def test_optional_stage_diagnostics_cannot_hide_stage2_on_unexpected_errors(monk
     assert result["institutional_accumulation"]["status"] == "DIAGNOSTIC_ERROR"
     assert result["vcp"]["pattern_state"] == "DIAGNOSTIC_ERROR"
     assert result["pullback"]["diagnostic_error"] == "Pullback diagnostic crashed"
+
+
+def test_market_filter_diagnostic_exception_does_not_block_scanner(monkeypatch):
+    import minervini_v2.analysis.market_filter as market_filter
+
+    scanner = MinerviniScanner()
+    try:
+        scanner.index_df = _ohlcv(pd.Series([100.0 + i * 0.1 for i in range(300)]))
+        monkeypatch.setattr(
+            market_filter, "check_market_regime",
+            lambda *_a, **_k: (_ for _ in ()).throw(RuntimeError("index calculation failed")),
+        )
+        status = scanner.refresh_market_filter()
+        assert status["market_favorable"] is False
+        assert status["warning_only"] is True
+        assert status["data_error"] == "index calculation failed"
+        assert any("stock qualification continues" in reason for reason in status["reasons"])
+    finally:
+        scanner.close()
