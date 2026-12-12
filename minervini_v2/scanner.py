@@ -296,20 +296,6 @@ class _WaitingCandidateMonitor:
             kwargs.get("session")
             or session_for_time(local_stamp.to_pydatetime())
         ).upper()
-        reset_base = (
-            self.current_session_date is not None
-            and (
-                session_date != self.current_session_date
-                or (
-                    market_session == "REGULAR"
-                    and self.current_session != "REGULAR"
-                )
-                or (
-                    market_session == "AFTER_HOURS"
-                    and self.current_session == "REGULAR"
-                )
-            )
-        )
         if self.daily_refresh_future is not None and self.daily_refresh_future.done():
             completed_future = self.daily_refresh_future
             self.daily_refresh_future = None
@@ -343,12 +329,6 @@ class _WaitingCandidateMonitor:
                     "LIVE_MONITOR_COMPLETED_DAILY_REFRESH_FAILED | symbol=%s",
                     self.symbol,
                 )
-
-        if reset_base:
-            # Rebuild the entry model when the exchange session rolls over.
-            # The base dataframe remains the last completed daily history.
-            self.entry_monitor = None
-            self.entry_monitor_kwargs = None
 
         # Avoid requesting Yahoo's just-finished candle during the overnight
         # window, when its daily bar may not yet be published. Refresh once at
