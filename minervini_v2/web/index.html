@@ -670,7 +670,7 @@
     }
 
   
-    /* Four-panel stock-card layout: Stage 1, Stage 2/Trend Template, VCP, Pullback. */
+    /* Four-panel stock-card layout: Stage 1, Stage 2/Stage 2, VCP, Pullback. */
     .main-content { max-width: 1120px; width: 100%; margin-inline: auto; }
     .criteria-row { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px; padding:9px; border:1px solid var(--border-soft); border-radius:12px; background:#fff; }
     .criteria-row::before { content:none; }
@@ -1231,7 +1231,7 @@
         criteriaRow.className = "criteria-row";
 
         const cStage1 = createCriterionBox("المرحلة الأولى: الإهمال/التماسك", "سياق الحركة الجانبية حول المتوسطات والحجم", "stage1");
-        const cTrend = createCriterionBox("المرحلة الثانية — Trend Template", "البوابة الوحيدة: الشروط السبعة 7/7", "trend");
+        const cTrend = createCriterionBox("المرحلة الثانية — Stage 2", "البوابة الوحيدة: الشروط السبعة 7/7", "trend");
         const cVcp = createCriterionBox("نموذج الانكماش VCP", "نموذج الدخول الأول", "vcp");
         const cPullback = createCriterionBox("نموذج التراجع Pullback", "نموذج الدخول الثاني", "pullback");
 
@@ -1313,8 +1313,8 @@
           [/Core Stage 1 conditions pass; supporting base quality warrants monitoring\./gi, "اجتازت القاعدة الشروط الأساسية، لكن جودة القاعدة المساندة تستدعي المتابعة."],
           [/Core gates pass, but the quantitative base-quality score is below the watch threshold\./gi, "اجتازت القاعدة الشروط الأساسية، لكن درجة الجودة أقل من حد المراقبة."],
           [/Failed core condition\(s\): (.+)\./gi, "لم تجتز شروط المرحلة الأولى الأساسية: $1."],
-          [/All seven mandatory Trend Template conditions passed\./gi, "اجتازت الشروط السبعة الإلزامية لقالب الاتجاه."],
-          [/Trend Template failed: (.+)\./gi, "لم يجتز السهم شروط قالب الاتجاه: $1."],
+          [/All seven mandatory Stage 2 conditions passed\./gi, "اجتازت الشروط السبعة الإلزامية لقالب الاتجاه."],
+          [/Stage 2 failed: (.+)\./gi, "لم يجتز السهم شروط قالب الاتجاه: $1."],
           [/Stage 1 is qualitative: review sideways price action around the 200-day or 40-week average and volume versus the preceding Stage 4 decline\. The source supplies no numeric pass threshold\./gi, "المرحلة الأولى وصفية: تُراجع حركة السعر الجانبية حول متوسط 200 يوم أو 40 أسبوعاً، وحجم التداول مقارنة بمرحلة الهبوط السابقة. لا يحدد المصدر حدّاً رقمياً للنجاح."],
           [/Base meets the operational sideways, MA200-proximity, and volume-contraction tests\./gi, "اجتازت القاعدة اختبارات الحركة الجانبية والقرب من متوسط 200 يوم وانكماش الحجم وفق العتبات التشغيلية."],
           [/One or more operational Stage 1 consolidation tests did not pass\./gi, "لم يجتز السهم واحداً أو أكثر من اختبارات التماسك التشغيلية للمرحلة الأولى."],
@@ -1322,10 +1322,10 @@
           [/At least 252 daily bars and 26 completed weekly bars are required\./gi, "يلزم توفر 252 شمعة يومية و26 أسبوعاً مكتملاً على الأقل لتصنيف المرحلة الثانية."],
           [/All transition criteria, Stage 2 price\/trend\/volume characteristics, and the 25% prior advance are required for this operational Stage 2 classification\./gi, "يتطلب تصنيف المرحلة الثانية تحقق معايير الانتقال وخصائص السعر والاتجاه والحجم، وصعوداً سابقاً لا يقل عن 25% من قاع 52 أسبوعاً."],
           [/At least one Stage 2 transition or advancing-stage characteristic is not satisfied\./gi, "لم يتحقق واحد أو أكثر من معايير الانتقال أو خصائص مرحلة الصعود الثانية."],
-          [/Moving-average criteria are evaluated once by Trend Template 7\/7; higher-high\/higher-low sequences and volume evidence remain diagnostic\./gi, "تُقيّم معايير المتوسطات مرة واحدة عبر شروط الاتجاه السبعة؛ أما تسلسل القمم والقيعان الأعلى وأدلة الحجم فتبقى تشخيصية."],
+          [/Moving-average criteria are evaluated once by Stage 2 7\/7; higher-high\/higher-low sequences and volume evidence remain diagnostic\./gi, "تُقيّم معايير المتوسطات مرة واحدة عبر شروط الاتجاه السبعة؛ أما تسلسل القمم والقيعان الأعلى وأدلة الحجم فتبقى تشخيصية."],
           [/VCP is not fully confirmed; unmet conditions:/gi, "لم يكتمل نموذج VCP؛ الشروط غير المتحققة:"],
           [/Two to six progressively shallower contractions, declining volume during the contractions, price above SMA50, and a pivot breakout with expanding volume were confirmed\./gi, "تأكدت انكماشات متتابعة من اثنين إلى ستة بعمق متناقص وحجم متراجع، ثم اختراق نقطة الارتكاز بحجم متزايد مع بقاء السعر أعلى متوسط 50."],
-          [/Trend Template score is (\d+)\/(\d+); all seven existing criteria are required\./gi, "نتيجة شروط الاتجاه الصاعد: $1 من $2."],
+          [/Stage 2 score is (\d+)\/(\d+); all seven existing criteria are required\./gi, "نتيجة شروط الاتجاه الصاعد: $1 من $2."],
           [/pullback depth is outside 3%-12%/gi, "عمق التراجع خارج النطاق المطلوب (3% إلى 12%)."],
           [/price did not test EMA21\/SMA50 support while holding near SMA50/gi, "السعر لم يختبر دعم المتوسط المتحرك 21 أو 50 مع بقائه قريباً من متوسط 50."],
           [/pullback volume did not contract below 85% of baseline/gi, "لم ينخفض متوسط حجم التداول أثناء التراجع إلى أقل من 85% من متوسطه المرجعي."],
@@ -1393,7 +1393,7 @@
         text = text
           .replaceAll("Stage 1", "مرحلة الإهمال والتماسك")
           .replaceAll("Stage 2", "مرحلة الصعود")
-          .replaceAll("Trend Template", "شروط الاتجاه الصاعد")
+          .replaceAll("Stage 2", "شروط الاتجاه الصاعد")
           .replaceAll("Pullback", "التراجع")
           .replaceAll("VCP", "الانكماش السعري");
         // Do not expose raw English internals if a new diagnostic is added later.
@@ -1431,15 +1431,15 @@
         if (refs.cStage1Badge.className !== stage1BadgeCls) refs.cStage1Badge.className = stage1BadgeCls;
         if (refs.cStage1Badge.textContent !== stage1BadgeTxt) refs.cStage1Badge.textContent = stage1BadgeTxt;
 
-        const trendOk = item.trend_ok === true;
-        const trendChecks = Object.values(item.trend_criteria || {});
-        const trendPassedCount = trendChecks.filter(value => value === true).length;
-        const trendTotalCount = trendChecks.length || 7;
-        const trendEvaluated = item.trend_evaluated === true;
-        const trendHasCriteria = trendChecks.length === 7;
-        const tBadgeCls = `mini-badge ${trendOk ? "ok" : trendEvaluated && trendHasCriteria ? "no" : "wait"}`;
+        const stage2Ok = item.stage2_ok === true;
+        const stage2Checks = Object.values(item.stage2_conditions || {});
+        const trendPassedCount = stage2Checks.filter(value => value === true).length;
+        const trendTotalCount = stage2Checks.length || 7;
+        const stage2Evaluated = item.stage2_evaluated === true;
+        const trendHasCriteria = stage2Checks.length === 7;
+        const tBadgeCls = `mini-badge ${stage2Ok ? "ok" : stage2Evaluated && trendHasCriteria ? "no" : "wait"}`;
         const trendWaitingText = "بانتظار نتيجة شروط الاتجاه الصاعد";
-        const tBadgeTxt = trendEvaluated && trendHasCriteria ? `${trendPassedCount}/${trendTotalCount} — ${trendOk ? "اجتاز ✓" : "لم يجتز"}` : trendEvaluated ? "بيانات غير كافية" : trendWaitingText;
+        const tBadgeTxt = stage2Evaluated && trendHasCriteria ? `${trendPassedCount}/${trendTotalCount} — ${stage2Ok ? "اجتاز ✓" : "لم يجتز"}` : stage2Evaluated ? "بيانات غير كافية" : trendWaitingText;
         if (refs.cTrendBadge.className !== tBadgeCls) refs.cTrendBadge.className = tBadgeCls;
         if (refs.cTrendBadge.textContent !== tBadgeTxt) refs.cTrendBadge.textContent = tBadgeTxt;
 
@@ -1459,7 +1459,7 @@
 
         const diagnosticReasons = [
           ["المرحلة الأولى: الإهمال/التماسك", item.stage1_reason],
-          ["المرحلة الثانية — Trend Template", item.trend_reason || item.stage2_reason],
+          ["المرحلة الثانية — Stage 2", item.stage2_reason || item.stage2_reason],
           ["VCP", item.vcp_reason],
           ["Pullback", item.pullback_reason]
         ].filter(([, reason]) => reason);
@@ -1492,7 +1492,7 @@
           diagnosticChecks.push("ميل MA200 خلال " + stage2Metrics.ma200_slope_lookback_sessions + " جلسة: " + stage2Metrics.ma200_slope_pct + "%");
           diagnosticChecks.push("المسافة من قاع / قمة 52 أسبوعاً: +" + stage2Metrics.percent_above_52w_low + "% / -" + stage2Metrics.percent_below_52w_high + "%");
         }
-        appendChecks("المرحلة الثانية — الشروط السبعة", item.stage2_conditions || item.trend_criteria);
+        appendChecks("المرحلة الثانية — الشروط السبعة", item.stage2_conditions || item.stage2_conditions);
         appendChecks("الانكماش السعري", item.vcp_conditions);
         appendChecks("التراجع", item.pullback_diagnostics);
         const freshnessNotice = item.data_stale && item.data_freshness_message
@@ -1529,10 +1529,10 @@
       // displayed on the card but must never demote an otherwise valid setup.
       function cardPriority(item) {
         if (!item || typeof item !== "object") return 0;
-        const trendOk = item.trend_ok !== false;
+        const stage2Ok = item.stage2_ok !== false;
         const vcpOk = item.vcp_ok === true || item.setup_path === "VCP_PATH";
         const pullbackOk = item.pullback_ok === true || item.setup_path === "PULLBACK_PATH";
-        if (!trendOk) return 0;
+        if (!stage2Ok) return 0;
         if (vcpOk && pullbackOk) return 3;
         if (vcpOk || pullbackOk) return 2;
         return 1;
