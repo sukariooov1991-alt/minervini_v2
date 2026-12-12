@@ -1031,7 +1031,7 @@ class MinerviniScanner:
                 "vcp_ok": False,
                 "pullback_ok": False,
                 "stage1_label": "غير متاح",
-            "trend_label": "متوافق ✓" if trend_ok else "بيانات غير كافية" if trend.get("status") == "INSUFFICIENT_DATA" else (trend.get("score_text") or "غير مكتمل"),
+                "trend_label": "غير متاح",
                 "vcp_label": "غير متاح",
                 "pullback_label": "غير متاح",
                 "stop_loss": None,
