@@ -2245,3 +2245,15 @@ def test_card_marks_insufficient_stage2_history_as_evaluated():
         assert card["stage2_label"] == "بيانات غير كافية لتصنيف Stage 2"
     finally:
         scanner.close()
+
+
+def test_vcp_above_pivot_without_volume_confirmation_stays_waiting():
+    frame = _vcp_contraction_fixture(breakout=True)
+    frame.iloc[-1, frame.columns.get_loc("volume")] = 1.0
+    result = analyze_vcp(frame, allow_breakout=True)
+    assert result["breakout"]["close_above_pivot"] is True
+    assert result["breakout"]["volume_expanding_vs_reference"] is False
+    assert result["breakout"]["confirmed"] is False
+    assert result["pattern_state"] == "VCP_WAITING_BREAKOUT"
+    assert "volume confirmation is still missing" in result["reason"]
+    assert vcp_path_passed(result) is False
