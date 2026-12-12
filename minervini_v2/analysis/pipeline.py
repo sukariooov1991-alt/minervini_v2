@@ -113,11 +113,23 @@ def evaluate_stock(
     # Stage 1 is numerically classified using documented operational proxies;
     # its result is diagnostic and never gates Stage 2 or card visibility.
     stage_started = time.perf_counter()
-    stage1 = (
-        dict(stage1_override)
-        if stage1_override is not None
-        else evaluate_stage1_accumulation(stock_df)
-    )
+    try:
+        stage1 = (
+            dict(stage1_override)
+            if stage1_override is not None
+            else evaluate_stage1_accumulation(stock_df)
+        )
+    except Exception as exc:
+        # Stage 1 is diagnostic context only. Its failure must never suppress
+        # the mandatory Stage 2 evaluation or hide the requested stock card.
+        logger.exception("STAGE1_DIAGNOSTIC_FAILED | symbol=%s", symbol)
+        stage1 = {
+            "available": False,
+            "passed": None,
+            "status": "DIAGNOSTIC_ERROR",
+            "qualification_role": "diagnostic_only",
+            "reason": str(exc),
+        }
     result["stage1"] = stage1
     logger.info(
         "STAGE1_MINERVINI_CONTEXT | symbol=%s | available=%s | status=%s | elapsed_seconds=%.3f",
@@ -267,7 +279,18 @@ def evaluate_stock(
 
     # The general market filter remains contextual and warning-only; it is
     # not inserted as a stock qualification stage.
-    market = check_market_regime(index_df, breadth_pct=breadth_pct)
+    try:
+        market = check_market_regime(index_df, breadth_pct=breadth_pct)
+    except Exception as exc:
+        # Market context is warning-only; an index/breadth error cannot revoke
+        # an otherwise confirmed VCP or Pullback setup.
+        logger.exception("MARKET_CONTEXT_DIAGNOSTIC_FAILED | symbol=%s", symbol)
+        market = {
+            "market_favorable": False,
+            "available": False,
+            "data_error": str(exc),
+            "reasons": ["Market context unavailable; stock qualification is unchanged."],
+        }
     result["market_filter"] = market
     if result["stage"] == "READY_FOR_LIVE_MONITORING":
         result["market_warning"] = not market.get("market_favorable", False)
