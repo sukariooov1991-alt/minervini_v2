@@ -48,14 +48,14 @@ def build_candidate_message(symbol: str, result: dict, audit: dict | None = None
         f"الحالة: {stage}",
         f"المسار: {setup_path}",
         f"Stage 1 — سياق المرحلة الأولى: {'متاح للمراجعة الوصفية' if stage1.get('available') else 'بيانات غير كافية'}",
-        f"Stage 2 — Trend Template: {stage2_label} ({stage2_score})",
+        f"Stage 2: {stage2_label} ({stage2_score})",
         f"VCP: {vcp.get('pattern_state', 'غير متاح')}",
         f"Pullback: {'نشط' if pullback.get('pullback_active') else 'غير نشط'}",
         f"مراجعة Gemini: {audit_status}",
     ]
     if audit.get("scope"):
         lines.append(
-            "نطاق Gemini: Trend Template وVCP وPullback فقط؛ "
+            "نطاق Gemini: Stage 2 وVCP وPullback فقط؛ "
             "Stage 1 وStage 2 لم تتم مراجعتهما مستقلاً."
         )
     discrepancies = audit.get("discrepancies") or []
