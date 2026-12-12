@@ -1195,7 +1195,7 @@ class MinerviniScanner:
             "stage1_proxy_thresholds": stage1.get("proxy_thresholds") or {},
             "stage1_accumulation": stage1.get("institutional_accumulation") or {},
             "stage2_ok": stage2.get("passed") is True,
-            "stage2_evaluated": stage2.get("score") is not None,
+            "stage2_evaluated": (stage2.get("score") is not None or stage2.get("status") == "INSUFFICIENT_DATA"),
             "stage2_label": (
                 "مرحلة الصعود مؤكدة ✓" if stage2.get("passed") is True
                 else "بيانات غير كافية لتصنيف Stage 2" if stage2.get("status") == "INSUFFICIENT_DATA"
