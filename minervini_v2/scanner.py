@@ -1061,7 +1061,6 @@ class MinerviniScanner:
         )
         stage1 = item.get("stage1") or {}
         stage2 = item.get("stage2") or {}
-        trend = item.get("stage2") or {}
         vcp = item.get("vcp") or {}
         pullback = item.get("pullback") or {}
 
@@ -1090,8 +1089,8 @@ class MinerviniScanner:
                     if volume is None:
                         volume = reference_volume
 
-        if price is None and not latest_alert and trend.get("price") is not None:
-            price = float(trend["price"])
+        if price is None and not latest_alert and (stage2.get("metrics") or {}).get("price") is not None:
+            price = float((stage2.get("metrics") or {})["price"])
 
         alert_preview = item.get("entry_preview")
         entry_kwargs = _build_entry_kwargs(item)
@@ -1117,7 +1116,6 @@ class MinerviniScanner:
                 item["entry_preview_calculated"] = True
 
         alert_data = latest_alert or alert_preview or {}
-        stage2_ok = bool(trend.get("passed"))
         retained_setup_path = item.get("retained_setup_path")
         vcp_ok = (
             item.get("setup_path") == "VCP_PATH"
