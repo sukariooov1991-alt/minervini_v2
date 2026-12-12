@@ -85,7 +85,7 @@ def evaluate_stock(
     completed_history_df: Optional[pd.DataFrame] = None,
     allow_completed_signal_confirmation: Optional[bool] = None,
 ) -> Dict[str, Any]:
-    """Evaluate Stage 1 as context, then Stage 2, followed by VCP/Pullback."""
+    """Evaluate Stage 1, Stage 2, VCP, Pullback and market context independently."""
     result = {
         "symbol": symbol,
         "stage": "UNKNOWN",
