@@ -1178,8 +1178,10 @@ class MinerviniScanner:
             "live_monitor_error": item.get("live_monitor_error"),
             "stage1_ok": stage1.get("passed") is True,
             "stage1_evaluated": stage1.get("passed") is not None,
+            "stage1_status": stage1.get("status"),
             "stage1_label": (
                 "قاعدة Stage 1 مؤكدة ✓" if stage1.get("passed") is True
+                else "قاعدة Stage 1 قيد المراقبة" if stage1.get("status") == "STAGE1_WATCH"
                 else "شروط قاعدة Stage 1 غير مكتملة" if stage1.get("passed") is False
                 else "بيانات غير كافية لتصنيف Stage 1"
             ),
