@@ -1144,6 +1144,7 @@ class MinerviniScanner:
             "symbol": canonical,
             "stage": stage,
             "setup_path": item.get("setup_path"),
+            "market_filter": dict(item.get("market_filter") or self.market_status),
             "retained_setup_path": retained_setup_path,
             "retained_setup_reason": item.get("retained_setup_reason"),
             "price": price,
