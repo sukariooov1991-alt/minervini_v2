@@ -85,18 +85,11 @@ def evaluate_stock(
     completed_history_df: Optional[pd.DataFrame] = None,
     allow_completed_signal_confirmation: Optional[bool] = None,
 ) -> Dict[str, Any]:
-    """Evaluate Stage 1 as context and Stage 2/Stage 2 as one gate.
-
-    Stage 1 is a historical consolidation classification, never a gate that
-    suppresses Stage 2 evaluation or card visibility. Stage 2 and Trend
-    Template are two compatibility names for the same seven-condition result.
-    VCP and Pullback are evaluated only after that single gate passes.
-    """
+    """Evaluate Stage 1 as context, then Stage 2, followed by VCP/Pullback."""
     result = {
         "symbol": symbol,
         "stage": "UNKNOWN",
         "stage1": None,
-        "stage2": None,
         "stage2": None,
         "institutional_accumulation": None,
         "vcp": None,
@@ -137,9 +130,7 @@ def evaluate_stock(
         symbol, stage1.get("available"), stage1.get("status"),
         time.perf_counter() - stage_started,
     )
-    # Stage 2 is the single seven-condition Stage 2 gate. The
-    # compatibility stage2 field is an alias of this same result;
-    # there is no second calculation or independent Stage 2 filter.
+    # Stage 2 is the single seven-condition qualification gate.
     stage_started = time.perf_counter()
     stage2 = (
         dict(stage2_override)
@@ -149,7 +140,7 @@ def evaluate_stock(
     result["stage2"] = stage2
     logger.info(
         "STAGE2_RESULT | symbol=%s | passed=%s | score=%s/7 | elapsed_seconds=%.3f",
-        symbol, trend.get("passed"), stage2.get("score"),
+        symbol, stage2.get("passed"), stage2.get("score"),
         time.perf_counter() - stage_started,
     )
     # Weekly institutional-demand clues remain diagnostic and cannot alter
@@ -167,12 +158,8 @@ def evaluate_stock(
         }
     result["institutional_accumulation"] = accumulation
     result["stage2"]["institutional_accumulation"] = accumulation
-    result["stage2"]["stage2_passed"] = bool(stage2.get("passed", False))
-    result["stage2"]["stage2_score"] = trend.get("score")
-    result["stage2"]["stage2_total"] = 7
-    result["stage2"]["stage2_reference"] = "The seven mandatory Stage 2 Stage 2 conditions"
 
-    if not trend.get("passed", False):
+    if not stage2.get("passed", False):
         result["stage"] = "STAGE2_FAILED"
         result["reason"] = (
             stage2.get("reason") or "بيانات غير كافية لتأكيد شروط Stage 2 السبعة."
@@ -187,7 +174,7 @@ def evaluate_stock(
         return result
 
     logger.info(
-        "DAILY_QUALIFICATION_PASSED | symbol=%s | stage1_context=%s | stage2=%s | trend_score=%s",
+        "DAILY_QUALIFICATION_PASSED | symbol=%s | stage1_context=%s | stage2=%s | stage2_score=%s",
         symbol,
         stage1.get("status"),
         stage2.get("status"),
