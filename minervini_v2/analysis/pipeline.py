@@ -79,13 +79,13 @@ def evaluate_stock(
     stock_df: pd.DataFrame,
     index_df: pd.DataFrame,
     breadth_pct: float = None,
-    trend_template_override: Optional[Dict[str, Any]] = None,
+    stage2_override: Optional[Dict[str, Any]] = None,
     stage1_override: Optional[Dict[str, Any]] = None,
     market_session: Optional[str] = None,
     completed_history_df: Optional[pd.DataFrame] = None,
     allow_completed_signal_confirmation: Optional[bool] = None,
 ) -> Dict[str, Any]:
-    """Evaluate Stage 1 as context and Stage 2/Trend Template as one gate.
+    """Evaluate Stage 1 as context and Stage 2/Stage 2 as one gate.
 
     Stage 1 is a historical consolidation classification, never a gate that
     suppresses Stage 2 evaluation or card visibility. Stage 2 and Trend
@@ -97,7 +97,7 @@ def evaluate_stock(
         "stage": "UNKNOWN",
         "stage1": None,
         "stage2": None,
-        "trend_template": None,
+        "stage2": None,
         "institutional_accumulation": None,
         "vcp": None,
         "pullback": None,
@@ -137,23 +137,19 @@ def evaluate_stock(
         symbol, stage1.get("available"), stage1.get("status"),
         time.perf_counter() - stage_started,
     )
-    # Stage 2 is the single seven-condition Trend Template gate. The
-    # compatibility trend_template field is an alias of this same result;
+    # Stage 2 is the single seven-condition Stage 2 gate. The
+    # compatibility stage2 field is an alias of this same result;
     # there is no second calculation or independent Stage 2 filter.
     stage_started = time.perf_counter()
-    trend = (
-        dict(trend_template_override)
-        if trend_template_override is not None
+    stage2 = (
+        dict(stage2_override)
+        if stage2_override is not None
         else check_stage2(stock_df)
     )
-    result["stage2"] = dict(trend)
-    # Both public keys intentionally reference the same result object. There
-    # is one calculation and one mutable diagnostic payload, not two copies.
-    stage2 = result["stage2"]
-    result["trend_template"] = stage2
+    result["stage2"] = stage2
     logger.info(
-        "STAGE2_TREND_TEMPLATE_RESULT | symbol=%s | passed=%s | score=%s/7 | elapsed_seconds=%.3f",
-        symbol, trend.get("passed"), trend.get("score"),
+        "STAGE2_RESULT | symbol=%s | passed=%s | score=%s/7 | elapsed_seconds=%.3f",
+        symbol, trend.get("passed"), stage2.get("score"),
         time.perf_counter() - stage_started,
     )
     # Weekly institutional-demand clues remain diagnostic and cannot alter
@@ -171,23 +167,23 @@ def evaluate_stock(
         }
     result["institutional_accumulation"] = accumulation
     result["stage2"]["institutional_accumulation"] = accumulation
-    result["stage2"]["trend_template_passed"] = bool(trend.get("passed", False))
-    result["stage2"]["trend_template_score"] = trend.get("score")
-    result["stage2"]["trend_template_total"] = 7
-    result["stage2"]["trend_template_reference"] = "The seven mandatory Stage 2 Trend Template conditions"
+    result["stage2"]["stage2_passed"] = bool(stage2.get("passed", False))
+    result["stage2"]["stage2_score"] = trend.get("score")
+    result["stage2"]["stage2_total"] = 7
+    result["stage2"]["stage2_reference"] = "The seven mandatory Stage 2 Stage 2 conditions"
 
     if not trend.get("passed", False):
-        result["stage"] = "TREND_TEMPLATE_FAILED"
+        result["stage"] = "STAGE2_FAILED"
         result["reason"] = (
-            trend.get("reason") or "بيانات غير كافية لتأكيد شروط Trend Template السبعة."
-            if trend.get("status") == "INSUFFICIENT_DATA"
+            stage2.get("reason") or "بيانات غير كافية لتأكيد شروط Stage 2 السبعة."
+            if stage2.get("status") == "INSUFFICIENT_DATA"
             else (
-                f"نتيجة Trend Template هي {trend.get('score')}/"
+                f"نتيجة Stage 2 هي {trend.get('score')}/"
                 f"{trend.get('total_criteria', 7)}؛ يجب اجتياز الشروط السبعة الموجودة."
             )
         )
         result["diagnostic_only"] = True
-        logger.info("STOCK_FILTER_STOP | symbol=%s | stopped_at=TREND_TEMPLATE", symbol)
+        logger.info("STOCK_FILTER_STOP | symbol=%s | stopped_at=STAGE2", symbol)
         return result
 
     logger.info(
@@ -195,10 +191,10 @@ def evaluate_stock(
         symbol,
         stage1.get("status"),
         stage2.get("status"),
-        trend.get("score_text"),
+        stage2.get("score_text"),
     )
 
-    # After Trend Template qualification, evaluate the two entry paths.
+    # After Stage 2 qualification, evaluate the two entry paths.
     # Historical manual scans use completed daily candles, even when the
     # search is made after the exchange closes. Live monitors pass the actual
     # exchange session and therefore cannot confirm from a partial extended-
@@ -258,7 +254,7 @@ def evaluate_stock(
 
     if not candidates:
         result["reason"] = (
-            "اجتاز السهم شروط Trend Template السبعة؛ "
+            "اجتاز السهم شروط Stage 2 السبعة؛ "
             "بانتظار تأكيد أحد مساري VCP أو Pullback."
         )
     else:
