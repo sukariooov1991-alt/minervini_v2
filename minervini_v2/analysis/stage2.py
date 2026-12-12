@@ -263,9 +263,26 @@ def analyze_stage2(
             reason=f"At least {config.minimum_daily_bars} daily bars are required; received {len(frame)}.",
             methodology_notes=["Insufficient history is not a pass."],
         )
-    price = float(frame["close"].iloc[-1]) if current_price is None else _finite_float(current_price, "current_price")
-    live_high = max(float(frame["high"].iloc[-1]), price) if current_high is None else _finite_float(current_high, "current_high")
-    live_low = min(float(frame["low"].iloc[-1]), price) if current_low is None else _finite_float(current_low, "current_low")
+    has_live_price = current_price is not None
+    price = (
+        float(frame["close"].iloc[-1])
+        if current_price is None
+        else _finite_float(current_price, "current_price")
+    )
+    # When a live price is supplied, the frame contains completed prior
+    # candles. Missing live high/low must therefore default to the live price,
+    # not yesterday's range. Historical evaluation still uses the final bar's
+    # actual high/low when no live price is supplied.
+    live_high = (
+        float(frame["high"].iloc[-1]) if current_high is None and not has_live_price
+        else price if current_high is None
+        else _finite_float(current_high, "current_high")
+    )
+    live_low = (
+        float(frame["low"].iloc[-1]) if current_low is None and not has_live_price
+        else price if current_low is None
+        else _finite_float(current_low, "current_low")
+    )
     if min(price, live_high, live_low) <= 0 or live_high < live_low or not (live_low <= price <= live_high):
         raise ValueError("Live price/high/low values are inconsistent")
 
@@ -279,7 +296,11 @@ def analyze_stage2(
     if ma200_slope_pct is None:
         raise ValueError("MA200 slope history is unavailable")
     tolerance = config.price_tolerance
-    last_52w = frame.tail(config.lookback_52w_days)
+    # The 52-week window contains 252 sessions in total. For a live quote,
+    # count the current session as one of them and use the prior 251 completed
+    # candles; for historical evaluation, use the latest 252 completed bars.
+    completed_window = config.lookback_52w_days - (1 if has_live_price else 0)
+    last_52w = frame.tail(completed_window)
     low_52w = min(float(last_52w["low"].min()), live_low)
     high_52w = max(float(last_52w["high"].max()), live_high)
     percent_above_low = (price / low_52w - 1.0) * 100.0
