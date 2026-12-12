@@ -124,7 +124,7 @@ def _bars_payload(stock_df) -> list[list[Any]]:
 def _build_prompt(symbol: str, stock_df, scanner_result: dict) -> str:
     stage1 = scanner_result.get("stage1") or {}
     stage2 = scanner_result.get("stage2") or {}
-    trend = scanner_result.get("trend_template") or {}
+    trend = scanner_result.get("stage2") or {}
     vcp = scanner_result.get("vcp") or {}
     pullback = scanner_result.get("pullback") or {}
     payload = {
@@ -135,7 +135,7 @@ def _build_prompt(symbol: str, stock_df, scanner_result: dict) -> str:
             "setup_path": scanner_result.get("setup_path"),
             "stage1": stage1,
             "stage2": stage2,
-            "trend_template": trend,
+            "stage2": trend,
             "vcp": vcp,
             "pullback": pullback,
         },
@@ -148,8 +148,8 @@ with scanner_result_to_audit. Do not invent missing values. If you cannot
 reliably reproduce a complex pattern from the available specification, mark
 that section UNABLE_TO_VERIFY rather than guessing.
 
-AUDIT SCOPE: independently review only Trend Template, VCP, and Pullback.
-Stage 1 is supplied for context only. Stage 2 qualification is exactly the same seven-rule Trend Template result; there is no separate Stage 2 gate to recalculate. Never imply that either stage was verified.
+AUDIT SCOPE: independently review only Stage 2, VCP, and Pullback.
+Stage 1 is supplied for context only. Stage 2 qualification is exactly the same seven-rule Stage 2 result; there is no separate Stage 2 gate to recalculate. Never imply that either stage was verified.
 
 TREND TEMPLATE MUST use exactly these 7 rules (there is no eighth rule):
 1. latest close > SMA150 and > SMA200
@@ -171,10 +171,10 @@ PULLBACK review: independently recompute the user's five reference conditions fr
 3. Average volume of the prior three bars (exclude the latest bar) must be strictly below 85% of the average volume of the prior 50 bars (also exclude the latest bar).
 4. Latest Close must be above both latest Open and the previous bar's High.
 5. Latest volume must be strictly greater than 1.4 times the prior 50-bar average.
-All five conditions are required for resume_signal. Do not add ATR contraction, swing-support zones, a separate pullback-duration rule, or an SMA10/SMA20 test. Return pullback_active for the first three conditions and resume_signal only when all five pass. If data is insufficient, mark UNABLE_TO_VERIFY. Use the exact Trend Template criterion keys supplied by scanner_result_to_audit.trend_template.criteria.
+All five conditions are required for resume_signal. Do not add ATR contraction, swing-support zones, a separate pullback-duration rule, or an SMA10/SMA20 test. Return pullback_active for the first three conditions and resume_signal only when all five pass. If data is insufficient, mark UNABLE_TO_VERIFY. Use the exact Stage 2 criterion keys supplied by scanner_result_to_audit.stage2.criteria.
 
 Return a concise JSON object only. status must be MATCH, DISCREPANCY, or
-UNABLE_TO_VERIFY. Include trend_template with score, passed, and a criteria
+UNABLE_TO_VERIFY. Include stage2 with score, passed, and a criteria
 object; vcp with review_status and observed_state; pullback with review_status
 and pullback_active/resume_signal; discrepancies as an array of concise strings;
 summary as one short paragraph. A difference is a discrepancy, not proof that
@@ -212,7 +212,7 @@ def audit_symbol(symbol: str, stock_df, scanner_result: dict) -> dict:
         "type": "object",
         "properties": {
             "status": {"type": "string", "enum": ["MATCH", "DISCREPANCY", "UNABLE_TO_VERIFY"]},
-            "trend_template": {
+            "stage2": {
                 "type": "object",
                 "properties": {
                     "score": {"type": "integer"},
@@ -240,7 +240,7 @@ def audit_symbol(symbol: str, stock_df, scanner_result: dict) -> dict:
             "discrepancies": {"type": "array", "items": {"type": "string"}},
             "summary": {"type": "string"},
         },
-        "required": ["status", "trend_template", "vcp", "pullback", "discrepancies", "summary"],
+        "required": ["status", "stage2", "vcp", "pullback", "discrepancies", "summary"],
     }
     body = {
         "model": model,
@@ -308,7 +308,7 @@ def audit_symbol(symbol: str, stock_df, scanner_result: dict) -> dict:
         audit["model"] = model
         audit["checked_at"] = datetime.now(timezone.utc).isoformat()
         audit["scope"] = [
-            "Trend Template",
+            "Stage 2",
             "VCP",
             "Pullback",
         ]
@@ -317,16 +317,16 @@ def audit_symbol(symbol: str, stock_df, scanner_result: dict) -> dict:
 
         # Deterministic guardrails: flag a direct 7/7 mismatch even if the
         # language model incorrectly labels the overall result as a match.
-        expected_trend = scanner_result.get("trend_template") or {}
-        gemini_trend = audit.get("trend_template") or {}
+        expected_trend = scanner_result.get("stage2") or {}
+        gemini_trend = audit.get("stage2") or {}
         expected_score = expected_trend.get("score")
         actual_score = gemini_trend.get("score")
         if expected_score is not None and actual_score is not None and int(expected_score) != int(actual_score):
             audit["status"] = "DISCREPANCY"
             audit.setdefault("discrepancies", []).append(
-                f"Trend Template score differs: scanner={expected_score}/7, Gemini={actual_score}/7."
+                f"Stage 2 score differs: scanner={expected_score}/7, Gemini={actual_score}/7."
             )
-        # VCP and Pullback are intentionally not evaluated when Trend Template fails.
+        # VCP and Pullback are intentionally not evaluated when Stage 2 fails.
         # Do not call an unevaluated entry stage a mismatch.
         expected_pass = bool(expected_trend.get("passed"))
         if (
@@ -335,7 +335,7 @@ def audit_symbol(symbol: str, stock_df, scanner_result: dict) -> dict:
             and gemini_trend["passed"] != expected_pass
         ):
             audit["status"] = "DISCREPANCY"
-            audit.setdefault("discrepancies", []).append("Trend Template pass/fail result differs.")
+            audit.setdefault("discrepancies", []).append("Stage 2 pass/fail result differs.")
 
         expected_criteria = expected_trend.get("criteria") or {}
         actual_criteria = gemini_trend.get("criteria") or {}
@@ -352,12 +352,12 @@ def audit_symbol(symbol: str, stock_df, scanner_result: dict) -> dict:
         if mismatched_criteria:
             audit["status"] = "DISCREPANCY"
             audit.setdefault("discrepancies", []).append(
-                "Trend Template criteria differ: " + ", ".join(mismatched_criteria)
+                "Stage 2 criteria differ: " + ", ".join(mismatched_criteria)
             )
         elif missing_criteria and audit.get("status") == "MATCH":
             audit["status"] = "UNABLE_TO_VERIFY"
             audit.setdefault("discrepancies", []).append(
-                "Gemini did not return all Trend Template criteria: "
+                "Gemini did not return all Stage 2 criteria: "
                 + ", ".join(missing_criteria)
             )
 
@@ -369,7 +369,7 @@ def audit_symbol(symbol: str, stock_df, scanner_result: dict) -> dict:
         )
         if actual_pullback.get("review_status") != "UNABLE_TO_VERIFY":
             for field in ("pullback_active", "resume_signal"):
-                # Pullback is evaluated only after the seven Trend Template rules pass.
+                # Pullback is evaluated only after the seven Stage 2 rules pass.
                 if field not in expected_pullback:
                     continue
                 actual_value = actual_pullback.get(field)
