@@ -66,16 +66,18 @@ def test_gemini_does_not_flag_stages_that_pipeline_did_not_evaluate(monkeypatch)
     assert not any("differs" in item for item in result["discrepancies"])
 
 
-def test_gemini_prompt_uses_same_22_session_sma200_rule_as_scanner():
+def test_gemini_prompt_uses_same_20_session_sma200_rule_as_scanner():
     prompt = gemini_auditor._build_prompt("TEST", pd.DataFrame(), {})
-    assert "22 trading bars earlier (the last 23 SMA200 values' first vs last)" in prompt
-    assert "21 trading bars earlier" not in prompt
+    assert "20 trading bars earlier (the last 21 SMA200 values' first vs last)" in prompt
+    assert "22 trading bars earlier" not in prompt
 
 
 
 def test_gemini_prompt_matches_swing_based_vcp_and_seven_rule_template():
     prompt = gemini_auditor._build_prompt("TEST", pd.DataFrame(), {})
     assert "exactly these 7 rules" in prompt
+    assert "1.25 * lowest low" in prompt
+    assert "1.30 * lowest low" not in prompt
     assert "two to six contractions" in prompt
     assert "confirm swing highs and lows" in prompt.lower()
     assert "prior.tail(300)" in prompt
