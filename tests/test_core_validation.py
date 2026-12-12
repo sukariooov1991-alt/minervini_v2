@@ -1918,3 +1918,50 @@ def test_stale_market_index_snapshot_forces_warning_without_gating_scanner():
         assert any("stale" in reason for reason in status["reasons"])
     finally:
         scanner.close()
+
+
+def test_stage1_rejects_non_finite_ohlcv_values():
+    frame = _ohlcv(pd.Series([100.0 + i * 0.1 for i in range(600)]))
+    frame.iloc[-1, frame.columns.get_loc("close")] = float("inf")
+    with pytest.raises(ValueError, match="finite"):
+        find_prior_stage1_base(frame)
+
+
+def test_optional_stage_diagnostics_cannot_hide_stage2_on_unexpected_errors(monkeypatch):
+    import minervini_v2.analysis.pipeline as pipeline
+
+    frame = _ohlcv(pd.Series([100.0 + i * 0.2 for i in range(300)]))
+    monkeypatch.setattr(
+        pipeline, "evaluate_stage1_accumulation",
+        lambda _df: {"available": True, "passed": None},
+    )
+    monkeypatch.setattr(
+        pipeline, "check_stage2",
+        lambda _df: {
+            "passed": True, "status": "STAGE2_CONFIRMED", "score": 7,
+            "total_criteria": 7, "criteria": {}, "reason": "passed",
+        },
+    )
+    monkeypatch.setattr(
+        pipeline, "analyze_institutional_accumulation",
+        lambda _df: (_ for _ in ()).throw(RuntimeError("volume diagnostic crashed")),
+    )
+    monkeypatch.setattr(
+        pipeline, "analyze_vcp",
+        lambda *_a, **_k: (_ for _ in ()).throw(RuntimeError("VCP diagnostic crashed")),
+    )
+    monkeypatch.setattr(
+        pipeline, "detect_pullback",
+        lambda *_a, **_k: (_ for _ in ()).throw(RuntimeError("Pullback diagnostic crashed")),
+    )
+
+    result = pipeline.evaluate_stock(
+        "TEST", frame, frame, market_session="CLOSED",
+        allow_completed_signal_confirmation=True,
+    )
+
+    assert result["stage"] == "WAITING"
+    assert result["stage2"]["passed"] is True
+    assert result["institutional_accumulation"]["status"] == "DIAGNOSTIC_ERROR"
+    assert result["vcp"]["pattern_state"] == "DIAGNOSTIC_ERROR"
+    assert result["pullback"]["diagnostic_error"] == "Pullback diagnostic crashed"
