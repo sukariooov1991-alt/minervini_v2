@@ -44,10 +44,15 @@ Important data conventions:
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass
+from datetime import timedelta
 from typing import Any, Dict, Optional
 
 import numpy as np
 import pandas as pd
+
+from minervini_v2.data.market_time import (
+    current_trading_week_is_complete, last_trading_day_of_week, today_et,
+)
 
 
 @dataclass(frozen=True)
@@ -573,11 +578,6 @@ if __name__ == "__main__":
 # ---------------------------------------------------------------------------
 # The quantitative analyzer above is the source of truth. These adapters retain
 # the established Stage 1 API expected by pipeline.py, stage2.py, and the UI.
-
-from datetime import timedelta
-from minervini_v2.data.market_time import (
-    current_trading_week_is_complete, last_trading_day_of_week, today_et,
-)
 
 STAGE1_PROXY = {
     "minimum_completed_weeks": 66,
