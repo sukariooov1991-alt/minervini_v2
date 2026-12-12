@@ -556,149 +556,7 @@
       }
     }
 
-    /* Compact, balanced stock card for mobile while preserving the original header row. */
-    .main-content { max-width: 520px; width: 100%; margin-inline: auto; }
-
-    .stock-card {
-      gap: 7px;
-      padding: 9px;
-      border-radius: 13px;
-      border: 1px solid #e3e9f3;
-      box-shadow: 0 5px 14px rgba(25,42,76,.05);
-    }
-
-    /* Keep the original single-row, four-column header arrangement. */
-    .card-header-grid {
-      grid-template-columns: minmax(58px, auto) 1fr auto auto;
-      grid-template-areas: none;
-      align-items: center;
-      gap: 5px;
-      padding: 0 0 7px;
-    }
-    .symbol-block, .price-block, .volume-block, .status-col { grid-area: auto; }
-    .symbol-block { align-items: flex-start; gap: 1px; }
-    .symbol-code { font-size: .88rem; }
-    .price-block { align-items: flex-start; text-align: right; }
-    .price-value { font-size: .86rem; }
-    .volume-block { align-items: center; }
-    .vol-value { font-size: .6rem; }
-    .status-col { align-items: center; justify-content: center; }
-    .confirm-pill { padding: 3px 5px; font-size: .57rem; gap: 3px; }
-    .delete-btn { width: 23px; height: 23px; border-radius: 7px; }
-    .status-actions { gap: 3px; }
-
-    /* Four compact criteria: two per row on narrow screens. */
-    .criteria-row {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 5px;
-      padding-bottom: 7px;
-    }
-    .criterion-box {
-      min-height: 34px;
-      padding: 2px 3px;
-      border-radius: 6px;
-      justify-content: center;
-      gap: 1px;
-      background: #f8faff;
-    }
-    .criterion-head { gap: 0; }
-    .criterion-title { font-size: .5rem; line-height: 1; }
-    .criterion-sub { font-size: .4rem; line-height: 1; }
-    .mini-badge { padding: 1px 3px; font-size: .44rem; line-height: 1; gap: 1px; }
-
-    .diagnostic-box {
-      border-radius: 8px;
-      padding: 6px 7px;
-      font-size: .63rem;
-      line-height: 1.45;
-      background: #f8faff;
-      border-color: #e4eaf4;
-    }
-    .diagnostic-summary { font-size: .66rem; line-height: 1.4; }
-    .diagnostic-details { border-top: 1px solid #e7ecf4; padding-top: 5px; margin-top: 5px; }
-    .diagnostic-details summary { padding: 2px 0; }
-
-    .entry-footer {
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-      gap: 4px;
-      padding: 5px;
-      border-radius: 8px;
-      background: #f6f8fc;
-    }
-    .trade-metric {
-      border: 0;
-      border-radius: 7px;
-      padding: 5px 2px;
-      background: #fff;
-      min-height: 42px;
-      justify-content: center;
-    }
-    .trade-label { font-size: .53rem; gap: 1px; }
-    .trade-val { font-size: .66rem; margin-top: 2px; }
-    .trade-val.zone { font-size: .57rem; }
-    .trade-val.target { font-size: .55rem; line-height: 1.3; }
-
-    @media (max-width: 420px) {
-      .main-content { padding: 10px 8px 20px; gap: 10px; }
-      .stock-card { padding: 8px; gap: 6px; border-radius: 12px; }
-      .card-header-grid {
-        grid-template-columns: minmax(45px, .85fr) minmax(64px, 1.15fr) minmax(38px, .7fr) auto;
-        gap: 4px;
-      }
-      .symbol-code { font-size: .82rem; }
-      .col-label { font-size: .54rem; margin-bottom: 2px; }
-      .price-value { font-size: .79rem; }
-      .vol-value { font-size: .54rem; }
-      .confirm-pill { font-size: .53rem; padding: 3px 4px; }
-      .delete-btn { width: 21px; height: 21px; }
-      .criteria-row { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; }
-      .criterion-box { min-height: 31px; padding: 2px; }
-        .criterion-title { font-size: .47rem; }
-      .criterion-sub { font-size: .38rem; }
-      .mini-badge { font-size: .42rem; padding: 1px 2px; }
-      .entry-footer { gap: 3px; padding: 4px; }
-      .trade-metric { min-height: 39px; padding: 4px 1px; }
-      .trade-label { font-size: .49rem; }
-      .trade-val { font-size: .61rem; }
-      .trade-val.zone { font-size: .53rem; }
-      .trade-val.target { font-size: .51rem; }
-    }
-    @media (max-width: 350px) {
-      .card-header-grid { grid-template-columns: minmax(41px, .8fr) minmax(58px, 1.1fr) minmax(34px, .65fr) auto; gap: 3px; }
-      .criteria-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-      .entry-footer { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-    }
-
-  
-    /* Four-panel stock-card layout: Stage 1, Stage 2, VCP, Pullback. */
-    .main-content { max-width: 1120px; width: 100%; margin-inline: auto; }
-    .criteria-row { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; padding:9px; border:1px solid var(--border-soft); border-radius:12px; background:#fff; }
-    .criteria-row::before { content:none; }
-    .criterion-box { display:flex; flex-direction:column; align-items:center; justify-content:flex-start; gap:9px; min-width:0; min-height:154px; padding:13px 8px 10px; border:1px solid #cbdcff; border-radius:12px; background:linear-gradient(180deg,#f8fbff 0%,#fff 100%); text-align:center; }
-    .criterion-box::before { content:none; }
-    .criterion-head { display:flex; flex-direction:column; align-items:center; gap:5px; width:100%; min-width:0; text-align:center; }
-    .criterion-title { color:#172f68; font-size:.88rem; font-weight:800; line-height:1.35; white-space:normal; overflow:visible; text-overflow:clip; }
-    .criterion-sub { color:var(--text-dim); font-size:.68rem; line-height:1.3; white-space:normal; overflow:visible; text-overflow:clip; }
-    .criterion-box .mini-badge { flex:0 0 auto; min-width:82px; padding:7px 10px; border-radius:999px; font-size:.76rem; font-weight:800; line-height:1.25; }
-    .criterion-box[data-kind="stage1"] { background:linear-gradient(180deg,#f5f8ff 0%,#fff 100%); }
-    .criterion-box[data-kind="trend"] { background:linear-gradient(180deg,#f4fbf6 0%,#fff 100%); border-color:#c9e8d2; }
-    @media(max-width:760px) {
-      .main-content { max-width:560px; }
-      .criteria-row { grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; }
-      .criterion-box { min-height:124px; padding:10px 6px 8px; gap:7px; }
-      .criterion-title { font-size:.76rem; }
-      .criterion-sub { font-size:.61rem; }
-      .criterion-box .mini-badge { min-width:72px; font-size:.68rem; padding:6px 8px; }
-    }
-    @media(max-width:360px) {
-      .criteria-row { gap:5px; padding:6px; }
-      .criterion-box { min-height:116px; }
-      .criterion-title { font-size:.69rem; }
-      .criterion-sub { font-size:.56rem; }
-    }
-
-  
-    /* Final responsive card layout: equal panels and aligned trade metrics. */
+    /* Single source of truth for the five equal strategy and market panels. */
     .main-content {
       width: 100%;
       max-width: 900px;
@@ -714,7 +572,7 @@
     }
     .criteria-row {
       display: grid;
-      grid-template-columns: repeat(4, minmax(0, 1fr));
+      grid-template-columns: repeat(3, minmax(0, 1fr));
       grid-auto-rows: 1fr;
       align-items: stretch;
       gap: 10px;
