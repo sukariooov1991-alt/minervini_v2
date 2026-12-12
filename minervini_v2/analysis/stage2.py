@@ -160,16 +160,6 @@ def _score_pass(passed: bool) -> float:
     return 100.0 if bool(passed) else 0.0
 
 
-def _score_band(value: float | None, target: float, upper: float) -> float | None:
-    if value is None or not np.isfinite(value):
-        return None
-    if value <= target:
-        return 100.0
-    if value >= upper:
-        return 0.0
-    return float((upper - value) / (upper - target) * 100.0)
-
-
 def _weekly_bars(data: pd.DataFrame, drop_last_week: bool = True) -> pd.DataFrame:
     weekly = data.resample("W-FRI", label="right", closed="right").agg({
         "open": "first", "high": "max", "low": "min",
