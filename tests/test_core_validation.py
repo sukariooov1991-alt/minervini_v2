@@ -2257,3 +2257,57 @@ def test_vcp_above_pivot_without_volume_confirmation_stays_waiting():
     assert result["pattern_state"] == "VCP_WAITING_BREAKOUT"
     assert "volume confirmation is still missing" in result["reason"]
     assert vcp_path_passed(result) is False
+
+
+def test_live_stage2_excludes_same_day_completed_candle_from_prior_window(monkeypatch):
+    frame = _ohlcv(pd.Series([100.0 + i * 0.1 for i in range(300)]))
+    scanner = MinerviniScanner()
+    scanner.index_df = frame
+    scanner.results["TEST"] = {
+        "stage": "STAGE2_FAILED",
+        "stage1": {"available": True},
+        "stage2": {"passed": False, "score": 6, "total_criteria": 7},
+    }
+    scanner._stock_data["TEST"] = frame
+    monitor = _WaitingCandidateMonitor(scanner, "TEST", frame)
+    captured = []
+
+    monkeypatch.setattr(
+        scanner_module,
+        "check_stage2",
+        lambda data, **kwargs: captured.append(data.copy()) or {
+            "passed": False, "score": 6, "total_criteria": 7,
+        },
+    )
+    monkeypatch.setattr(
+        scanner_module,
+        "evaluate_stock",
+        lambda **kwargs: {
+            "stage": "STAGE2_FAILED",
+            "stage1": {"available": True},
+            "stage2": {"passed": False, "score": 6, "total_criteria": 7},
+            "vcp": {"is_vcp": False},
+            "pullback": {"resume_signal": False},
+        },
+    )
+
+    last_session = frame.index[-1].date()
+    timestamp = datetime(
+        last_session.year, last_session.month, last_session.day,
+        16, 30, tzinfo=ZoneInfo("America/New_York"),
+    )
+    monitor.update_live(
+        timestamp=timestamp,
+        price=130.0,
+        high=131.0,
+        low=129.0,
+        volume=1_000_000.0,
+        open_price=129.5,
+        session="AFTER_HOURS",
+        volume_available=True,
+    )
+
+    assert len(captured) == 1
+    assert captured[0].index[-1].date() == frame.index[-2].date()
+    assert len(captured[0]) == len(frame) - 1
+    scanner.close()
