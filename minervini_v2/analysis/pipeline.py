@@ -159,29 +159,35 @@ def evaluate_stock(
     result["institutional_accumulation"] = accumulation
     result["stage2"]["institutional_accumulation"] = accumulation
 
-    if not stage2.get("passed", False):
+    stage2_passed = bool(stage2.get("passed", False))
+    if not stage2_passed:
         result["stage"] = "STAGE2_FAILED"
         result["reason"] = (
             stage2.get("reason") or "بيانات غير كافية لتأكيد شروط Stage 2 السبعة."
             if stage2.get("status") == "INSUFFICIENT_DATA"
             else (
                 f"نتيجة Stage 2 هي {stage2.get('score')}/"
-                f"{stage2.get('total_criteria', 7)}؛ يجب اجتياز الشروط السبعة الموجودة."
+                f"{stage2.get('total_criteria', 7)}؛ يجب اجتياز الشروط السبعة."
             )
         )
         result["diagnostic_only"] = True
-        logger.info("STOCK_FILTER_STOP | symbol=%s | stopped_at=STAGE2", symbol)
-        return result
+        logger.info(
+            "STAGE2_NOT_QUALIFIED_CONTINUE_DIAGNOSTICS | symbol=%s | score=%s",
+            symbol, stage2.get("score"),
+        )
+    else:
+        result["stage"] = "WAITING"
+        logger.info(
+            "DAILY_QUALIFICATION_PASSED | symbol=%s | stage1_context=%s | stage2=%s | stage2_score=%s",
+            symbol,
+            stage1.get("status"),
+            stage2.get("status"),
+            stage2.get("score_text"),
+        )
 
-    logger.info(
-        "DAILY_QUALIFICATION_PASSED | symbol=%s | stage1_context=%s | stage2=%s | stage2_score=%s",
-        symbol,
-        stage1.get("status"),
-        stage2.get("status"),
-        stage2.get("score_text"),
-    )
-
-    # After Stage 2 qualification, evaluate the two entry paths.
+    # Evaluate VCP and Pullback independently for every visible stock.
+    # Stage 2 remains the qualification prerequisite for activating an entry
+    # path, but a failed Stage 2 result must never suppress the diagnostics.
     # Historical manual scans use completed daily candles, even when the
     # search is made after the exchange closes. Live monitors pass the actual
     # exchange session and therefore cannot confirm from a partial extended-
@@ -222,12 +228,14 @@ def evaluate_stock(
         }
         result["pullback"] = pullback
 
-    result["stage"] = "WAITING"
-    candidates = _setup_entry_candidates(
-        symbol=symbol,
-        stock_df=stock_df,
-        vcp=vcp,
-        pullback=pullback,
+    candidates = (
+        _setup_entry_candidates(
+            symbol=symbol,
+            stock_df=stock_df,
+            vcp=vcp,
+            pullback=pullback,
+        )
+        if stage2_passed else []
     )
     result["setup_candidates"] = [
         {
@@ -239,7 +247,11 @@ def evaluate_stock(
         for item in candidates
     ]
 
-    if not candidates:
+    if not stage2_passed:
+        # Keep Stage 2 failed/insufficient status and reason visible. The
+        # independent VCP/Pullback diagnostics above remain available on card.
+        pass
+    elif not candidates:
         result["reason"] = (
             "اجتاز السهم شروط Stage 2 السبعة؛ "
             "بانتظار تأكيد أحد مساري VCP أو Pullback."
