@@ -100,3 +100,16 @@ def test_gemini_payload_includes_latest_bar_plus_full_vcp_lookback():
     payload = gemini_auditor._bars_payload(frame)
 
     assert len(payload) == 301
+
+
+def test_gemini_timeout_configuration_is_safe(monkeypatch):
+    from minervini_v2.ai.gemini_auditor import _request_timeout_from_env
+
+    monkeypatch.setenv("GEMINI_TIMEOUT_SECONDS", "not-a-number")
+    assert _request_timeout_from_env() == 120.0
+    monkeypatch.setenv("GEMINI_TIMEOUT_SECONDS", "nan")
+    assert _request_timeout_from_env() == 120.0
+    monkeypatch.setenv("GEMINI_TIMEOUT_SECONDS", "10")
+    assert _request_timeout_from_env() == 30.0
+    monkeypatch.setenv("GEMINI_TIMEOUT_SECONDS", "45")
+    assert _request_timeout_from_env() == 45.0
