@@ -131,9 +131,9 @@ def test_invalid_configuration_is_rejected(field, value):
         analyze_stage2(_frame(), config)
 
 
-def test_check_stage2_compatibility_adapter_ignores_stage1_as_a_gate():
+def test_check_stage2_returns_the_single_stage2_engine_result():
     frame = _frame()
-    result = check_stage2(frame, {"available": True, "passed": False})
+    result = check_stage2(frame)
     assert result["passed"] is True
     assert result["criteria"] == analyze_stage2(frame)["criteria"]
 
