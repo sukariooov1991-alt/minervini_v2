@@ -12,7 +12,7 @@ from minervini_v2.analysis.stage1 import (
     evaluate_stage1_accumulation,
     analyze_institutional_accumulation,
 )
-from minervini_v2.analysis.trend_template import check_trend_template
+from minervini_v2.analysis.stage2 import check_trend_template
 from minervini_v2.analysis.trade_plan import generate_trade_plan
 from minervini_v2.analysis.entry_alerts import calculate_entry_alert
 from minervini_v2.scanner import MinerviniScanner, _WaitingCandidateMonitor, _QuoteOnlyMonitor
