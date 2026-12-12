@@ -134,6 +134,7 @@ def evaluate_stock(
         else check_stage2(stock_df)
     )
     result["stage2"] = dict(trend)
+    stage2 = result["stage2"]
     result["trend_template"] = dict(trend)
     logger.info(
         "STAGE2_TREND_TEMPLATE_RESULT | symbol=%s | passed=%s | score=%s/7 | elapsed_seconds=%.3f",
