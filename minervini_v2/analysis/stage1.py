@@ -122,6 +122,8 @@ def _normalise_daily_ohlcv(data: pd.DataFrame) -> pd.DataFrame:
         frame[column] = pd.to_numeric(frame[column], errors="coerce")
 
     frame = frame.dropna(subset=["Open", "High", "Low", "Close", "Volume"])
+    if not np.isfinite(frame.to_numpy(dtype=float)).all():
+        raise ValueError("OHLCV values must be finite")
     positive_prices = (frame[["Open", "High", "Low", "Close"]] > 0).all(axis=1)
     nonnegative_volume = frame["Volume"] >= 0
     valid_high = frame["High"] >= frame[["Open", "Low", "Close"]].max(axis=1)
@@ -212,6 +214,20 @@ def analyze_stage1(
 
     The score is a ranking aid, not a probability.
     """
+    if not isinstance(config, Stage1Config):
+        raise TypeError("config must be a Stage1Config")
+    integer_fields = (
+        "base_weeks", "recent_weeks", "comparison_weeks",
+        "minimum_daily_bars", "atr_period", "ma_slope_lookback_weeks",
+    )
+    for name in integer_fields:
+        value = getattr(config, name)
+        if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+            raise ValueError(f"{name} must be a positive integer")
+    if not isinstance(config.drop_last_week, bool):
+        raise ValueError("drop_last_week must be a boolean")
+    if not np.isfinite(config.minimum_average_daily_dollar_volume):
+        raise ValueError("minimum_average_daily_dollar_volume must be finite")
     if config.base_weeks < 8:
         raise ValueError("base_weeks must be at least 8")
     if config.recent_weeks < 1 or config.comparison_weeks < 1:
@@ -571,7 +587,7 @@ def analyze_stage1(
             "A preceding Stage 4 decline is common context, not a mandatory condition.",
             "ATR, weekly-range contraction, liquidity, weights and thresholds are project-defined proxies.",
             "A non-expanding volume ratio is a project-defined core safeguard; stronger contraction improves the score.",
-            "Input OHLC prices are assumed consistently adjusted for splits and distributions; corporate actions are not auto-detected.",
+            "Input OHLC prices must use one consistent corporate-action basis. The application uses Yahoo auto_adjust=False (split-adjusted OHLC without cash-distribution back-adjustment); corporate actions are not auto-detected.",
             "Daily ATR observations are assigned to the exact W-FRI weekly buckets used by the base and comparison windows.",
             "Volume contraction is a base-quality diagnostic and is not proof of institutional buying.",
             "No Stage 2 breakout, institutional accumulation confirmation, or buy signal is produced.",
