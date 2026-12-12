@@ -84,12 +84,12 @@ def evaluate_stock(
     completed_history_df: Optional[pd.DataFrame] = None,
     allow_completed_signal_confirmation: Optional[bool] = None,
 ) -> Dict[str, Any]:
-    """Classify Stage 1 and Stage 2 independently, then apply TT 7/7 to entry eligibility.
+    """Evaluate Stage 1 as context and Stage 2/Trend Template as one gate.
 
     Stage 1 is a historical consolidation classification, never a gate that
-    suppresses Stage 2 evaluation or card visibility. Stage 2 has its own
-    transition/advancing-stage pass/fail. Trend Template remains a separate,
-    mandatory seven-condition setup gate.
+    suppresses Stage 2 evaluation or card visibility. Stage 2 and Trend
+    Template are two compatibility names for the same seven-condition result.
+    VCP and Pullback are evaluated only after that single gate passes.
     """
     result = {
         "symbol": symbol,
@@ -146,8 +146,10 @@ def evaluate_stock(
         else check_stage2(stock_df)
     )
     result["stage2"] = dict(trend)
+    # Both public keys intentionally reference the same result object. There
+    # is one calculation and one mutable diagnostic payload, not two copies.
     stage2 = result["stage2"]
-    result["trend_template"] = dict(trend)
+    result["trend_template"] = stage2
     logger.info(
         "STAGE2_TREND_TEMPLATE_RESULT | symbol=%s | passed=%s | score=%s/7 | elapsed_seconds=%.3f",
         symbol, trend.get("passed"), trend.get("score"),
@@ -171,7 +173,6 @@ def evaluate_stock(
     result["stage2"]["trend_template_score"] = trend.get("score")
     result["stage2"]["trend_template_total"] = 7
     result["stage2"]["trend_template_reference"] = "The seven mandatory Stage 2 Trend Template conditions"
-    result["trend_template"]["institutional_accumulation"] = accumulation
 
     if not trend.get("passed", False):
         result["stage"] = "TREND_TEMPLATE_FAILED"
