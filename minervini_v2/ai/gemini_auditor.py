@@ -319,27 +319,40 @@ def audit_symbol(symbol: str, stock_df, scanner_result: dict) -> dict:
         gemini_stage2 = audit.get("stage2") or {}
         expected_score = expected_stage2.get("score")
         actual_score = gemini_stage2.get("score")
-        if expected_score is not None and actual_score is not None and int(expected_score) != int(actual_score):
-            audit["status"] = "DISCREPANCY"
-            audit.setdefault("discrepancies", []).append(
-                f"Stage 2 score differs: scanner={expected_score}/7, Gemini={actual_score}/7."
-            )
+        if expected_score is not None:
+            if isinstance(actual_score, bool) or not isinstance(actual_score, int):
+                if audit.get("status") == "MATCH":
+                    audit["status"] = "UNABLE_TO_VERIFY"
+                    audit.setdefault("discrepancies", []).append(
+                        "Gemini did not return a numeric integer Stage 2 score."
+                    )
+            elif int(expected_score) != actual_score:
+                audit["status"] = "DISCREPANCY"
+                audit.setdefault("discrepancies", []).append(
+                    f"Stage 2 score differs: scanner={expected_score}/7, Gemini={actual_score}/7."
+                )
         # VCP and Pullback are intentionally not evaluated when Stage 2 fails.
         # Do not call an unevaluated entry stage a mismatch.
         expected_pass = bool(expected_stage2.get("passed"))
-        if (
-            expected_stage2
-            and isinstance(gemini_stage2.get("passed"), bool)
-            and gemini_stage2["passed"] != expected_pass
-        ):
+        actual_pass = gemini_stage2.get("passed")
+        if expected_stage2 and isinstance(actual_pass, bool) and actual_pass != expected_pass:
             audit["status"] = "DISCREPANCY"
             audit.setdefault("discrepancies", []).append("Stage 2 pass/fail result differs.")
+        elif expected_stage2 and not isinstance(actual_pass, bool) and audit.get("status") == "MATCH":
+            audit["status"] = "UNABLE_TO_VERIFY"
+            audit.setdefault("discrepancies", []).append(
+                "Gemini did not return a boolean Stage 2 pass/fail result."
+            )
 
         expected_criteria = expected_stage2.get("criteria") or {}
         actual_criteria = gemini_stage2.get("criteria") or {}
         missing_criteria = [
             key for key in expected_criteria
             if key not in actual_criteria
+        ]
+        invalid_criteria = [
+            key for key in expected_criteria
+            if key in actual_criteria and not isinstance(actual_criteria[key], bool)
         ]
         mismatched_criteria = [
             key for key, expected in expected_criteria.items()
@@ -352,11 +365,16 @@ def audit_symbol(symbol: str, stock_df, scanner_result: dict) -> dict:
             audit.setdefault("discrepancies", []).append(
                 "Stage 2 criteria differ: " + ", ".join(mismatched_criteria)
             )
-        elif missing_criteria and audit.get("status") == "MATCH":
+        elif (missing_criteria or invalid_criteria) and audit.get("status") == "MATCH":
             audit["status"] = "UNABLE_TO_VERIFY"
+            details = []
+            if missing_criteria:
+                details.append("missing: " + ", ".join(missing_criteria))
+            if invalid_criteria:
+                details.append("non-boolean: " + ", ".join(invalid_criteria))
             audit.setdefault("discrepancies", []).append(
-                "Gemini did not return all Stage 2 criteria: "
-                + ", ".join(missing_criteria)
+                "Gemini did not return valid boolean values for every Stage 2 criterion (" 
+                + "; ".join(details) + ")."
             )
 
         expected_pullback = scanner_result.get("pullback") or {}
