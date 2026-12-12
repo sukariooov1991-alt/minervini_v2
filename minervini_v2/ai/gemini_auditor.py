@@ -299,7 +299,7 @@ def audit_symbol(symbol: str, stock_df, scanner_result: dict) -> dict:
             "VCP",
             "Pullback",
         ]
-        audit["not_independently_verified"] = ["Stage 1", "Stage 2"]
+        audit["not_independently_verified"] = ["Stage 1"]
         audit["status"] = audit.get("status", "UNABLE_TO_VERIFY")
 
         # Deterministic guardrails: flag a direct 7/7 mismatch even if the
