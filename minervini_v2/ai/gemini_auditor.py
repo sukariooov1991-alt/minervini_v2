@@ -134,7 +134,6 @@ def _build_prompt(symbol: str, stock_df, scanner_result: dict) -> str:
             "stage": scanner_result.get("stage"),
             "setup_path": scanner_result.get("setup_path"),
             "stage1": stage1,
-            "stage2": stage2,
             "stage2": trend,
             "vcp": vcp,
             "pullback": pullback,
