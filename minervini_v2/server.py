@@ -854,7 +854,7 @@ def create_handler(state: ScannerAppState) -> Callable[..., SimpleHTTPRequestHan
                             canonical, result.get("stage"),
                             (result.get("stage1") or {}).get("available"),
                             (result.get("stage2") or {}).get("passed"),
-                            (result.get("trend_template") or {}).get("score"),
+                            (result.get("stage2") or {}).get("score"),
                         )
                         try:
                             subscribed = state.scanner.start_live_monitoring(canonical, subscribe=True)
