@@ -1219,7 +1219,11 @@ class MinerviniScanner:
             "vcp_evaluated": item.get("vcp") is not None,
             "vcp_label": (
                 "اختراق مؤكد ✓" if vcp_ok else
-                "السعر تجاوز Pivot — بانتظار تأكيد الحجم"
+                (
+                    "السعر تجاوز Pivot — بانتظار الجلسة النظامية"
+                    if not (vcp.get("breakout") or {}).get("evaluated")
+                    else "السعر تجاوز Pivot — بانتظار تأكيد الحجم"
+                )
                 if (
                     (vcp.get("breakout") or {}).get("close_above_pivot")
                     and not (vcp.get("breakout") or {}).get("confirmed")
