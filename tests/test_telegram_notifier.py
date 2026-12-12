@@ -41,7 +41,7 @@ def test_telegram_notification_does_not_render_none_as_trend_score():
         },
     )
 
-    assert "Trend Template: غير متاح" in message
+    assert "Stage 2 — Trend Template: لم يجتز (غير متاح)" in message
     assert "None/7" not in message
 
 def test_telegram_notification_distinguishes_insufficient_stage2_data():
