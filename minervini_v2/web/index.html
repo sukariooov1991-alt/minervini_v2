@@ -548,26 +548,46 @@
     }
     .criteria-row {
       display: grid;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-      grid-auto-rows: 1fr;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      grid-auto-rows: minmax(118px, auto);
       align-items: stretch;
-      gap: 10px;
+      gap: 9px;
       padding: 0;
       border: 0;
       background: transparent;
     }
+    .criterion-box[data-kind="market"] {
+      grid-column: 1 / -1;
+      min-height: 92px;
+      grid-template-columns: minmax(0, 1fr) auto;
+      grid-template-rows: 1fr auto;
+      justify-items: stretch;
+      align-items: center;
+      padding-inline: 14px;
+    }
+    .criterion-box[data-kind="market"] .criterion-head {
+      grid-row: 1 / 3;
+      align-items: flex-start;
+      text-align: right;
+    }
+    .criterion-box[data-kind="market"] .criterion-title,
+    .criterion-box[data-kind="market"] .criterion-sub {
+      justify-content: flex-start;
+      text-align: right;
+    }
+    .criterion-box[data-kind="market"] .mini-badge { justify-self: center; }
     .criterion-box {
       width: 100%;
       min-width: 0;
-      min-height: 142px;
+      min-height: 118px;
       height: 100%;
-      padding: 12px 8px;
+      padding: 9px 7px;
       display: grid;
-      grid-template-rows: minmax(48px, 1fr) auto;
+      grid-template-rows: minmax(42px, 1fr) auto auto;
       align-content: stretch;
       justify-items: center;
       align-items: center;
-      gap: 10px;
+      gap: 6px;
       border: 1px solid var(--border-subtle);
       border-radius: 12px;
       background: #fff;
@@ -653,40 +673,66 @@
         border-radius: 14px;
       }
       .card-header-grid {
-        grid-template-columns: minmax(42px, .8fr) minmax(0, 1.1fr) minmax(0, .85fr) auto;
-        gap: 6px;
+        grid-template-columns: minmax(0, .8fr) minmax(0, 1fr) minmax(0, .9fr);
+        gap: 8px;
         align-items: center;
+        padding-bottom: 8px;
       }
-      .symbol-code { font-size: .88rem; }
-      .col-label { font-size: .62rem; }
-      .price-value { font-size: .86rem; }
-      .vol-value { font-size: .62rem; }
-      .status-actions { gap: 4px; }
-      .confirm-pill { max-width: 100%; font-size: .61rem; padding: 4px 6px; }
+      .symbol-block { align-items: center; }
+      .price-block { align-items: center; }
+      .volume-block { align-items: center; }
+      .status-col {
+        grid-column: 1 / -1;
+        flex-direction: row;
+        justify-content: space-between;
+        align-items: center;
+        gap: 8px;
+        padding-top: 5px;
+        border-top: 1px solid var(--border-soft);
+      }
+      .symbol-code { font-size: .82rem; }
+      .col-label { font-size: .58rem; }
+      .price-value { font-size: .82rem; }
+      .vol-value { font-size: .6rem; }
+      .status-actions { gap: 5px; }
+      .confirm-pill { max-width: 100%; font-size: .58rem; padding: 4px 7px; }
       .delete-btn { width: 24px; height: 24px; }
 
-      /* Two columns on phones: all five panels share the same dimensions. */
+      /* Two panels per row, followed by one full-width market panel. */
       .criteria-row {
         grid-template-columns: repeat(2, minmax(0, 1fr));
-        grid-auto-rows: minmax(116px, 1fr);
+        grid-auto-rows: minmax(112px, auto);
         gap: 7px;
       }
       .criterion-box {
-        min-height: 116px;
+        min-height: 112px;
         height: 100%;
-        padding: 9px 6px;
-        grid-template-rows: minmax(48px, 1fr) auto;
-        gap: 7px;
+        padding: 8px 5px;
+        grid-template-rows: minmax(40px, 1fr) auto auto;
+        gap: 6px;
         border-radius: 10px;
       }
-      .criterion-head { min-height: 48px; gap: 4px; }
-      .criterion-title { min-height: 2.7em; font-size: .72rem; line-height: 1.35; }
-      .criterion-sub { font-size: .58rem; line-height: 1.3; }
+      .criterion-head { min-height: 40px; gap: 3px; }
+      .criterion-title { min-height: 2.2em; font-size: .68rem; line-height: 1.3; }
+      .criterion-sub { font-size: .54rem; line-height: 1.25; }
       .criterion-box .mini-badge {
-        min-width: 78px;
-        padding: 5px 8px;
-        font-size: .65rem;
+        min-width: 0;
+        max-width: 100%;
+        padding: 4px 6px;
+        font-size: .59rem;
+        white-space: normal;
+        text-align: center;
       }
+      .criterion-details { margin-top: 0; }
+      .criterion-details summary { min-height: 26px; padding: 3px 9px; font-size: .62rem; }
+      .criterion-box[data-kind="market"] {
+        min-height: 76px;
+        grid-template-columns: minmax(0, 1fr) auto;
+        grid-template-rows: 1fr auto;
+        padding: 8px 12px;
+      }
+      .criterion-box[data-kind="market"] .criterion-head { min-height: 0; }
+      .criterion-box[data-kind="market"] .criterion-title { min-height: 0; }
 
       .entry-footer {
         grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -701,21 +747,19 @@
     @media (max-width: 370px) {
       .main-content { padding-inline: 7px; }
       .stock-card { padding: 8px; }
-      .card-header-grid {
-        grid-template-columns: minmax(36px, .75fr) minmax(0, 1fr) minmax(0, .78fr) auto;
-        gap: 4px;
-      }
-      .symbol-code { font-size: .78rem; }
-      .col-label { font-size: .55rem; }
-      .price-value { font-size: .76rem; }
-      .vol-value { font-size: .55rem; }
-      .confirm-pill { font-size: .54rem; padding: 3px 4px; }
+      .card-header-grid { gap: 5px; }
+      .symbol-code { font-size: .74rem; }
+      .col-label { font-size: .52rem; }
+      .price-value { font-size: .72rem; }
+      .vol-value { font-size: .52rem; }
+      .confirm-pill { font-size: .52rem; padding: 3px 5px; }
       .delete-btn { width: 22px; height: 22px; }
-      .criteria-row { gap: 5px; grid-auto-rows: minmax(108px, 1fr); }
-      .criterion-box { min-height: 108px; padding: 7px 4px; }
-      .criterion-title { font-size: .66rem; }
-      .criterion-sub { font-size: .54rem; }
-      .criterion-box .mini-badge { min-width: 70px; font-size: .6rem; }
+      .criteria-row { gap: 5px; grid-auto-rows: minmax(104px, auto); }
+      .criterion-box { min-height: 104px; padding: 7px 4px; }
+      .criterion-title { font-size: .63rem; }
+      .criterion-sub { font-size: .51rem; }
+      .criterion-box .mini-badge { min-width: 0; font-size: .55rem; }
+      .criterion-box[data-kind="market"] { min-height: 70px; }
       .entry-footer { gap: 4px; padding: 5px; }
       .trade-label { font-size: .54rem; }
       .trade-val, .trade-val.zone, .trade-val.target { font-size: .6rem; }
