@@ -2074,11 +2074,15 @@ def test_stale_market_index_snapshot_forces_warning_without_gating_scanner():
     scanner = MinerviniScanner()
     try:
         scanner.index_df = index_data
+        scanner._saved_cards["AAPL"] = {"market_filter": {"regime": "OLD"}}
+        scanner.results["MSFT"] = {"market_filter": {"regime": "OLD"}}
         status = scanner.refresh_market_filter()
         assert status["data_stale"] is True
         assert status["stale_sessions"] == 1
         assert status["market_favorable"] is False
         assert any("stale" in reason for reason in status["reasons"])
+        assert scanner._saved_cards["AAPL"]["market_filter"] == status
+        assert scanner.results["MSFT"]["market_filter"] == status
     finally:
         scanner.close()
 
