@@ -176,8 +176,12 @@ def evaluate_stock(
     if not trend.get("passed", False):
         result["stage"] = "TREND_TEMPLATE_FAILED"
         result["reason"] = (
-            f"نتيجة Trend Template هي {trend.get('score')}/"
-            f"{trend.get('total_criteria', 7)}؛ يجب اجتياز الشروط السبعة الموجودة."
+            trend.get("reason") or "بيانات غير كافية لتأكيد شروط Trend Template السبعة."
+            if trend.get("status") == "INSUFFICIENT_DATA"
+            else (
+                f"نتيجة Trend Template هي {trend.get('score')}/"
+                f"{trend.get('total_criteria', 7)}؛ يجب اجتياز الشروط السبعة الموجودة."
+            )
         )
         result["diagnostic_only"] = True
         logger.info("STOCK_FILTER_STOP | symbol=%s | stopped_at=TREND_TEMPLATE", symbol)
