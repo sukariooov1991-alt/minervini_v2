@@ -748,15 +748,15 @@
     /* Header metrics are four equal, self-contained tiles. */
     .card-header-grid {
       display: grid;
-      grid-template-columns: repeat(4, minmax(0, 1fr));
-      gap: 8px;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 5px;
       align-items: stretch;
-      padding: 0 0 10px;
+      padding: 0 0 8px;
     }
     .header-metric {
       min-width: 0;
-      min-height: 66px;
-      padding: 9px 6px;
+      min-height: 52px;
+      padding: 5px 3px;
       border: 1px solid var(--border-soft);
       border-radius: 10px;
       background: var(--bg-card-soft);
@@ -764,21 +764,21 @@
       flex-direction: column;
       justify-content: center;
       align-items: center;
-      gap: 5px;
+      gap: 3px;
       text-align: center;
     }
     .header-metric .col-label {
       margin: 0;
-      font-size: .66rem;
-      line-height: 1.2;
+      font-size: .57rem;
+      line-height: 1.15;
       white-space: nowrap;
     }
     .header-metric .symbol-code,
     .header-metric .price-value,
     .header-metric .vol-value {
       max-width: 100%;
-      font-size: .86rem;
-      line-height: 1.2;
+      font-size: .72rem;
+      line-height: 1.15;
       text-align: center;
       overflow-wrap: anywhere;
     }
@@ -787,29 +787,38 @@
       flex-wrap: wrap;
     }
     .header-metric .confirm-pill {
-      font-size: .65rem;
-      padding: 4px 7px;
+      font-size: .55rem;
+      padding: 3px 4px;
+      white-space: normal;
+      line-height: 1.1;
     }
-    .header-metric .delete-btn {
-      width: 23px;
-      height: 23px;
+    .delete-metric {
+      justify-content: center;
+    }
+    .header-metric .header-delete-btn {
+      width: 25px;
+      height: 25px;
+      min-width: 25px;
+      padding: 0;
+      font-size: .75rem;
     }
     @media (max-width: 600px) {
       .card-header-grid {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: 7px;
-        padding-bottom: 8px;
+        grid-template-columns: repeat(5, minmax(0, 1fr));
+        gap: 4px;
+        padding-bottom: 7px;
       }
       .header-metric {
-        min-height: 60px;
-        padding: 7px 5px;
-        gap: 4px;
+        min-height: 46px;
+        padding: 4px 2px;
+        gap: 3px;
       }
-      .header-metric .col-label { font-size: .61rem; }
+      .header-metric .col-label { font-size: .5rem; }
       .header-metric .symbol-code,
       .header-metric .price-value,
-      .header-metric .vol-value { font-size: .78rem; }
-      .header-metric .confirm-pill { font-size: .6rem; }
+      .header-metric .vol-value { font-size: .65rem; }
+      .header-metric .confirm-pill { font-size: .48rem; padding: 2px 3px; }
+      .header-metric .header-delete-btn { width: 21px; height: 21px; min-width: 21px; }
     }
 
     @media (max-width: 370px) {
@@ -1174,14 +1183,20 @@
         });
 
         statusActions.appendChild(statusPill);
-        statusActions.appendChild(delBtn);
         statusCol.appendChild(sLbl);
         statusCol.appendChild(statusActions);
+
+        const deleteCol = document.createElement("div");
+        deleteCol.className = "delete-metric header-metric";
+        delBtn.classList.add("header-delete-btn");
+        delBtn.textContent = "🗑";
+        deleteCol.appendChild(delBtn);
 
         headerGrid.appendChild(symBlock);
         headerGrid.appendChild(priceBlock);
         headerGrid.appendChild(volBlock);
         headerGrid.appendChild(statusCol);
+        headerGrid.appendChild(deleteCol);
 
         const criteriaRow = document.createElement("div");
         criteriaRow.className = "criteria-row";
