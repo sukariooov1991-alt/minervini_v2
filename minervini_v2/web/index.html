@@ -1289,7 +1289,7 @@
         const stage1Metrics = item.stage1_metrics || {};
         if (stage1Metrics.base_range_pct != null) {
           diagnosticChecks.push(`نطاق قاعدة Stage 1: ${stage1Metrics.base_range_pct}%؛ صافي الانحراف: ${stage1Metrics.absolute_net_drift_pct}%`);
-          diagnosticChecks.push(`الأسابيع قرب MA200 أو MA40 (±10%): ${stage1Metrics.weeks_near_ma200_or_ma40_pct}%`);
+          diagnosticChecks.push(`الأسابيع قرب MA200 أو MA40 ذي الميل المحدود (±10%): ${stage1Metrics.weeks_near_flat_ma200_or_ma40_pct}%`);
           diagnosticChecks.push(`نسبة متوسط حجم آخر 4 أسابيع إلى 13 أسبوعاً قبل القاعدة: ${stage1Metrics.recent_to_comparison_volume_ratio}`);
         }
         const stage1Thresholds = item.stage1_proxy_thresholds || {};
