@@ -1,225 +1,375 @@
-"""Operational Stage 2 / transition evaluator based on Mark Minervini.
+"""Single source of truth for Stage 2 qualification: Minervini Trend Template 7/7.
 
-Numeric thresholds are implementation proxies where the book is qualitative.
-Transition criteria are kept separate from the six Stage 2 characteristics.
+Only the seven Trend Template conditions below determine qualification.
+Weekly structure and volume are optional supporting evidence and can never
+create an eighth gate. No relative-strength rating, benchmark, or market-index
+comparison is used by this module.
 """
 from __future__ import annotations
 
-from datetime import timedelta
+from dataclasses import asdict, dataclass
 from typing import Any
+
 import numpy as np
 import pandas as pd
 
-from minervini_v2.data.market_time import (
-    current_trading_week_is_complete, last_trading_day_of_week, today_et,
-)
 
-STAGE2_PROXY = {
-    "minimum_daily_bars": 252,
-    "minimum_completed_weeks": 26,
-    "ma200_rise_lookback_sessions": 20,
-    "minimum_ma200_rise_pct": 0.5,
-    "swing_comparison_weeks": 4,
-    "minimum_advance_from_52w_low_pct": 25.0,
-    "preferred_advance_from_52w_low_pct": 30.0,
-}
+@dataclass(frozen=True)
+class Stage2Config:
+    ma_short: int = 50
+    ma_intermediate: int = 150
+    ma_long: int = 200
+    minimum_daily_bars: int = 252
+    lookback_52w_days: int = 252
+    ma200_slope_lookback: int = 20
+    minimum_ma200_slope_pct: float = 0.0
+    minimum_advance_from_52w_low_pct: float = 25.0
+    maximum_distance_from_52w_high_pct: float = 25.0
+    price_tolerance: float = 1e-9
+    ohlc_validation_tolerance: float = 1e-9
+    weekly_structure_enabled: bool = True
+    drop_last_week: bool = True
+    core_weight: float = 65.0
+    weekly_structure_weight: float = 10.0
+    volume_evidence_weight: float = 10.0
+    price_strength_weight: float = 5.0
+    moving_average_weight: float = 5.0
+    trend_quality_weight: float = 5.0
 
 
-def _normalize_ohlcv(df: pd.DataFrame) -> pd.DataFrame:
-    if not isinstance(df, pd.DataFrame):
-        raise TypeError("df must be a pandas DataFrame")
-    cols = {str(c).strip().lower(): c for c in df.columns}
-    missing = {"close", "volume"}.difference(cols)
-    if missing:
-        raise ValueError(f"Missing required Stage 2 columns: {sorted(missing)}")
-    selected = ["close", "volume"] + [name for name in ("high", "low") if name in cols]
-    data = df[[cols[name] for name in selected]].copy()
-    data.columns = selected
+DEFAULT_CONFIG = Stage2Config()
+
+
+def _validate_config(config: Stage2Config) -> None:
+    if not isinstance(config, Stage2Config):
+        raise TypeError("config must be a Stage2Config")
+    integer_fields = (
+        "ma_short", "ma_intermediate", "ma_long", "minimum_daily_bars",
+        "lookback_52w_days", "ma200_slope_lookback",
+    )
+    for name in integer_fields:
+        value = getattr(config, name)
+        if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+            raise ValueError(f"{name} must be a positive integer")
+    if not (config.ma_short < config.ma_intermediate < config.ma_long):
+        raise ValueError("Moving-average periods must satisfy short < intermediate < long")
+    if config.lookback_52w_days < config.ma_long + config.ma200_slope_lookback:
+        raise ValueError("lookback_52w_days must cover the long MA and slope history")
+    if config.minimum_daily_bars < max(
+        config.lookback_52w_days, config.ma_long + config.ma200_slope_lookback
+    ):
+        raise ValueError("minimum_daily_bars does not cover all required history")
+    numeric_fields = (
+        "minimum_ma200_slope_pct", "minimum_advance_from_52w_low_pct",
+        "maximum_distance_from_52w_high_pct", "price_tolerance",
+        "ohlc_validation_tolerance", "core_weight",
+        "weekly_structure_weight", "volume_evidence_weight",
+        "price_strength_weight", "moving_average_weight",
+        "trend_quality_weight",
+    )
+    for name in numeric_fields:
+        value = getattr(config, name)
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or not np.isfinite(value):
+            raise ValueError(f"{name} must be finite")
+    if config.minimum_ma200_slope_pct < 0:
+        raise ValueError("minimum_ma200_slope_pct cannot be negative")
+    if config.minimum_advance_from_52w_low_pct < 0:
+        raise ValueError("minimum_advance_from_52w_low_pct cannot be negative")
+    if not 0 <= config.maximum_distance_from_52w_high_pct < 100:
+        raise ValueError("maximum_distance_from_52w_high_pct must be in [0, 100)")
+    if config.price_tolerance < 0 or config.ohlc_validation_tolerance < 0:
+        raise ValueError("Tolerances cannot be negative")
+    weight_names = (
+        "core_weight", "weekly_structure_weight", "volume_evidence_weight",
+        "price_strength_weight", "moving_average_weight", "trend_quality_weight",
+    )
+    if any(getattr(config, name) < 0 for name in weight_names):
+        raise ValueError("Score weights cannot be negative")
+    if sum(getattr(config, name) for name in weight_names) <= 0:
+        raise ValueError("At least one score weight must be positive")
+    if not isinstance(config.weekly_structure_enabled, bool) or not isinstance(config.drop_last_week, bool):
+        raise ValueError("weekly_structure_enabled and drop_last_week must be booleans")
+
+
+def _normalize_ohlcv(data: pd.DataFrame, ohlc_validation_tolerance: float = 1e-9) -> pd.DataFrame:
+    if not isinstance(data, pd.DataFrame):
+        raise TypeError("data must be a pandas DataFrame")
     if not isinstance(data.index, pd.DatetimeIndex):
-        raise ValueError("Stage 2 requires a DatetimeIndex")
-    data = data.sort_index()
-    data = data[~data.index.duplicated(keep="last")]
-    for col in data.columns:
-        data[col] = pd.to_numeric(data[col], errors="coerce")
-    data = data.dropna()
-    if data.empty or not np.isfinite(data.to_numpy(dtype=float)).all():
-        raise ValueError("Stage 2 OHLCV values must be finite")
-    price_columns = ["close"] + [name for name in ("high", "low") if name in data.columns]
-    if (data[price_columns] <= 0).any().any() or (data["volume"] < 0).any():
-        raise ValueError("Stage 2 prices must be positive and volume non-negative")
-    if {"high", "low"}.issubset(data.columns):
-        if ((data["high"] < data["low"]) | (data["close"] > data["high"]) | (data["close"] < data["low"])).any():
-            raise ValueError("Invalid Stage 2 OHLC relationship")
-    return data
+        raise ValueError("data must have a DatetimeIndex")
+    if data.empty:
+        raise ValueError("data is empty")
+    names: dict[str, Any] = {}
+    for column in data.columns:
+        key = str(column).strip().lower().replace(" ", "_")
+        if key in names:
+            raise ValueError(f"Duplicate normalized column name: {key}")
+        names[key] = column
+    required = ("open", "high", "low", "close", "volume")
+    missing = [name for name in required if name not in names]
+    if missing:
+        raise ValueError(f"Missing required OHLCV columns: {missing}")
+    frame = data[[names[name] for name in required]].copy()
+    frame.columns = list(required)
+    index = pd.to_datetime(frame.index, errors="coerce")
+    if not isinstance(index, pd.DatetimeIndex):
+        raise ValueError("data index must be a DatetimeIndex")
+    if index.tz is not None:
+        index = index.tz_convert("America/New_York").tz_localize(None)
+    frame.index = index.normalize()
+    frame = frame[~frame.index.isna()]
+    frame = frame[~frame.index.duplicated(keep="last")].sort_index()
+    for column in required:
+        frame[column] = pd.to_numeric(frame[column], errors="coerce")
+    frame = frame.dropna(subset=list(required))
+    if not np.isfinite(frame[list(required)].to_numpy(dtype=float)).all():
+        raise ValueError("OHLCV values must be finite")
+    prices = frame[["open", "high", "low", "close"]]
+    if (prices <= 0).any().any() or (frame["volume"] < 0).any():
+        raise ValueError("OHLC prices must be positive and volume non-negative")
+    tol = float(ohlc_validation_tolerance)
+    invalid = (
+        (frame["high"] + tol < frame[["open", "close", "low"]].max(axis=1))
+        | (frame["low"] - tol > frame[["open", "close", "high"]].min(axis=1))
+    )
+    if invalid.any():
+        raise ValueError("Invalid OHLC relationship")
+    if frame.empty:
+        raise ValueError("No valid OHLCV rows remain")
+    return frame
 
 
-def _completed_weekly(data: pd.DataFrame) -> pd.DataFrame:
-    aggregation = {"close": "last", "volume": "sum"}
-    if "high" in data.columns:
-        aggregation["high"] = "max"
-    if "low" in data.columns:
-        aggregation["low"] = "min"
-    weekly = data.resample("W-FRI").agg(aggregation).dropna(subset=["close"])
-    if weekly.empty:
-        return weekly
-    today = today_et()
-    week_end = today + timedelta(days=4 - today.weekday())
-    if not current_trading_week_is_complete() and weekly.index[-1].date() == week_end:
-        weekly = weekly.iloc[:-1]
-    else:
-        expected = last_trading_day_of_week(weekly.index[-1].date())
-        if expected is not None and data.index[-1].date() < expected:
-            weekly = weekly.iloc[:-1]
-    return weekly
-
-
-def check_stage2(
-    df: pd.DataFrame,
-    stage1_result: dict[str, Any] | None = None,
-    weekly_history_df: pd.DataFrame | None = None,
-) -> dict[str, Any]:
-    """Return independent Stage 2 pass/fail plus its four transition criteria."""
-    data = _normalize_ohlcv(df)
-    weekly_source = weekly_history_df if weekly_history_df is not None else data
-    weekly = _completed_weekly(_normalize_ohlcv(weekly_source))
-    enough_daily = len(data) >= STAGE2_PROXY["minimum_daily_bars"]
-    enough_weekly = len(weekly) >= STAGE2_PROXY["minimum_completed_weeks"]
-
-    empty_conditions = {
-        "transition_price_above_ma150_and_ma200": None,
-        "transition_ma150_above_ma200": None,
-        "transition_ma200_rising": None,
-        "transition_higher_highs_and_higher_lows": None,
-        "stage2_price_above_ma200": None,
-        "stage2_ma200_rising": None,
-        "stage2_ma150_above_ma200": None,
-        "stage2_clear_uptrend_higher_highs_lows": None,
-        "stage2_ma50_above_ma150": None,
-        "stage2_up_week_volume_exceeds_down_week_volume": None,
-        "stage2_more_high_volume_up_weeks_than_down_weeks": None,
-        "stage2_advance_from_52w_low_at_least_25pct": None,
-    }
-    result = {
-        "status": "INSUFFICIENT_DATA",
-        "passed": None,
-        "qualification_role": "independent_stage_classification",
-        "qualification_source": "minervini_stage2_transition_and_characteristics",
-        "stage1_context_available": bool((stage1_result or {}).get("available")),
-        "conditions": dict(empty_conditions),
-        "transition_criteria": {},
-        "stage2_characteristics": {},
-        "metrics": {},
-        "weekly_bars": int(len(weekly)),
-        "proxy_thresholds": dict(STAGE2_PROXY),
-        "reason": "At least 252 daily bars and 26 completed weekly bars are required.",
-    }
-    if not enough_daily or not enough_weekly:
-        return result
-
-    close = data["close"]
-    ma50 = close.rolling(50, min_periods=50).mean()
-    ma150 = close.rolling(150, min_periods=150).mean()
-    ma200 = close.rolling(200, min_periods=200).mean()
-    price = float(close.iloc[-1])
-    current50, current150, current200 = map(float, (ma50.iloc[-1], ma150.iloc[-1], ma200.iloc[-1]))
-    lookback = STAGE2_PROXY["ma200_rise_lookback_sessions"]
-    ma200_old = float(ma200.iloc[-1 - lookback])
-    ma200_rise_pct = (current200 / ma200_old - 1.0) * 100.0 if ma200_old > 0 else 0.0
-    ma200_rising = ma200_rise_pct >= STAGE2_PROXY["minimum_ma200_rise_pct"]
-
-    swing_weeks = STAGE2_PROXY["swing_comparison_weeks"]
-    recent = weekly.tail(swing_weeks)
-    prior = weekly.iloc[-2 * swing_weeks:-swing_weeks]
-    has_swing_data = {"high", "low"}.issubset(weekly.columns)
-    higher_highs = bool(float(recent["high"].max()) > float(prior["high"].max())) if len(prior) == swing_weeks and has_swing_data else None
-    higher_lows = bool(float(recent["low"].min()) > float(prior["low"].min())) if len(prior) == swing_weeks and has_swing_data else None
-    higher_structure = bool(higher_highs and higher_lows) if higher_highs is not None and higher_lows is not None else None
-
-    transition = {
-        "price_above_ma150_and_ma200": bool(price > current150 and price > current200),
-        "ma150_above_ma200": bool(current150 > current200),
-        "ma200_rising": bool(ma200_rising),
-        "higher_highs_and_higher_lows": higher_structure,
-    }
-
-    previous_close = weekly["close"].shift(1)
-    up = weekly["close"] > previous_close
-    down = weekly["close"] < previous_close
-    up_vol = weekly.loc[up, "volume"]
-    down_vol = weekly.loc[down, "volume"]
-    avg_up_vol = float(up_vol.mean()) if not up_vol.empty else None
-    avg_down_vol = float(down_vol.mean()) if not down_vol.empty else None
-    average_weekly_volume = float(weekly["volume"].iloc[1:].mean())
-    above_average = weekly["volume"] > average_weekly_volume
-    high_up = int((up & above_average).sum())
-    high_down = int((down & above_average).sum())
-    volume_strength = bool(avg_up_vol > avg_down_vol) if avg_up_vol is not None and avg_down_vol is not None else None
-    more_high_volume_up = bool(high_up > high_down) if (up & above_average).any() or (down & above_average).any() else None
-
-    low_52w = float(data.tail(252)["low"].min())
-    advance_pct = (price / low_52w - 1.0) * 100.0
-    advance_ok = advance_pct >= STAGE2_PROXY["minimum_advance_from_52w_low_pct"]
-
-    characteristics = {
-        "price_above_ma200": bool(price > current200),
-        "ma200_rising": bool(ma200_rising),
-        "ma150_above_ma200": bool(current150 > current200),
-        "clear_uptrend_higher_highs_and_lows": higher_structure,
-        "ma50_above_ma150": bool(current50 > current150),
-        "up_week_volume_exceeds_down_week_volume": volume_strength,
-        "more_high_volume_up_weeks_than_down_weeks": more_high_volume_up,
-    }
-    # The six source characteristics are represented by seven measurable fields:
-    # the final two are the paired volume observations described by Minervini.
-    conditions = {
-        "transition_price_above_ma150_and_ma200": transition["price_above_ma150_and_ma200"],
-        "transition_ma150_above_ma200": transition["ma150_above_ma200"],
-        "transition_ma200_rising": transition["ma200_rising"],
-        "transition_higher_highs_and_higher_lows": transition["higher_highs_and_higher_lows"],
-        "stage2_price_above_ma200": characteristics["price_above_ma200"],
-        "stage2_ma200_rising": characteristics["ma200_rising"],
-        "stage2_ma150_above_ma200": characteristics["ma150_above_ma200"],
-        "stage2_clear_uptrend_higher_highs_lows": characteristics["clear_uptrend_higher_highs_and_lows"],
-        "stage2_ma50_above_ma150": characteristics["ma50_above_ma150"],
-        "stage2_up_week_volume_exceeds_down_week_volume": characteristics["up_week_volume_exceeds_down_week_volume"],
-        "stage2_more_high_volume_up_weeks_than_down_weeks": characteristics["more_high_volume_up_weeks_than_down_weeks"],
-        "stage2_advance_from_52w_low_at_least_25pct": bool(advance_ok),
-    }
-    required_values = list(transition.values()) + [
-        characteristics["price_above_ma200"],
-        characteristics["ma200_rising"],
-        characteristics["ma150_above_ma200"],
-        characteristics["clear_uptrend_higher_highs_and_lows"],
-        characteristics["ma50_above_ma150"],
-        characteristics["up_week_volume_exceeds_down_week_volume"],
-        characteristics["more_high_volume_up_weeks_than_down_weeks"],
-        bool(advance_ok),
-    ]
-    passed = all(value is True for value in required_values)
-    result.update({
-        "status": "STAGE2_CONFIRMED" if passed else "STAGE2_NOT_CONFIRMED",
-        "passed": bool(passed),
-        "conditions": conditions,
-        "transition_criteria": transition,
-        "stage2_characteristics": characteristics,
-        "metrics": {
-            "price": round(price, 4),
-            "ma50": round(current50, 4),
-            "ma150": round(current150, 4),
-            "ma200": round(current200, 4),
-            "ma200_rise_over_20_sessions_pct": round(ma200_rise_pct, 3),
-            "higher_highs": higher_highs,
-            "higher_lows": higher_lows,
-            "average_up_week_volume": round(avg_up_vol, 2) if avg_up_vol is not None else None,
-            "average_down_week_volume": round(avg_down_vol, 2) if avg_down_vol is not None else None,
-            "up_weeks_on_above_average_volume": high_up,
-            "down_weeks_on_above_average_volume": high_down,
-            "average_weekly_volume_reference": round(average_weekly_volume, 2),
-            "percent_above_52w_low": round(advance_pct, 2),
-        },
-        "reason": "All transition criteria, Stage 2 price/trend/volume characteristics, and the 25% prior advance are required for this operational Stage 2 classification." if passed else "At least one Stage 2 transition or advancing-stage characteristic is not satisfied.",
-    })
+def _finite_float(value: Any, name: str) -> float:
+    try:
+        result = float(value)
+    except (TypeError, ValueError, OverflowError) as exc:
+        raise ValueError(f"{name} must be a finite number") from exc
+    if not np.isfinite(result):
+        raise ValueError(f"{name} must be a finite number")
     return result
 
 
-__all__ = ["check_stage2"]
+def _safe_pct_change(current: float, previous: float) -> float | None:
+    if not np.isfinite(current) or not np.isfinite(previous) or previous <= 0:
+        return None
+    return (current / previous - 1.0) * 100.0
+
+
+def _score_pass(passed: bool) -> float:
+    return 100.0 if bool(passed) else 0.0
+
+
+def _score_band(value: float | None, target: float, upper: float) -> float | None:
+    if value is None or not np.isfinite(value):
+        return None
+    if value <= target:
+        return 100.0
+    if value >= upper:
+        return 0.0
+    return float((upper - value) / (upper - target) * 100.0)
+
+
+def _weekly_bars(data: pd.DataFrame, drop_last_week: bool = True) -> pd.DataFrame:
+    weekly = data.resample("W-FRI", label="right", closed="right").agg({
+        "open": "first", "high": "max", "low": "min",
+        "close": "last", "volume": "sum",
+    }).dropna(subset=["close"])
+    if drop_last_week and not weekly.empty:
+        weekly = weekly.iloc[:-1]
+    return weekly
+
+
+def _weekly_structure(data: pd.DataFrame, config: Stage2Config) -> dict[str, Any]:
+    if not config.weekly_structure_enabled:
+        return {"available": False, "score": None, "passed": None, "reason": "disabled"}
+    weekly = _weekly_bars(data, config.drop_last_week)
+    if len(weekly) < 8:
+        return {"available": False, "score": None, "passed": None,
+                "reason": "At least eight completed weekly bars are required."}
+    recent = weekly.tail(4)
+    prior = weekly.iloc[-8:-4]
+    higher_highs = bool(recent["high"].max() > prior["high"].max())
+    higher_lows = bool(recent["low"].min() > prior["low"].min())
+    passed = higher_highs and higher_lows
+    return {
+        "available": True, "passed": passed, "score": _score_pass(passed),
+        "higher_highs": higher_highs, "higher_lows": higher_lows,
+        "recent_high": float(recent["high"].max()),
+        "prior_high": float(prior["high"].max()),
+        "recent_low": float(recent["low"].min()),
+        "prior_low": float(prior["low"].min()),
+        "weekly_bars": int(len(weekly)),
+        "reason": "Four-week range comparison is supporting evidence only; it is not a confirmed swing-pivot sequence.",
+    }
+
+
+def _volume_evidence(data: pd.DataFrame, config: Stage2Config) -> dict[str, Any]:
+    weekly = _weekly_bars(data, config.drop_last_week)
+    if len(weekly) < 3:
+        return {"available": False, "score": None, "passed": None,
+                "reason": "Insufficient completed weekly volume history."}
+    previous_close = weekly["close"].shift(1)
+    up = weekly["close"] > previous_close
+    down = weekly["close"] < previous_close
+    up_volumes = weekly.loc[up, "volume"]
+    down_volumes = weekly.loc[down, "volume"]
+    if up_volumes.empty or down_volumes.empty:
+        return {"available": False, "score": None, "passed": None,
+                "reason": "Both advancing and declining weeks are required for a volume comparison."}
+    average_up = float(up_volumes.mean())
+    average_down = float(down_volumes.mean())
+    reference = float(weekly["volume"].iloc[1:].mean())
+    high_volume = weekly["volume"] > reference
+    high_up = int((up & high_volume).sum())
+    high_down = int((down & high_volume).sum())
+    passed = average_up > average_down
+    score = 0.5 * _score_pass(passed) + 0.5 * _score_pass(high_up > high_down)
+    return {
+        "available": True, "passed": passed, "score": score,
+        "average_up_week_volume": average_up,
+        "average_down_week_volume": average_down,
+        "up_weeks_on_above_average_volume": high_up,
+        "down_weeks_on_above_average_volume": high_down,
+        "average_weekly_volume_reference": reference,
+        "more_high_volume_up_weeks_than_down_weeks": high_up > high_down,
+        "reason": "Weekly demand/supply volume evidence is supporting only; it does not identify institutional traders.",
+    }
+
+
+def _build_result(
+    *, status: str, passed: bool, criteria: dict[str, bool | None],
+    score: int | None, overall_score: float | None, metrics: dict[str, Any],
+    component_scores: dict[str, float | None], score_details: dict[str, Any],
+    config: Stage2Config, reason: str, errors: list[str] | None = None,
+    methodology_notes: list[str] | None = None,
+) -> dict[str, Any]:
+    return {
+        "status": status, "passed": bool(passed), "score": score,
+        "score_text": f"{score}/7" if score is not None else None,
+        "total_criteria": 7, "criteria": criteria, "conditions": criteria,
+        "core_conditions_count": 7, "core_conditions_passed": int(score or 0),
+        "overall_score": round(float(overall_score), 2) if overall_score is not None else None,
+        "metrics": metrics, "component_scores": component_scores,
+        "score_details": score_details, "normalized_over_available_components": True,
+        "config": asdict(config), "errors": list(errors or []), "reason": reason,
+        "methodology_notes": list(methodology_notes or []),
+    }
+
+
+def analyze_stage2(
+    data: pd.DataFrame, config: Stage2Config = DEFAULT_CONFIG, *,
+    current_price: float | None = None, current_high: float | None = None,
+    current_low: float | None = None,
+) -> dict[str, Any]:
+    """Evaluate the seven mandatory Trend Template conditions and optional evidence."""
+    _validate_config(config)
+    frame = _normalize_ohlcv(data, config.ohlc_validation_tolerance)
+    if len(frame) < config.minimum_daily_bars:
+        return _build_result(
+            status="INSUFFICIENT_DATA", passed=False, criteria={}, score=None,
+            overall_score=None, metrics={"daily_bars": len(frame)},
+            component_scores={}, score_details={}, config=config,
+            reason=f"At least {config.minimum_daily_bars} daily bars are required; received {len(frame)}.",
+            methodology_notes=["Insufficient history is not a pass."],
+        )
+    price = float(frame["close"].iloc[-1]) if current_price is None else _finite_float(current_price, "current_price")
+    live_high = float(frame["high"].iloc[-1]) if current_high is None else _finite_float(current_high, "current_high")
+    live_low = float(frame["low"].iloc[-1]) if current_low is None else _finite_float(current_low, "current_low")
+    if min(price, live_high, live_low) <= 0 or live_high < live_low or not (live_low <= price <= live_high):
+        raise ValueError("Live price/high/low values are inconsistent")
+
+    close = frame["close"]
+    sma50 = close.rolling(config.ma_short, min_periods=config.ma_short).mean()
+    sma150 = close.rolling(config.ma_intermediate, min_periods=config.ma_intermediate).mean()
+    sma200 = close.rolling(config.ma_long, min_periods=config.ma_long).mean()
+    ma50, ma150, ma200 = map(float, (sma50.iloc[-1], sma150.iloc[-1], sma200.iloc[-1]))
+    old_ma200 = float(sma200.iloc[-1 - config.ma200_slope_lookback])
+    ma200_slope_pct = _safe_pct_change(ma200, old_ma200)
+    if ma200_slope_pct is None:
+        raise ValueError("MA200 slope history is unavailable")
+    tolerance = config.price_tolerance
+    last_52w = frame.tail(config.lookback_52w_days)
+    low_52w = min(float(last_52w["low"].min()), live_low)
+    high_52w = max(float(last_52w["high"].max()), live_high)
+    percent_above_low = (price / low_52w - 1.0) * 100.0
+    percent_below_high = (1.0 - price / high_52w) * 100.0
+
+    criteria = {
+        "1_price_above_ma150_and_ma200": price > ma150 * (1.0 + tolerance) and price > ma200 * (1.0 + tolerance),
+        "2_ma150_above_ma200": ma150 > ma200,
+        "3_ma200_trending_up": ma200_slope_pct > config.minimum_ma200_slope_pct,
+        "4_ma50_above_ma150_and_ma200": ma50 > ma150 and ma50 > ma200,
+        "5_price_above_ma50": price > ma50 * (1.0 + tolerance),
+        "6_price_at_least_25_percent_above_52w_low": percent_above_low >= config.minimum_advance_from_52w_low_pct,
+        "7_price_within_25_percent_of_52w_high": percent_below_high <= config.maximum_distance_from_52w_high_pct,
+    }
+    passed_count = sum(value is True for value in criteria.values())
+    passed = passed_count == 7
+
+    weekly = _weekly_structure(frame, config)
+    volume = _volume_evidence(frame, config)
+    components = {
+        "core_seven_conditions": 100.0 if passed else 0.0,
+        "weekly_structure": weekly.get("score"),
+        "volume_evidence": volume.get("score"),
+        "price_strength": min(100.0, max(0.0, percent_above_low)),
+        "moving_average_alignment": 100.0 if criteria["2_ma150_above_ma200"] and criteria["4_ma50_above_ma150_and_ma200"] else 0.0,
+        "ma200_trend_quality": _score_band(abs(ma200_slope_pct), 0.0, max(1.0, config.minimum_ma200_slope_pct * 4.0 + 1.0)),
+    }
+    weights = {
+        "core_seven_conditions": config.core_weight,
+        "weekly_structure": config.weekly_structure_weight,
+        "volume_evidence": config.volume_evidence_weight,
+        "price_strength": config.price_strength_weight,
+        "moving_average_alignment": config.moving_average_weight,
+        "ma200_trend_quality": config.trend_quality_weight,
+    }
+    available = [(key, value, weights[key]) for key, value in components.items() if value is not None and weights[key] > 0]
+    denominator = sum(weight for _, _, weight in available)
+    overall_score = sum(value * weight for _, value, weight in available) / denominator if denominator else None
+    reason = "All seven mandatory Trend Template conditions passed." if passed else f"Trend Template failed: {7 - passed_count} of the seven mandatory conditions did not pass."
+    notes = [
+        "The seven Trend Template conditions are the only mandatory Stage 2 qualification gate.",
+        "No relative-strength rating, benchmark, or market-index comparison is used.",
+        "MA200 must rise strictly; a flat or falling MA200 fails when the minimum slope is zero.",
+        "Weekly structure and volume are supporting evidence only and never change passed.",
+        "The weekly higher-high/higher-low comparison uses four-week ranges, not confirmed swing pivots.",
+        "The latest weekly bucket is excluded when drop_last_week is true, even if it may be complete.",
+        "The weighted overall_score is a project ranking aid, not an official Minervini score; score is the count of passed core rules out of seven.",
+    ]
+    return _build_result(
+        status="STAGE2_CONFIRMED" if passed else "STAGE2_NOT_CONFIRMED",
+        passed=passed, criteria=criteria, score=passed_count,
+        overall_score=overall_score,
+        metrics={
+            "price": round(price, 4), "ma50": round(ma50, 4),
+            "ma150": round(ma150, 4), "ma200": round(ma200, 4),
+            "ma200_slope_pct": round(ma200_slope_pct, 4),
+            "ma200_slope_lookback_sessions": config.ma200_slope_lookback,
+            "ma200_slope_start": round(old_ma200, 4),
+            "ma200_slope_end": round(ma200, 4),
+            "high_52w": round(high_52w, 4), "low_52w": round(low_52w, 4),
+            "percent_above_52w_low": round(percent_above_low, 3),
+            "percent_below_52w_high": round(percent_below_high, 3),
+            "daily_bars": int(len(frame)),
+        },
+        component_scores=components,
+        score_details={
+            "weights": weights,
+            "available_components": [key for key, _, _ in available],
+            "normalized_over_available_components": True,
+            "weekly_structure": weekly, "volume_evidence": volume,
+        },
+        config=config, reason=reason, methodology_notes=notes,
+    )
+
+
+def check_stage2(
+    df: pd.DataFrame, stage1_result: dict[str, Any] | None = None,
+    weekly_history_df: pd.DataFrame | None = None,
+) -> dict[str, Any]:
+    """Compatibility adapter; Stage 1 and separate weekly history do not gate Stage 2."""
+    del stage1_result, weekly_history_df
+    return analyze_stage2(df)
+
+
+__all__ = ["Stage2Config", "DEFAULT_CONFIG", "analyze_stage2", "check_stage2"]
