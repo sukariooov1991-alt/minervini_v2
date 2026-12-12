@@ -155,3 +155,18 @@ def test_check_stage2_returns_the_single_stage2_engine_result():
 
 def test_default_configuration_keeps_ma200_slope_strictly_positive():
     assert DEFAULT_CONFIG.minimum_ma200_slope_pct == 0.0
+
+
+def test_live_stage2_uses_251_prior_bars_plus_current_session_for_252_day_window():
+    frame = _frame(rows=251)
+    live = analyze_stage2(
+        frame,
+        current_price=float(frame["close"].iloc[-1]),
+        current_high=float(frame["high"].iloc[-1]),
+        current_low=float(frame["low"].iloc[-1]),
+    )
+    historical = analyze_stage2(frame)
+
+    assert live["status"] == "STAGE2_CONFIRMED"
+    assert live["metrics"]["daily_bars"] == 251
+    assert historical["status"] == "INSUFFICIENT_DATA"
