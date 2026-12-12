@@ -235,7 +235,7 @@ class _WaitingCandidateMonitor:
             self.stage2 = dict(daily_trend) if daily_trend is not None else None
             self.data_quality = _data_quality_from_frame(self.base_df)
             logger.info(
-                "LIVE_MONITOR_DAILY_FILTERS_REFRESHED | symbol=%s | stage1=%s | trend=%s",
+                "LIVE_MONITOR_DAILY_FILTERS_REFRESHED | symbol=%s | stage1=%s | stage2=%s",
                 self.symbol,
                 self.stage1.get("available"),
                 (self.stage2 or {}).get("score_text"),
@@ -347,7 +347,7 @@ class _WaitingCandidateMonitor:
         high_value = max(float(high), float(price), open_value)
         low_value = min(float(low), float(price), open_value)
 
-        # Trend Template price-dependent rules must follow every live quote,
+        # Stage 2 price-dependent rules must follow every live quote,
         # while their moving averages remain anchored to completed daily bars.
         try:
             self.stage2 = check_stage2(
@@ -358,7 +358,7 @@ class _WaitingCandidateMonitor:
             )
         except Exception:
             logger.exception(
-                "LIVE_STAGE2_STAGE2_RECALCULATION_FAILED | symbol=%s",
+                "LIVE_STAGE2_RECALCULATION_FAILED | symbol=%s",
                 self.symbol,
             )
 
@@ -769,16 +769,16 @@ class MinerviniScanner:
         result["data_quality"] = _data_quality_from_frame(stock_df)
         self.results[canonical] = result
         self._record_card_order(canonical)
-        trend = result.get("stage2") or {}
+        stage2_result = result.get("stage2") or {}
         vcp = result.get("vcp") or {}
         pullback = result.get("pullback") or {}
         logger.info(
-            "SCAN_SYMBOL_ANALYSIS_RESULT | symbol=%s | stage=%s | setup_path=%s | trend_passed=%s | trend_score=%s | vcp_state=%s | vcp_passed=%s | pullback_active=%s | reason=%s | price=%s | bars=%d | elapsed_seconds=%.3f",
-            canonical, result.get("stage"), result.get("setup_path"), trend.get("passed"), trend.get("score", trend.get("score_text")),
+            "SCAN_SYMBOL_ANALYSIS_RESULT | symbol=%s | stage=%s | setup_path=%s | stage2_passed=%s | stage2_score=%s | vcp_state=%s | vcp_passed=%s | pullback_active=%s | reason=%s | price=%s | bars=%d | elapsed_seconds=%.3f",
+            canonical, result.get("stage"), result.get("setup_path"), stage2_result.get("passed"), stage2_result.get("score", stage2_result.get("score_text")),
             vcp.get("pattern_state"), vcp.get("passed"), pullback.get("pullback_active"), result.get("reason"),
-            (trend.get("metrics") or {}).get("price"), len(stock_df), time.perf_counter() - started_at,
+            (stage2_result.get("metrics") or {}).get("price"), len(stock_df), time.perf_counter() - started_at,
         )
-        logger.info("SCAN_SYMBOL_ANALYSIS_DETAILS | symbol=%s | stage2=%s | vcp=%s | pullback=%s | market_filter=%s", canonical, repr(trend)[:1800], repr(vcp)[:1800], repr(pullback)[:1800], repr(result.get("market_filter"))[:800])
+        logger.info("SCAN_SYMBOL_ANALYSIS_DETAILS | symbol=%s | stage2=%s | vcp=%s | pullback=%s | market_filter=%s", canonical, repr(stage2_result)[:1800], repr(vcp)[:1800], repr(pullback)[:1800], repr(result.get("market_filter"))[:800])
         if self.on_result is not None:
             try:
                 self.on_result(canonical, result)
