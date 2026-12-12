@@ -71,5 +71,26 @@ jobs:
             throw new Error("Obsolete Stage 1/Stage 2 dashboard logic remains");
           }
           JS
+      - name: Validate five-panel dashboard wiring
+        run: |
+          node - <<'JS'
+          const fs = require("fs");
+          const html = fs.readFileSync("minervini_v2/web/index.html", "utf8");
+          const required = [
+            'id="marketStatusPill"',
+            'createCriterionBox("السوق العام"',
+            "criteriaRow.appendChild(cMarket.box);",
+            "cMarketBadge: cMarket.badge",
+            "const marketIsStale = market.data_stale === true;",
+            "grid-template-columns: repeat(3, minmax(0, 1fr));",
+            "grid-template-columns: repeat(2, minmax(0, 1fr));"
+          ];
+          for (const marker of required) {
+            if (!html.includes(marker)) throw new Error("Missing dashboard requirement: " + marker);
+          }
+          if (!/const cStage1 = createCriterionBox[\s\S]*?const cTrend = createCriterionBox[\s\S]*?const cVcp = createCriterionBox[\s\S]*?const cPullback = createCriterionBox[\s\S]*?const cMarket = createCriterionBox/.test(html)) {
+            throw new Error("Dashboard card panel order is incorrect");
+          }
+          JS
       - name: Run deterministic calculation tests
         run: python -m pytest -q
