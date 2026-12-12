@@ -52,3 +52,23 @@ def test_telegram_notification_distinguishes_insufficient_stage2_data():
     )
 
     assert "Stage 2: بيانات غير كافية" in message
+
+
+
+def test_telegram_gemini_scope_does_not_claim_stage2_was_unreviewed():
+    message = build_candidate_message(
+        "TEST",
+        {
+            "stage": "WAITING",
+            "stage1": {"available": True},
+            "stage2": {"score": 7, "score_text": "7/7", "passed": True},
+        },
+        {
+            "status": "MATCH",
+            "scope": ["Stage 2", "VCP", "Pullback"],
+            "summary": "Independent review completed.",
+        },
+    )
+
+    assert "تمت مراجعة شروط Stage 2 وVCP وPullback" in message
+    assert "Stage 1 وStage 2 لم تتم مراجعتهما" not in message
