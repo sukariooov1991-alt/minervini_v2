@@ -1219,7 +1219,12 @@ class MinerviniScanner:
             "vcp_evaluated": item.get("vcp") is not None,
             "vcp_label": (
                 "اختراق مؤكد ✓" if vcp_ok else
-                {
+                "السعر تجاوز Pivot — بانتظار تأكيد الحجم"
+                if (
+                    (vcp.get("breakout") or {}).get("close_above_pivot")
+                    and not (vcp.get("breakout") or {}).get("confirmed")
+                )
+                else {
                     "VCP_WAITING_BREAKOUT": "نموذج الانكماش مكتمل — بانتظار الاختراق",
                     "VCP_FORMING": "نموذج الانكماش قيد التكوين",
                     "NO_VCP_DETECTED": "لم يظهر نموذج انكماش مكتمل",
