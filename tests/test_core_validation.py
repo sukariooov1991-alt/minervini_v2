@@ -12,7 +12,7 @@ from minervini_v2.analysis.stage1 import (
     evaluate_stage1_accumulation,
     analyze_institutional_accumulation,
 )
-from minervini_v2.analysis.stage2 import check_trend_template
+from minervini_v2.analysis.stage2 import check_stage2
 from minervini_v2.analysis.trade_plan import generate_trade_plan
 from minervini_v2.analysis.entry_alerts import calculate_entry_alert
 from minervini_v2.scanner import MinerviniScanner, _WaitingCandidateMonitor, _QuoteOnlyMonitor
@@ -88,16 +88,16 @@ def test_trading_day_navigation_skips_weekends_and_holidays():
     assert previous_trading_day(date(2021, 7, 6)) == date(2021, 7, 2)
 
 
-def test_trend_template_requires_252_bars():
+def test_stage2_requires_252_bars():
     close = pd.Series(range(100, 351), dtype=float)
-    result = check_trend_template(_ohlcv(close).iloc[:-1])
+    result = check_stage2(_ohlcv(close).iloc[:-1])
     assert result["status"] == "INSUFFICIENT_DATA"
     assert result["total_criteria"] == 7
 
 
-def test_trend_template_returns_seven_independent_criteria():
+def test_stage2_returns_seven_independent_criteria():
     close = pd.Series([100.0 + i * 0.5 for i in range(300)])
-    result = check_trend_template(_ohlcv(close))
+    result = check_stage2(_ohlcv(close))
     assert result["total_criteria"] == 7
     assert len(result["criteria"]) == 7
     assert result["score"] == sum(result["criteria"].values())
@@ -363,8 +363,8 @@ def test_pipeline_uses_one_seven_rule_gate_even_when_stage1_base_is_not_confirme
     assert result["stage"] == "WAITING"
     assert result["stage1"]["passed"] is False
     assert result["stage2"]["passed"] is True
-    assert result["trend_template"]["passed"] is True
-    assert result["stage2"]["criteria"] == result["trend_template"]["criteria"]
+    assert result["stage2"]["passed"] is True
+    assert result["stage2"]["criteria"] == result["stage2"]["criteria"]
     assert result["stage2"]["institutional_accumulation"]["qualification_role"] == "diagnostic_only"
 
 
@@ -376,9 +376,9 @@ def test_pipeline_preserves_insufficient_data_in_the_single_stage2_gate(monkeypa
         lambda _df: {"passed": False, "status": "INSUFFICIENT_DATA", "score": None, "criteria": {}},
     )
     result = pipeline.evaluate_stock("TEST", frame, frame)
-    assert result["stage"] == "TREND_TEMPLATE_FAILED"
+    assert result["stage"] == "STAGE2_FAILED"
     assert result["stage2"]["status"] == "INSUFFICIENT_DATA"
-    assert result["trend_template"]["status"] == "INSUFFICIENT_DATA"
+    assert result["stage2"]["status"] == "INSUFFICIENT_DATA"
 
 
 def test_stage1_diagnostic_exception_does_not_block_stage2(monkeypatch):
@@ -467,7 +467,7 @@ def test_pipeline_keeps_qualified_stock_waiting_until_a_setup_path_passes(monkey
         stock_df=frame,
         index_df=frame,
         stage1_override={"available": True},
-        trend_template_override={"passed": True, "score": 7, "total_criteria": 7},
+        stage2_override={"passed": True, "score": 7, "total_criteria": 7},
         market_session="REGULAR",
     )
     assert result["stage"] == "WAITING"
@@ -771,10 +771,10 @@ def test_candidate_monitor_remains_registered_after_setup_is_confirmed(monkeypat
     scanner = MinerviniScanner()
     scanner.index_df = frame
     scanner.results["TEST"] = {
-        "stage": "TREND_TEMPLATE_FAILED",
+        "stage": "STAGE2_FAILED",
         "stage1": {"available": True},
         "stage2": {"passed": False},
-        "trend_template": None,
+        "stage2": None,
         "live_monitor_created": True,
         "live_monitor_subscribed": True,
     }
@@ -795,7 +795,7 @@ def test_candidate_monitor_remains_registered_after_setup_is_confirmed(monkeypat
             "setup_path": "PULLBACK_PATH",
             "stage1": {"available": True},
             "stage2": {"passed": True},
-            "trend_template": {"passed": True, "score": 7, "total_criteria": 7},
+            "stage2": {"passed": True, "score": 7, "total_criteria": 7},
             "vcp": {"is_vcp": False},
             "pullback": {"resume_signal": True},
             "setup_candidates": [],
@@ -818,7 +818,7 @@ def test_candidate_monitor_remains_registered_after_setup_is_confirmed(monkeypat
     assert result["latest_alert"]["last_price"] == 105.0
     assert scanner.longbridge.get_monitor("TEST") is monitor
     assert scanner.live_monitors["TEST"] is monitor
-    assert monitor.trend_template is not None
+    assert monitor.stage2 is not None
     scanner.close()
 
 
@@ -833,14 +833,14 @@ def test_scanner_uses_explicit_result_and_live_alert_callbacks(monkeypatch):
     monkeypatch.setattr(
         scanner_module,
         "evaluate_stock",
-        lambda **kwargs: {"symbol": "TEST", "stage": "TREND_TEMPLATE_FAILED", "stage1": {}, "trend_template": None},
+        lambda **kwargs: {"symbol": "TEST", "stage": "STAGE2_FAILED", "stage1": {}, "stage2": None},
     )
 
     result = scanner._evaluate_loaded_symbol("TEST", frame)
     scanner._handle_live_alert("TEST", {"latest_alert": {"last_price": 123.0}})
 
-    assert result["stage"] == "TREND_TEMPLATE_FAILED"
-    assert result_events == [("TEST", "TREND_TEMPLATE_FAILED")]
+    assert result["stage"] == "STAGE2_FAILED"
+    assert result_events == [("TEST", "STAGE2_FAILED")]
     assert alert_events[0][0] == "TEST"
     assert scanner.results["TEST"]["latest_alert"]["last_price"] == 123.0
     scanner.close()
@@ -851,9 +851,9 @@ def test_candidate_monitor_schedules_official_daily_refresh_without_promoting_pa
     scanner = MinerviniScanner()
     scanner.index_df = frame
     scanner.results["TEST"] = {
-        "stage": "TREND_TEMPLATE_FAILED",
+        "stage": "STAGE2_FAILED",
         "stage1": {"available": True},
-        "trend_template": None,
+        "stage2": None,
         "live_monitor_created": True,
         "live_monitor_subscribed": True,
     }
@@ -868,10 +868,10 @@ def test_candidate_monitor_schedules_official_daily_refresh_without_promoting_pa
         scanner_module,
         "evaluate_stock",
         lambda **kwargs: {
-            "stage": "TREND_TEMPLATE_FAILED",
+            "stage": "STAGE2_FAILED",
             "stage1": {"available": True},
             "stage2": None,
-            "trend_template": None,
+            "stage2": None,
         },
     )
 
@@ -901,7 +901,7 @@ def test_candidate_monitor_schedules_official_daily_refresh_without_promoting_pa
                 "stage": "WAITING",
                 "stage1": {"available": True},
                 "stage2": {"passed": True},
-                "trend_template": {"passed": True, "score": 7, "total_criteria": 7},
+                "stage2": {"passed": True, "score": 7, "total_criteria": 7},
             },
             True,
         ),
@@ -910,34 +910,34 @@ def test_candidate_monitor_schedules_official_daily_refresh_without_promoting_pa
                 "stage": "READY_FOR_LIVE_MONITORING",
                 "stage1": {"available": True},
                 "stage2": {"passed": True},
-                "trend_template": {"passed": True, "score": 7, "total_criteria": 7},
+                "stage2": {"passed": True, "score": 7, "total_criteria": 7},
             },
             True,
         ),
         (
             {
-                "stage": "TREND_TEMPLATE_FAILED",
+                "stage": "STAGE2_FAILED",
                 "stage1": {"available": True},
                 "stage2": {"passed": False},
-                "trend_template": {"passed": False, "score": 0, "total_criteria": 7},
+                "stage2": {"passed": False, "score": 0, "total_criteria": 7},
             },
             True,
         ),
         (
             {
-                "stage": "TREND_TEMPLATE_FAILED",
+                "stage": "STAGE2_FAILED",
                 "stage1": {"available": True},
                 "stage2": {"passed": False},
-                "trend_template": {"passed": False, "score": 0, "total_criteria": 7},
+                "stage2": {"passed": False, "score": 0, "total_criteria": 7},
             },
             True,
         ),
         (
             {
-                "stage": "TREND_TEMPLATE_FAILED",
+                "stage": "STAGE2_FAILED",
                 "stage1": {"available": True},
                 "stage2": {"passed": True},
-                "trend_template": {"passed": False, "score": 6, "total_criteria": 7},
+                "stage2": {"passed": False, "score": 6, "total_criteria": 7},
             },
             True,
         ),
@@ -946,7 +946,7 @@ def test_candidate_monitor_schedules_official_daily_refresh_without_promoting_pa
                 "stage": "WAITING",
                 "stage1": {"available": True},
                 "stage2": {"passed": True},
-                "trend_template": {"passed": True, "score": 6, "total_criteria": 7},
+                "stage2": {"passed": True, "score": 6, "total_criteria": 7},
             },
             True,
         ),
@@ -966,7 +966,7 @@ def test_every_manual_search_result_starts_live_market_data_monitoring(result, e
 
 @pytest.mark.parametrize(
     "stage",
-    ["TREND_TEMPLATE_FAILED"],
+    ["STAGE2_FAILED"],
 )
 def test_unqualified_manual_search_still_creates_dashboard_card(stage):
     scanner = MinerviniScanner()
@@ -974,10 +974,10 @@ def test_unqualified_manual_search_still_creates_dashboard_card(stage):
         "symbol": "TEST",
         "stage": stage,
         "stage1": {"available": True},
-        "stage2": {"passed": stage != "TREND_TEMPLATE_FAILED"},
-        "trend_template": {
-            "passed": stage != "TREND_TEMPLATE_FAILED",
-            "score": 6 if stage == "TREND_TEMPLATE_FAILED" else 7,
+        "stage2": {"passed": stage != "STAGE2_FAILED"},
+        "stage2": {
+            "passed": stage != "STAGE2_FAILED",
+            "score": 6 if stage == "STAGE2_FAILED" else 7,
             "total_criteria": 7,
         },
     }
@@ -1056,7 +1056,7 @@ def test_manual_historical_scan_evaluates_completed_daily_candles(monkeypatch):
     monkeypatch.setattr(scanner_module, "sync_symbol", lambda _symbol: frame)
     monkeypatch.setattr(scanner, "load_market_data", lambda: frame)
     monkeypatch.setattr(scanner_module, "evaluate_stock", lambda **kwargs: (
-        observed.update(kwargs) or {"symbol": kwargs["symbol"], "stage": "TREND_TEMPLATE_FAILED"}
+        observed.update(kwargs) or {"symbol": kwargs["symbol"], "stage": "STAGE2_FAILED"}
     ))
     scanner._stock_data["TEST"] = frame
     scanner._evaluate_loaded_symbol("TEST", frame)
@@ -1102,7 +1102,7 @@ def test_completed_daily_signal_gate_respects_data_session_type(
         frame,
         frame,
         stage1_override={"available": True},
-        trend_template_override={"passed": True, "score": 7, "total_criteria": 7},
+        stage2_override={"passed": True, "score": 7, "total_criteria": 7},
         market_session=market_session,
     )
     assert observed == {"vcp": expected_enabled, "pullback": expected_enabled}
@@ -1140,10 +1140,10 @@ def test_weekly_volume_diagnostic_does_not_define_an_arbitrary_reference_window(
     assert "average_down_week_volume" in result
 
 
-def test_trend_template_uses_20_elapsed_sessions_for_ma200_slope():
+def test_stage2_uses_20_elapsed_sessions_for_ma200_slope():
     close = pd.Series([100.0 + i * 0.5 for i in range(300)])
     frame = _ohlcv(close)
-    result = check_trend_template(frame)
+    result = check_stage2(frame)
     expected_ma200 = close.rolling(200, min_periods=200).mean()
 
     assert result["moving_averages"]["ma200_slope_lookback_sessions"] == 20
@@ -1151,13 +1151,13 @@ def test_trend_template_uses_20_elapsed_sessions_for_ma200_slope():
     assert result["moving_averages"]["ma200_slope_end"] == round(float(expected_ma200.iloc[-1]), 4)
 
 
-def test_trend_template_rechecks_live_price_against_completed_moving_averages():
+def test_stage2_rechecks_live_price_against_completed_moving_averages():
     frame = _ohlcv(pd.Series([100.0 + i * 0.5 for i in range(300)]))
-    completed = check_trend_template(frame)
+    completed = check_stage2(frame)
     ma50 = completed["moving_averages"]["ma50"]
     live_price = ma50 - 1.0
 
-    live = check_trend_template(
+    live = check_stage2(
         frame,
         current_price=live_price,
         current_high=ma50,
@@ -1178,9 +1178,9 @@ def test_candidate_monitor_recalculates_trend_and_uses_completed_weekly_history(
     scanner._stock_data["TEST"] = frame
     scanner.results["TEST"] = {
         "symbol": "TEST",
-        "stage": "TREND_TEMPLATE_FAILED",
+        "stage": "STAGE2_FAILED",
         "stage1": {"available": True},
-        "trend_template": {"passed": True, "score": 7, "total_criteria": 7},
+        "stage2": {"passed": True, "score": 7, "total_criteria": 7},
     }
     monitor = _WaitingCandidateMonitor(scanner, "TEST", frame)
     captured = {}
@@ -1198,13 +1198,13 @@ def test_candidate_monitor_recalculates_trend_and_uses_completed_weekly_history(
     def fake_evaluate(**kwargs):
         captured["evaluate_kwargs"] = kwargs
         return {
-            "stage": "TREND_TEMPLATE_FAILED",
+            "stage": "STAGE2_FAILED",
             "stage1": {"available": True},
             "stage2": {"passed": True},
-            "trend_template": kwargs["trend_template_override"],
+            "stage2": kwargs["stage2_override"],
         }
 
-    monkeypatch.setattr(scanner_module, "check_trend_template", fake_trend)
+    monkeypatch.setattr(scanner_module, "check_stage2", fake_trend)
     monkeypatch.setattr(scanner_module, "evaluate_stock", fake_evaluate)
 
     monitor.update_live(
@@ -1221,7 +1221,7 @@ def test_candidate_monitor_recalculates_trend_and_uses_completed_weekly_history(
     assert captured["current_price"] == 105.0
     assert captured["current_high"] == 106.0
     assert captured["current_low"] == 100.0
-    assert captured["evaluate_kwargs"]["trend_template_override"]["score"] == 6
+    assert captured["evaluate_kwargs"]["stage2_override"]["score"] == 6
     assert captured["evaluate_kwargs"]["completed_history_df"].equals(frame)
     scanner.close()
 
@@ -1249,7 +1249,7 @@ def test_card_distinguishes_subscription_acceptance_from_first_live_quote():
         "stage": "WAITING",
         "stage1": {"available": True},
         "stage2": {"passed": True},
-        "trend_template": {"passed": True, "score": 7, "score_text": "7/7", "criteria": {}},
+        "stage2": {"passed": True, "score": 7, "score_text": "7/7", "criteria": {}},
         "live_monitor_created": True,
         "live_monitor_subscribed": True,
     }
@@ -1281,7 +1281,7 @@ def test_card_exposes_stale_historical_candle_warning_without_hiding_card():
         "stage": "WAITING",
         "stage1": {"available": True},
         "stage2": {"passed": True},
-        "trend_template": {"passed": True, "score": 7, "score_text": "7/7", "criteria": {}},
+        "stage2": {"passed": True, "score": 7, "score_text": "7/7", "criteria": {}},
         "data_quality": {
             "data_stale": True,
             "stale_sessions": 2,
@@ -1359,7 +1359,7 @@ def test_live_closed_session_quote_cannot_confirm_completed_daily_setup(monkeypa
         frame,
         frame,
         stage1_override={"available": True},
-        trend_template_override={"passed": True, "score": 7, "total_criteria": 7},
+        stage2_override={"passed": True, "score": 7, "total_criteria": 7},
         market_session="CLOSED",
         allow_completed_signal_confirmation=False,
     )
@@ -1383,7 +1383,7 @@ def test_confirmed_vcp_path_survives_after_hours_and_entry_model_keeps_updating(
         "stage": "READY_FOR_LIVE_MONITORING",
         "setup_path": "VCP_PATH",
         "stage1": {"available": True},
-        "trend_template": {"passed": True, "score": 7, "total_criteria": 7},
+        "stage2": {"passed": True, "score": 7, "total_criteria": 7},
         "vcp": confirmed_vcp,
         "setup_candidates": [{"path": "VCP_PATH"}],
         "gemini_audit": {"status": "MATCH"},
@@ -1395,7 +1395,7 @@ def test_confirmed_vcp_path_survives_after_hours_and_entry_model_keeps_updating(
 
     monkeypatch.setattr(
         scanner_module,
-        "check_trend_template",
+        "check_stage2",
         lambda *_args, **_kwargs: {"passed": True, "score": 7, "total_criteria": 7},
     )
     monkeypatch.setattr(
@@ -1405,7 +1405,7 @@ def test_confirmed_vcp_path_survives_after_hours_and_entry_model_keeps_updating(
             "stage": "WAITING",
             "stage1": {"available": True},
             "stage2": {"passed": True},
-            "trend_template": {"passed": True, "score": 7, "total_criteria": 7},
+            "stage2": {"passed": True, "score": 7, "total_criteria": 7},
             "vcp": {"is_vcp": False, "pattern_state": "WAITING_FOR_BREAKOUT"},
             "pullback": {"pullback_active": False, "resume_signal": False},
             "setup_path": None,
@@ -1467,7 +1467,7 @@ def test_waiting_candidate_does_not_discard_entry_monitor_at_session_transition(
         "symbol": "TEST",
         "stage": "READY_FOR_LIVE_MONITORING",
         "setup_path": "VCP_PATH",
-        "trend_template": {"passed": True, "score": 7, "total_criteria": 7},
+        "stage2": {"passed": True, "score": 7, "total_criteria": 7},
         "vcp": confirmed_vcp,
         "pullback": {"resume_signal": False},
     }
@@ -1493,7 +1493,7 @@ def test_waiting_candidate_does_not_discard_entry_monitor_at_session_transition(
     created = []
 
     monkeypatch.setattr(
-        scanner_module, "check_trend_template",
+        scanner_module, "check_stage2",
         lambda *_a, **_k: {"passed": True, "score": 7, "total_criteria": 7},
     )
 
@@ -1505,7 +1505,7 @@ def test_waiting_candidate_does_not_discard_entry_monitor_at_session_transition(
                 "setup_candidates": [],
                 "vcp": confirmed_vcp,
                 "pullback": {"resume_signal": False},
-                "trend_template": {"passed": True, "score": 7, "total_criteria": 7},
+                "stage2": {"passed": True, "score": 7, "total_criteria": 7},
             }
         return {
             "stage": "WAITING",
@@ -1513,7 +1513,7 @@ def test_waiting_candidate_does_not_discard_entry_monitor_at_session_transition(
             "setup_candidates": [],
             "vcp": {"is_vcp": False, "pattern_state": "VCP_WAITING_BREAKOUT"},
             "pullback": {"resume_signal": False},
-            "trend_template": {"passed": True, "score": 7, "total_criteria": 7},
+            "stage2": {"passed": True, "score": 7, "total_criteria": 7},
         }
 
     monkeypatch.setattr(scanner_module, "evaluate_stock", fake_evaluate_stock)
@@ -1622,7 +1622,7 @@ def test_yahoo_401_invalid_crumb_retries_and_recovers(monkeypatch):
     assert cooldowns == [30, 60]
     assert result.iloc[-1]["Close"] == 101.0
 
-def test_off_hours_keeps_recalculating_entry_model_when_trend_template_temporarily_fails(monkeypatch):
+def test_off_hours_keeps_recalculating_entry_model_when_stage2_temporarily_fails(monkeypatch):
     frame = _ohlcv(pd.Series([100.0 + i * 0.1 for i in range(600)]))
     quote_date = frame.index[-1].date()
     scanner = MinerviniScanner()
@@ -1639,7 +1639,7 @@ def test_off_hours_keeps_recalculating_entry_model_when_trend_template_temporari
         "stage": "READY_FOR_LIVE_MONITORING",
         "setup_path": "VCP_PATH",
         "stage1": {"available": True},
-        "trend_template": {"passed": True, "score": 7, "total_criteria": 7},
+        "stage2": {"passed": True, "score": 7, "total_criteria": 7},
         "vcp": confirmed_vcp,
         "live_monitor_created": True,
         "live_monitor_subscribed": True,
@@ -1649,17 +1649,17 @@ def test_off_hours_keeps_recalculating_entry_model_when_trend_template_temporari
 
     monkeypatch.setattr(
         scanner_module,
-        "check_trend_template",
+        "check_stage2",
         lambda *_args, **_kwargs: {"passed": False, "score": 6, "total_criteria": 7},
     )
     monkeypatch.setattr(
         scanner_module,
         "evaluate_stock",
         lambda **_kwargs: {
-            "stage": "TREND_TEMPLATE_FAILED",
+            "stage": "STAGE2_FAILED",
             "stage1": {"available": True},
             "stage2": {"passed": True},
-            "trend_template": {"passed": False, "score": 6, "total_criteria": 7},
+            "stage2": {"passed": False, "score": 6, "total_criteria": 7},
         },
     )
 
@@ -1693,7 +1693,7 @@ def test_off_hours_keeps_recalculating_entry_model_when_trend_template_temporari
         volume_available=True,
     )
 
-    assert result["stage"] == "TREND_TEMPLATE_FAILED"
+    assert result["stage"] == "STAGE2_FAILED"
     assert result["retained_setup_path"] == "VCP_PATH"
     assert result["latest_alert"]["last_price"] == 159.0
     assert created["setup_type"] == "VCP"
@@ -1721,7 +1721,7 @@ def test_live_monitor_pipeline_result_updates_card_qualification_without_losing_
             "stage": "READY_FOR_LIVE_MONITORING",
             "setup_path": "VCP_PATH",
             "stage2": {"passed": True},
-            "trend_template": {"passed": True, "score": 7},
+            "stage2": {"passed": True, "score": 7},
             "vcp": {"is_vcp": True},
             "pullback": {"resume_signal": False},
             "latest_alert": {"last_price": 125.0, "last_volume": 1_500_000.0},
@@ -1733,7 +1733,7 @@ def test_live_monitor_pipeline_result_updates_card_qualification_without_losing_
     result = scanner.results["TEST"]
     assert result["stage"] == "READY_FOR_LIVE_MONITORING"
     assert result["setup_path"] == "VCP_PATH"
-    assert result["trend_template"]["score"] == 7
+    assert result["stage2"]["score"] == 7
     assert result["latest_alert"]["last_price"] == 125.0
     assert result["gemini_audit"] == {"status": "MATCH"}
 
@@ -1754,7 +1754,7 @@ def test_card_uses_completed_daily_close_when_previous_session_quote_is_not_live
         "stage": "WAITING",
         "stage1": {"available": True},
         "stage2": {"passed": True},
-        "trend_template": {"passed": True, "score": 7, "total_criteria": 7},
+        "stage2": {"passed": True, "score": 7, "total_criteria": 7},
         "latest_alert": {
             "last_price": 999.0,
             "last_volume": 9_999_999.0,
@@ -1862,7 +1862,7 @@ def test_either_vcp_or_pullback_can_confirm_without_market_regime_gate(
         stock_df=frame,
         index_df=frame,
         stage1_override={"available": True},
-        trend_template_override={"passed": True, "score": 7, "total_criteria": 7},
+        stage2_override={"passed": True, "score": 7, "total_criteria": 7},
         market_session="REGULAR",
     )
 
@@ -1994,22 +1994,22 @@ def test_confirmed_setup_path_remains_monitored_after_extended_hours_price_dip()
         "entry_preview": {"status": "In_Buy_Zone"},
     }
     result = {
-        "stage": "TREND_TEMPLATE_FAILED",
+        "stage": "STAGE2_FAILED",
         "reason": "Live price moved below SMA50.",
-        "trend_template": {"passed": False},
+        "stage2": {"passed": False},
     }
 
     assert _restore_confirmed_setup_for_monitoring(
         result, confirmed, "AFTER_HOURS"
     ) is True
-    assert result["stage"] == "TREND_TEMPLATE_FAILED"
+    assert result["stage"] == "STAGE2_FAILED"
     assert result["setup_path"] == "VCP_PATH"
     assert result["retained_setup_path"] == "VCP_PATH"
     assert result["retained_setup_reason"]
     assert result["vcp"]["pattern_state"] == "VCP_BREAKOUT"
     assert result["reason"] == "Live price moved below SMA50."
 
-    regular_result = {"stage": "TREND_TEMPLATE_FAILED", "reason": "dip"}
+    regular_result = {"stage": "STAGE2_FAILED", "reason": "dip"}
     assert _restore_confirmed_setup_for_monitoring(
         regular_result, confirmed, "REGULAR"
     ) is False
