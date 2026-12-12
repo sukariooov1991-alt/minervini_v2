@@ -1459,7 +1459,7 @@
 
         const diagnosticReasons = [
           ["المرحلة الأولى: الإهمال/التماسك", item.stage1_reason],
-          ["المرحلة الثانية — Stage 2", item.stage2_reason || item.stage2_reason],
+          ["المرحلة الثانية — Stage 2", item.stage2_reason],
           ["VCP", item.vcp_reason],
           ["Pullback", item.pullback_reason]
         ].filter(([, reason]) => reason);
@@ -1492,7 +1492,7 @@
           diagnosticChecks.push("ميل MA200 خلال " + stage2Metrics.ma200_slope_lookback_sessions + " جلسة: " + stage2Metrics.ma200_slope_pct + "%");
           diagnosticChecks.push("المسافة من قاع / قمة 52 أسبوعاً: +" + stage2Metrics.percent_above_52w_low + "% / -" + stage2Metrics.percent_below_52w_high + "%");
         }
-        appendChecks("المرحلة الثانية — الشروط السبعة", item.stage2_conditions || item.stage2_conditions);
+        appendChecks("المرحلة الثانية — الشروط السبعة", item.stage2_conditions);
         appendChecks("الانكماش السعري", item.vcp_conditions);
         appendChecks("التراجع", item.pullback_diagnostics);
         const freshnessNotice = item.data_stale && item.data_freshness_message
