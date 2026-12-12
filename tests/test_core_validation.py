@@ -1146,15 +1146,15 @@ def test_stage2_uses_20_elapsed_sessions_for_ma200_slope():
     result = check_stage2(frame)
     expected_ma200 = close.rolling(200, min_periods=200).mean()
 
-    assert result["moving_averages"]["ma200_slope_lookback_sessions"] == 20
-    assert result["moving_averages"]["ma200_slope_start"] == round(float(expected_ma200.iloc[-21]), 4)
-    assert result["moving_averages"]["ma200_slope_end"] == round(float(expected_ma200.iloc[-1]), 4)
+    assert result["metrics"]["ma200_slope_lookback_sessions"] == 20
+    assert result["metrics"]["ma200_slope_start"] == round(float(expected_ma200.iloc[-21]), 4)
+    assert result["metrics"]["ma200_slope_end"] == round(float(expected_ma200.iloc[-1]), 4)
 
 
 def test_stage2_rechecks_live_price_against_completed_moving_averages():
     frame = _ohlcv(pd.Series([100.0 + i * 0.5 for i in range(300)]))
     completed = check_stage2(frame)
-    ma50 = completed["moving_averages"]["ma50"]
+    ma50 = completed["metrics"]["ma50"]
     live_price = ma50 - 1.0
 
     live = check_stage2(
@@ -1166,7 +1166,7 @@ def test_stage2_rechecks_live_price_against_completed_moving_averages():
 
     assert completed["passed"] is True
     assert live["metrics"]["price"] == pytest.approx(live_price)
-    assert live["moving_averages"]["ma50"] == completed["moving_averages"]["ma50"]
+    assert live["metrics"]["ma50"] == completed["metrics"]["ma50"]
     assert live["criteria"]["5_price_above_ma50"] is False
     assert live["passed"] is False
 
