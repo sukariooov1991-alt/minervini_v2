@@ -15,7 +15,7 @@ from minervini_v2.analysis import (
     evaluate_stock,
     create_live_monitor,
     calculate_entry_alert,
-    check_trend_template,
+    check_stage2,
 )
 from minervini_v2.analysis.entry_alerts import _merge_live_bar
 from minervini_v2.data import (
@@ -139,7 +139,7 @@ def _restore_confirmed_setup_for_monitoring(
         return False
     if current_stage not in {
         "WAITING",
-        "TREND_TEMPLATE_FAILED",
+        "STAGE2_FAILED",
     }:
         return False
 
@@ -204,10 +204,10 @@ class _WaitingCandidateMonitor:
         initial_result = scanner.results.get(self.symbol) or {}
         self.confirmed_setup = self._confirmed_setup_snapshot(initial_result)
         self.stage1 = dict(initial_result.get("stage1") or {})
-        initial_trend = initial_result.get("trend_template")
-        self.trend_template = dict(initial_trend) if initial_trend is not None else None
-        if self.trend_template is None:
-            self.trend_template = check_trend_template(self.base_df)
+        initial_trend = initial_result.get("stage2")
+        self.stage2 = dict(initial_trend) if initial_trend is not None else None
+        if self.stage2 is None:
+            self.stage2 = check_stage2(self.base_df)
         self.entry_monitor = None
         self.entry_monitor_kwargs = None
         self.daily_refresh_future = None
@@ -229,16 +229,16 @@ class _WaitingCandidateMonitor:
             )
             self.confirmed_setup = self._confirmed_setup_snapshot(daily_result)
             self.stage1 = dict(daily_result.get("stage1") or {})
-            daily_trend = daily_result.get("trend_template")
+            daily_trend = daily_result.get("stage2")
             if daily_trend is None:
-                daily_trend = check_trend_template(self.base_df)
-            self.trend_template = dict(daily_trend) if daily_trend is not None else None
+                daily_trend = check_stage2(self.base_df)
+            self.stage2 = dict(daily_trend) if daily_trend is not None else None
             self.data_quality = _data_quality_from_frame(self.base_df)
             logger.info(
                 "LIVE_MONITOR_DAILY_FILTERS_REFRESHED | symbol=%s | stage1=%s | trend=%s",
                 self.symbol,
                 self.stage1.get("available"),
-                (self.trend_template or {}).get("score_text"),
+                (self.stage2 or {}).get("score_text"),
             )
         except Exception:
             logger.exception(
@@ -350,7 +350,7 @@ class _WaitingCandidateMonitor:
         # Trend Template price-dependent rules must follow every live quote,
         # while their moving averages remain anchored to completed daily bars.
         try:
-            self.trend_template = check_trend_template(
+            self.stage2 = check_stage2(
                 self.base_df,
                 current_price=float(price),
                 current_high=high_value,
@@ -358,7 +358,7 @@ class _WaitingCandidateMonitor:
             )
         except Exception:
             logger.exception(
-                "LIVE_STAGE2_TREND_TEMPLATE_RECALCULATION_FAILED | symbol=%s",
+                "LIVE_STAGE2_STAGE2_RECALCULATION_FAILED | symbol=%s",
                 self.symbol,
             )
 
@@ -380,7 +380,7 @@ class _WaitingCandidateMonitor:
             index_df=self.scanner.index_df,
             breadth_pct=self.scanner.breadth_pct,
             stage1_override=self.stage1,
-            trend_template_override=self.trend_template,
+            stage2_override=self.stage2,
             market_session=market_session,
             completed_history_df=self.base_df,
             allow_completed_signal_confirmation=False,
@@ -758,7 +758,7 @@ class MinerviniScanner:
                 "symbol": canonical,
                 "stage": "ANALYSIS_ERROR",
                 "setup_path": None,
-                "trend_template": None,
+                "stage2": None,
                 "vcp": None,
                 "pullback": None,
                 "market_filter": dict(self.market_status),
@@ -769,16 +769,16 @@ class MinerviniScanner:
         result["data_quality"] = _data_quality_from_frame(stock_df)
         self.results[canonical] = result
         self._record_card_order(canonical)
-        trend = result.get("trend_template") or {}
+        trend = result.get("stage2") or {}
         vcp = result.get("vcp") or {}
         pullback = result.get("pullback") or {}
         logger.info(
             "SCAN_SYMBOL_ANALYSIS_RESULT | symbol=%s | stage=%s | setup_path=%s | trend_passed=%s | trend_score=%s | vcp_state=%s | vcp_passed=%s | pullback_active=%s | reason=%s | price=%s | bars=%d | elapsed_seconds=%.3f",
             canonical, result.get("stage"), result.get("setup_path"), trend.get("passed"), trend.get("score", trend.get("score_text")),
             vcp.get("pattern_state"), vcp.get("passed"), pullback.get("pullback_active"), result.get("reason"),
-            trend.get("price"), len(stock_df), time.perf_counter() - started_at,
+            (trend.get("metrics") or {}).get("price"), len(stock_df), time.perf_counter() - started_at,
         )
-        logger.info("SCAN_SYMBOL_ANALYSIS_DETAILS | symbol=%s | trend_template=%s | vcp=%s | pullback=%s | market_filter=%s", canonical, repr(trend)[:1800], repr(vcp)[:1800], repr(pullback)[:1800], repr(result.get("market_filter"))[:800])
+        logger.info("SCAN_SYMBOL_ANALYSIS_DETAILS | symbol=%s | stage2=%s | vcp=%s | pullback=%s | market_filter=%s", canonical, repr(trend)[:1800], repr(vcp)[:1800], repr(pullback)[:1800], repr(result.get("market_filter"))[:800])
         if self.on_result is not None:
             try:
                 self.on_result(canonical, result)
@@ -830,7 +830,7 @@ class MinerviniScanner:
                 "symbol": canonical,
                 "stage": "DATA_ERROR",
                 "setup_path": None,
-                "trend_template": None,
+                "stage2": None,
                 "vcp": None,
                 "pullback": None,
                 "market_filter": dict(self.market_status),
@@ -1061,7 +1061,7 @@ class MinerviniScanner:
         )
         stage1 = item.get("stage1") or {}
         stage2 = item.get("stage2") or {}
-        trend = item.get("trend_template") or {}
+        trend = item.get("stage2") or {}
         vcp = item.get("vcp") or {}
         pullback = item.get("pullback") or {}
 
@@ -1117,7 +1117,7 @@ class MinerviniScanner:
                 item["entry_preview_calculated"] = True
 
         alert_data = latest_alert or alert_preview or {}
-        trend_ok = bool(trend.get("passed"))
+        stage2_ok = bool(trend.get("passed"))
         retained_setup_path = item.get("retained_setup_path")
         vcp_ok = (
             item.get("setup_path") == "VCP_PATH"
@@ -1157,7 +1157,7 @@ class MinerviniScanner:
             "confirmed": bool(is_ready),
             "diagnostic_only": bool(
                 item.get("diagnostic_only")
-                or stage == "TREND_TEMPLATE_FAILED"
+                or stage == "STAGE2_FAILED"
             ),
             "status_label": (
                 "تعذر اشتراك Longbridge" if item.get("live_monitor_error")
@@ -1167,7 +1167,7 @@ class MinerviniScanner:
                 else "جاهز للمراقبة — دون سعر حي" if is_ready
                 else "تم قبول الاشتراك — بانتظار أول سعر" if live_monitor_active and not live_quote_received
                 else "مراقبة لحظية" if live_monitor_active
-                else "تشخيص فقط — غير مؤهل" if stage == "TREND_TEMPLATE_FAILED"
+                else "تشخيص فقط — غير مؤهل" if stage == "STAGE2_FAILED"
                 else "تحليل مستمر" if stage == "WAITING"
                 else "نتيجة التحليل"
             ),
@@ -1205,12 +1205,6 @@ class MinerviniScanner:
             "stage2_metrics": stage2.get("metrics") or {},
             "stage2_proxy_thresholds": stage2.get("proxy_thresholds") or {},
             "stage2_transition_evidence": stage2.get("metrics") or {},
-            "stage2_institutional_accumulation": stage2.get("institutional_accumulation") or {},
-            "trend_ok": trend_ok,
-            "trend_evaluated": trend.get("score") is not None,
-            "trend_label": "متوافق ✓" if trend_ok else "بيانات غير كافية" if trend.get("status") == "INSUFFICIENT_DATA" else (trend.get("score_text") or "غير مكتمل"),
-            "trend_reason": trend.get("reason"),
-            "trend_criteria": trend.get("criteria") or {},
             "vcp_ok": vcp_ok,
             "vcp_evaluated": item.get("vcp") is not None,
             "vcp_label": (
@@ -1249,7 +1243,7 @@ class MinerviniScanner:
             "ready_title": (
                 "جاهز للمراقبة اللحظية" if is_ready
                 else "نتيجة تشخيصية — غير مؤهل حالياً"
-                if stage == "TREND_TEMPLATE_FAILED"
+                if stage == "STAGE2_FAILED"
                 else "التحليل مستمر"
             ),
             "ready_subtitle": (
