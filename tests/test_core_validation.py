@@ -145,7 +145,7 @@ def test_stage1_confirms_sideways_base_near_ma200_with_volume_contraction():
         "close": close, "volume": volume,
     }, index=idx)
     result = find_prior_stage1_base(frame)
-    assert result["passed"] is True
+    assert result["passed"] is True, result
     assert result["status"] == "STAGE1_CONFIRMED"
     assert result["conditions"]["sideways_base"] is True
     assert result["conditions"]["price_oscillates_around_ma200"] is True
