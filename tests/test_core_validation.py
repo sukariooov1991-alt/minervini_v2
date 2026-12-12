@@ -2007,6 +2007,42 @@ def test_distribution_day_lookback_must_be_positive_integer():
     with pytest.raises(ValueError, match="positive integer"):
         count_distribution_days(None, lookback=True)
 
+def test_market_distribution_days_are_unknown_when_history_is_insufficient():
+    from minervini_v2.analysis.market_filter import (
+        check_market_regime,
+        count_distribution_days,
+    )
+
+    close = pd.Series(range(100, 125), index=pd.bdate_range("2026-01-01", periods=25))
+    short = pd.DataFrame({"close": close, "volume": 1_000_000.0}, index=close.index)
+
+    assert count_distribution_days(short, lookback=25) is None
+    status = check_market_regime(short)
+    assert status["regime"] == "UNKNOWN"
+    assert status["distribution_days"] is None
+
+
+def test_market_filter_preserves_unknown_schema_for_non_finite_index_data():
+    from minervini_v2.analysis.market_filter import check_market_regime
+
+    close = pd.Series(range(100, 360), index=pd.bdate_range("2025-01-01", periods=260))
+    index_data = pd.DataFrame({
+        "open": close,
+        "high": close * 1.01,
+        "low": close * 0.99,
+        "close": close.astype(float),
+        "volume": 1_000_000.0,
+    })
+    index_data.iloc[-1, index_data.columns.get_loc("close")] = np.inf
+
+    status = check_market_regime(index_data)
+
+    assert status["regime"] == "UNKNOWN"
+    assert status["distribution_days"] is None
+    assert status["follow_through_day_today"] is False
+    assert "reasons" in status
+
+
 def test_market_filter_treats_non_numeric_breadth_as_unavailable():
     from minervini_v2.analysis.market_filter import check_market_regime
 
