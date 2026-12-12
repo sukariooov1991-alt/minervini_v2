@@ -1165,7 +1165,7 @@ def test_stage2_rechecks_live_price_against_completed_moving_averages():
     )
 
     assert completed["passed"] is True
-    assert live["price"] == pytest.approx(live_price)
+    assert live["metrics"]["price"] == pytest.approx(live_price)
     assert live["moving_averages"]["ma50"] == completed["moving_averages"]["ma50"]
     assert live["criteria"]["5_price_above_ma50"] is False
     assert live["passed"] is False
