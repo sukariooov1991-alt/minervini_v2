@@ -105,6 +105,21 @@ def test_stage2_live_price_rechecks_price_conditions_without_changing_mas():
     assert live["passed"] is False
 
 
+def test_live_52_week_range_counts_current_session_once_and_uses_price_defaults():
+    frame = _frame()
+    oldest_in_live_window = len(frame) - DEFAULT_CONFIG.lookback_52w_days
+    frame.iloc[oldest_in_live_window, frame.columns.get_loc("high")] = 1000.0
+    frame.iloc[oldest_in_live_window, frame.columns.get_loc("low")] = 10.0
+
+    historical = analyze_stage2(frame)
+    live = analyze_stage2(frame, current_price=float(frame["close"].iloc[-1]))
+
+    assert historical["metrics"]["high_52w"] == 1000.0
+    assert historical["metrics"]["low_52w"] == 10.0
+    assert live["metrics"]["high_52w"] < 1000.0
+    assert live["metrics"]["low_52w"] > 10.0
+
+
 def test_ohlc_validation_tolerance_is_separate_from_price_tolerance():
     frame = _frame()
     frame.iloc[-1, frame.columns.get_loc("high")] -= 1e-10
