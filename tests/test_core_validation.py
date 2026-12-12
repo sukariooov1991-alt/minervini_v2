@@ -370,6 +370,61 @@ def test_pipeline_preserves_insufficient_data_in_the_single_stage2_gate(monkeypa
     assert result["trend_template"]["status"] == "INSUFFICIENT_DATA"
 
 
+def test_stage1_diagnostic_exception_does_not_block_stage2(monkeypatch):
+    frame = _ohlcv(pd.Series([100.0 + i * 0.1 for i in range(516)]))
+    monkeypatch.setattr(
+        pipeline, "evaluate_stage1_accumulation",
+        lambda _df: (_ for _ in ()).throw(ValueError("Stage 1 diagnostic unavailable")),
+    )
+    monkeypatch.setattr(
+        pipeline, "check_stage2",
+        lambda _df: {"passed": True, "status": "STAGE2_CONFIRMED", "score": 7,
+                     "total_criteria": 7, "criteria": {}},
+    )
+    monkeypatch.setattr(pipeline, "analyze_institutional_accumulation",
+                        lambda _df: {"qualification_role": "diagnostic_only"})
+    monkeypatch.setattr(pipeline, "analyze_vcp", lambda *_a, **_k: {"is_vcp": False})
+    monkeypatch.setattr(
+        pipeline, "detect_pullback",
+        lambda *_a, **_k: SimpleNamespace(
+            resume_signal=False, to_dict=lambda: {"resume_signal": False}
+        ),
+    )
+    monkeypatch.setattr(pipeline, "check_market_regime", lambda *_a, **_k: {"market_favorable": True})
+    result = pipeline.evaluate_stock("TEST", frame, frame)
+    assert result["stage1"]["status"] == "DIAGNOSTIC_ERROR"
+    assert result["stage2"]["passed"] is True
+    assert result["stage"] == "WAITING"
+
+
+def test_market_context_exception_is_warning_only_after_stage2_passes(monkeypatch):
+    frame = _ohlcv(pd.Series([100.0 + i * 0.1 for i in range(516)]))
+    monkeypatch.setattr(pipeline, "evaluate_stage1_accumulation", lambda _df: {"available": True})
+    monkeypatch.setattr(
+        pipeline, "check_stage2",
+        lambda _df: {"passed": True, "status": "STAGE2_CONFIRMED", "score": 7,
+                     "total_criteria": 7, "criteria": {}},
+    )
+    monkeypatch.setattr(pipeline, "analyze_institutional_accumulation",
+                        lambda _df: {"qualification_role": "diagnostic_only"})
+    monkeypatch.setattr(pipeline, "analyze_vcp", lambda *_a, **_k: {"is_vcp": False})
+    monkeypatch.setattr(
+        pipeline, "detect_pullback",
+        lambda *_a, **_k: SimpleNamespace(
+            resume_signal=False, to_dict=lambda: {"resume_signal": False}
+        ),
+    )
+    monkeypatch.setattr(
+        pipeline, "check_market_regime",
+        lambda *_a, **_k: (_ for _ in ()).throw(ValueError("Index unavailable")),
+    )
+    result = pipeline.evaluate_stock("TEST", frame, frame)
+    assert result["stage2"]["passed"] is True
+    assert result["market_warning"] is True
+    assert result["market_filter"]["available"] is False
+    assert result["stage"] == "WAITING"
+
+
 def test_pipeline_keeps_qualified_stock_waiting_until_a_setup_path_passes(monkeypatch):
     frame = _ohlcv(pd.Series([100.0] * 516))
     monkeypatch.setattr(
