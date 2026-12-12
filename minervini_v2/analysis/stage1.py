@@ -226,8 +226,29 @@ def analyze_stage1(
             raise ValueError(f"{name} must be a positive integer")
     if not isinstance(config.drop_last_week, bool):
         raise ValueError("drop_last_week must be a boolean")
-    if not np.isfinite(config.minimum_average_daily_dollar_volume):
-        raise ValueError("minimum_average_daily_dollar_volume must be finite")
+    numeric_fields = (
+        "maximum_base_range_pct",
+        "maximum_net_drift_pct",
+        "ma_proximity_pct",
+        "minimum_weeks_near_either_ma_pct",
+        "maximum_ma200_slope_pct",
+        "maximum_ma40_slope_pct",
+        "maximum_atr_ratio",
+        "maximum_weekly_range_ratio",
+        "maximum_volume_ratio",
+        "maximum_non_expanding_volume_ratio",
+        "minimum_average_daily_dollar_volume",
+        "qualified_score",
+        "watch_score",
+    )
+    for name in numeric_fields:
+        value = getattr(config, name)
+        if (
+            isinstance(value, (bool, np.bool_))
+            or not isinstance(value, (int, float, np.integer, np.floating))
+            or not np.isfinite(value)
+        ):
+            raise ValueError(f"{name} must be a finite number")
     if config.base_weeks < 8:
         raise ValueError("base_weeks must be at least 8")
     if config.recent_weeks < 1 or config.comparison_weeks < 1:
