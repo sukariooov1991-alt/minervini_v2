@@ -118,3 +118,67 @@ def test_undersized_stale_cache_uses_incremental_yahoo_refresh(monkeypatch, tmp_
     assert len(result) == 201
     assert result.index[-1].date() == expected
     assert result.attrs["stale_sessions"] == 0
+
+
+
+def test_raw_cache_marks_rows_removed_during_validation(tmp_path):
+    frame = _cached_frame(rows=5)
+    frame.iloc[2, frame.columns.get_loc("high")] = frame.iloc[2]["low"] - 1.0
+    path = tmp_path / "TEST.csv"
+    frame.to_csv(path)
+
+    loaded = candle_store._load_raw("TEST", str(tmp_path))
+
+    assert len(loaded) == 4
+    assert loaded.attrs["cache_rows_dropped"] == 1
+
+
+def test_current_cache_with_rejected_rows_forces_full_history_repair(monkeypatch, tmp_path):
+    cached = _cached_frame()
+    cached.attrs["cache_rows_dropped"] = 1
+    expected = cached.index[-1].date()
+    fresh = _cached_frame()
+    requested = {}
+    saved = {}
+
+    monkeypatch.setattr(candle_store, "_ensure_cache_version", lambda _path: None)
+    monkeypatch.setattr(candle_store, "_load_raw", lambda _symbol, _path: cached.copy())
+    monkeypatch.setattr(candle_store, "_latest_completed_session", lambda: expected)
+
+    def fake_fetch(_symbol, period, **_kwargs):
+        requested["period"] = period
+        return fresh
+
+    monkeypatch.setattr(candle_store, "fetch_ohlcv", fake_fetch)
+    monkeypatch.setattr(
+        candle_store,
+        "_save_raw",
+        lambda _symbol, frame, _path: saved.update({"frame": frame.copy()}),
+    )
+
+    result = candle_store.sync_symbol("TEST", store_dir=str(tmp_path))
+
+    assert requested["period"] == "3y"
+    assert len(result) == candle_store.WINDOW_SIZE
+    assert len(saved["frame"]) == candle_store.WINDOW_SIZE
+    assert result.attrs["cache_rows_dropped"] == 0
+
+
+def test_failed_repair_does_not_return_incomplete_current_cache(monkeypatch, tmp_path):
+    cached = _cached_frame()
+    cached.attrs["cache_rows_dropped"] = 2
+    expected = cached.index[-1].date()
+
+    monkeypatch.setattr(candle_store, "_ensure_cache_version", lambda _path: None)
+    monkeypatch.setattr(candle_store, "_load_raw", lambda _symbol, _path: cached.copy())
+    monkeypatch.setattr(candle_store, "_latest_completed_session", lambda: expected)
+    monkeypatch.setattr(
+        candle_store,
+        "fetch_ohlcv",
+        lambda *_args, **_kwargs: (_ for _ in ()).throw(RuntimeError("Yahoo unavailable")),
+    )
+
+    import pytest
+
+    with pytest.raises(ValueError, match="Refusing incomplete cached candles"):
+        candle_store.sync_symbol("TEST", store_dir=str(tmp_path))
