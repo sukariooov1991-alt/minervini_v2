@@ -347,11 +347,20 @@ class _WaitingCandidateMonitor:
         high_value = max(float(high), float(price), open_value)
         low_value = min(float(low), float(price), open_value)
 
-        # Stage 2 price-dependent rules must follow every live quote,
-        # while their moving averages remain anchored to completed daily bars.
+        # Stage 2 price-dependent rules must follow every live quote.
+        # If monitoring begins after the regular close, Yahoo may already
+        # contain a completed candle for this same session date. Remove that
+        # row from the prior-history window so the live session is counted
+        # exactly once in the 252-session high/low calculation.
+        stage2_history = self.base_df
+        if (
+            not stage2_history.empty
+            and stage2_history.index[-1].date() == session_date.date()
+        ):
+            stage2_history = stage2_history.iloc[:-1]
         try:
             self.stage2 = check_stage2(
-                self.base_df,
+                stage2_history,
                 current_price=float(price),
                 current_high=high_value,
                 current_low=low_value,
