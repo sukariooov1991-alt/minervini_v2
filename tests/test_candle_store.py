@@ -161,7 +161,7 @@ def test_current_cache_with_rejected_rows_forces_full_history_repair(monkeypatch
     assert requested["period"] == "3y"
     assert len(result) == candle_store.WINDOW_SIZE
     assert len(saved["frame"]) == candle_store.WINDOW_SIZE
-    assert result.attrs["cache_rows_dropped"] == 0
+    assert result.attrs.get("stale_sessions") == 0
 
 
 def test_failed_repair_does_not_return_incomplete_current_cache(monkeypatch, tmp_path):
