@@ -55,8 +55,8 @@ def build_candidate_message(symbol: str, result: dict, audit: dict | None = None
     ]
     if audit.get("scope"):
         lines.append(
-            "نطاق Gemini: Stage 2 وVCP وPullback فقط؛ "
-            "Stage 1 وStage 2 لم تتم مراجعتهما مستقلاً."
+            "نطاق Gemini: تمت مراجعة شروط Stage 2 وVCP وPullback؛ "
+            "المرحلة الأولى سياق فقط ولم تتم مراجعتها مستقلاً."
         )
     discrepancies = audit.get("discrepancies") or []
     if discrepancies:
