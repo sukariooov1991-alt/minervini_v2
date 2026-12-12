@@ -369,19 +369,18 @@ class _WaitingCandidateMonitor:
 
         # Trend Template price-dependent rules must follow every live quote,
         # while their moving averages remain anchored to completed daily bars.
-        if self.stage1.get("available"):
-            try:
-                self.trend_template = check_trend_template(
-                    self.base_df,
-                    current_price=float(price),
-                    current_high=high_value,
-                    current_low=low_value,
-                )
-            except Exception:
-                logger.exception(
-                    "LIVE_TREND_TEMPLATE_RECALCULATION_FAILED | symbol=%s",
-                    self.symbol,
-                )
+        try:
+            self.trend_template = check_trend_template(
+                self.base_df,
+                current_price=float(price),
+                current_high=high_value,
+                current_low=low_value,
+            )
+        except Exception:
+            logger.exception(
+                "LIVE_STAGE2_TREND_TEMPLATE_RECALCULATION_FAILED | symbol=%s",
+                self.symbol,
+            )
 
         combined = _merge_live_bar(
             self.base_df,
