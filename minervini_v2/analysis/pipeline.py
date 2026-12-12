@@ -7,7 +7,6 @@ import logging
 import time
 import pandas as pd
 
-from .trend_template import check_trend_template
 from .stage1 import evaluate_stage1_accumulation, analyze_institutional_accumulation
 from .stage2 import check_stage2
 from .vcp import analyze_vcp, vcp_path_passed
@@ -125,32 +124,41 @@ def evaluate_stock(
         symbol, stage1.get("available"), stage1.get("status"),
         time.perf_counter() - stage_started,
     )
-    # Evaluate the existing seven-rule Trend Template exactly once.
+    # Stage 2 is the single seven-condition Trend Template gate. The
+    # compatibility trend_template field is an alias of this same result;
+    # there is no second calculation or independent Stage 2 filter.
     stage_started = time.perf_counter()
     trend = (
         dict(trend_template_override)
         if trend_template_override is not None
-        else check_trend_template(stock_df)
+        else check_stage2(stock_df)
     )
-    result["trend_template"] = trend
+    result["stage2"] = dict(trend)
+    result["trend_template"] = dict(trend)
     logger.info(
-        "TREND_TEMPLATE_RESULT | symbol=%s | passed=%s | score=%s | total=%s | elapsed_seconds=%.3f",
+        "STAGE2_TREND_TEMPLATE_RESULT | symbol=%s | passed=%s | score=%s/7 | elapsed_seconds=%.3f",
         symbol, trend.get("passed"), trend.get("score"),
-        trend.get("total_criteria", 7), time.perf_counter() - stage_started,
+        time.perf_counter() - stage_started,
     )
-    # Stage 2 is evaluated independently; the first three transition tests
-    # overlap conceptually with TT but Stage 2 reports its own measurements.
-    stage2_history = completed_history_df if completed_history_df is not None else stock_df
-    stage2 = check_stage2(stage2_history, stage1)
-    stage2["institutional_accumulation"] = analyze_institutional_accumulation(stage2_history)
-    result["institutional_accumulation"] = stage2["institutional_accumulation"]
-    stage2["trend_template_passed"] = bool(trend.get("passed", False))
-    stage2["trend_template_score"] = trend.get("score")
-    stage2["trend_template_total"] = trend.get("total_criteria", 7)
-    stage2["trend_template_reference"] = "Separate mandatory Trend Template 7/7"
-    result["stage2"] = stage2
-    logger.info("STAGE2_MINERVINI_RESULT | symbol=%s | passed=%s | evidence=%s",
-                symbol, stage2["passed"], stage2.get("transition_evidence"))
+    # Weekly institutional-demand clues remain diagnostic and cannot alter
+    # the seven-condition qualification result.
+    try:
+        accumulation = analyze_institutional_accumulation(
+            completed_history_df if completed_history_df is not None else stock_df
+        )
+    except (ValueError, KeyError, TypeError) as exc:
+        accumulation = {
+            "status": "INSUFFICIENT_DATA",
+            "qualification_role": "diagnostic_only",
+            "reason": str(exc),
+        }
+    result["institutional_accumulation"] = accumulation
+    result["stage2"]["institutional_accumulation"] = accumulation
+    result["stage2"]["trend_template_passed"] = bool(trend.get("passed", False))
+    result["stage2"]["trend_template_score"] = trend.get("score")
+    result["stage2"]["trend_template_total"] = 7
+    result["stage2"]["trend_template_reference"] = "The seven mandatory Stage 2 Trend Template conditions"
+    result["trend_template"]["institutional_accumulation"] = accumulation
 
     if not trend.get("passed", False):
         result["stage"] = "TREND_TEMPLATE_FAILED"
