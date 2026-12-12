@@ -136,16 +136,15 @@ reliably reproduce a complex pattern from the available specification, mark
 that section UNABLE_TO_VERIFY rather than guessing.
 
 AUDIT SCOPE: independently review only Trend Template, VCP, and Pullback.
-Stage 1 and Stage 2 are supplied for context, but are not independently
-recalculated in this audit. Never imply that either stage was verified.
+Stage 1 is supplied for context only. Stage 2 qualification is exactly the same seven-rule Trend Template result; there is no separate Stage 2 gate to recalculate. Never imply that either stage was verified.
 
 TREND TEMPLATE MUST use exactly these 7 rules (there is no eighth rule):
 1. latest close > SMA150 and > SMA200
 2. SMA150 > SMA200
-3. SMA200 latest > SMA200 value 22 trading bars earlier (the last 23 SMA200 values' first vs last)
+3. SMA200 latest > SMA200 value 20 trading bars earlier (the last 21 SMA200 values' first vs last); a flat or falling SMA200 fails
 4. SMA50 > SMA150 and > SMA200
 5. latest close > SMA50
-6. latest close >= 1.30 * lowest low in the latest 252 bars
+6. latest close >= 1.25 * lowest low in the latest 252 bars
 7. latest close >= 0.75 * highest high in the latest 252 bars
 All moving averages are simple rolling means of daily closes. Report each
 criterion as true/false and report the numeric SMA/price/52-week levels. If
