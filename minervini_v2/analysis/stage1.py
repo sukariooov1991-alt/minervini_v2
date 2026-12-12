@@ -1,70 +1,606 @@
-"""Operational Stage 1 detector based on Mark Minervini's neglect/consolidation phase.
-
-The book describes a sideways base around the 200-day/40-week average with
-generally quieter volume. Numeric cutoffs below are transparent implementation
-proxies, not thresholds stated by Minervini.
 """
+Standalone Stage 1 analyzer — Minervini-aligned quantitative implementation.
+
+Integrated Stage 1 analyzer for the Minervini V2 application. The quantitative
+core is kept independent, while compatibility adapters preserve the public
+interfaces consumed by the application pipeline.
+
+Strategy interpretation:
+- Stage 1 = Neglect / Consolidation.
+- Core source concepts: sideways price action; price oscillating around the
+  200-day or 40-week moving average without a meaningful trend; volume
+  generally contracts during the base; a preceding Stage 4 decline is common
+  context but is not mandatory.
+- ATR contraction, weekly-range contraction, liquidity safeguards, scoring,
+  and all numerical thresholds are project-defined quantitative proxies.
+  They are not numerical rules published by Mark Minervini.
+
+This module does NOT detect institutional accumulation, confirm Stage 2, or
+generate buy signals.
+
+Input:
+    pandas DataFrame with DatetimeIndex and Open, High, Low, Close, Volume
+    columns (case-insensitive), containing daily OHLCV data.
+
+Dependencies:
+    pandas >= 1.5
+    numpy >= 1.23
+
+Important data conventions:
+    By default the most recent weekly bucket is excluded. This avoids
+    accidentally treating an in-progress week as complete (including Friday
+    data whose market session may not yet have closed). Set
+    drop_last_week=False only when the caller can guarantee that the last
+    weekly bar is complete.
+
+    OHLC prices must be consistently adjusted for splits and distributions
+    across the full history. If using Yahoo Finance, request auto_adjust=True
+    (or provide another consistently adjusted OHLCV series). This module
+    cannot reliably detect or repair corporate-action discontinuities from
+    OHLCV values alone. Volume should use the provider's correspondingly
+    split-adjusted convention where available.
+"""
+
 from __future__ import annotations
 
-from typing import Any
+from dataclasses import asdict, dataclass
+from typing import Any, Dict, Optional
+
 import numpy as np
 import pandas as pd
 
+
+@dataclass(frozen=True)
+class Stage1Config:
+    # History
+    base_weeks: int = 26
+    recent_weeks: int = 4
+    comparison_weeks: int = 13
+    minimum_daily_bars: int = 260
+    drop_last_week: bool = True
+
+    # Sideways-base thresholds (project proxies, not source-published values)
+    maximum_base_range_pct: float = 30.0
+    maximum_net_drift_pct: float = 15.0
+
+    # Moving-average behaviour
+    ma_proximity_pct: float = 10.0
+    minimum_weeks_near_either_ma_pct: float = 60.0
+    maximum_ma200_slope_pct: float = 5.0
+    maximum_ma40_slope_pct: float = 5.0
+    ma_slope_lookback_weeks: int = 13
+
+    # Contraction ratios: recent 4 weeks / preceding 13 weeks within the base
+    atr_period: int = 14
+    maximum_atr_ratio: float = 0.90
+    maximum_weekly_range_ratio: float = 0.90
+    maximum_volume_ratio: float = 0.85
+    maximum_non_expanding_volume_ratio: float = 1.00
+
+    # Liquidity guardrail; zero disables it. Currency matches input prices.
+    minimum_average_daily_dollar_volume: float = 1_000_000.0
+
+    # Classification thresholds
+    qualified_score: float = 70.0
+    watch_score: float = 50.0
+
+
+DEFAULT_CONFIG = Stage1Config()
+
+
+def _normalise_daily_ohlcv(data: pd.DataFrame) -> pd.DataFrame:
+    if not isinstance(data, pd.DataFrame):
+        raise TypeError("data must be a pandas DataFrame")
+    if not isinstance(data.index, pd.DatetimeIndex):
+        raise ValueError("data must have a pandas DatetimeIndex")
+
+    names = {str(col).strip().lower(): col for col in data.columns}
+    required = ("open", "high", "low", "close", "volume")
+    missing = [name for name in required if name not in names]
+    if missing:
+        raise ValueError(f"Missing required OHLCV columns: {missing}")
+
+    frame = data[[names[name] for name in required]].copy()
+    frame.columns = ["Open", "High", "Low", "Close", "Volume"]
+
+    # Make timestamps consistently timezone-naive without changing their
+    # displayed wall-clock dates. Yahoo daily bars are date-labelled sessions.
+    if frame.index.tz is not None:
+        frame.index = frame.index.tz_localize(None)
+
+    frame = frame[~frame.index.isna()]
+    frame = frame[~frame.index.duplicated(keep="last")].sort_index()
+
+    for column in frame.columns:
+        frame[column] = pd.to_numeric(frame[column], errors="coerce")
+
+    frame = frame.dropna(subset=["Open", "High", "Low", "Close", "Volume"])
+    positive_prices = (frame[["Open", "High", "Low", "Close"]] > 0).all(axis=1)
+    nonnegative_volume = frame["Volume"] >= 0
+    valid_high = frame["High"] >= frame[["Open", "Low", "Close"]].max(axis=1)
+    valid_low = frame["Low"] <= frame[["Open", "High", "Close"]].min(axis=1)
+    frame = frame[positive_prices & nonnegative_volume & valid_high & valid_low]
+
+    if frame.empty:
+        raise ValueError("No valid OHLCV rows remain after data validation")
+    return frame
+
+
+def _make_weekly(daily: pd.DataFrame) -> pd.DataFrame:
+    return daily.resample("W-FRI", label="right", closed="right").agg(
+        {
+            "Open": "first",
+            "High": "max",
+            "Low": "min",
+            "Close": "last",
+            "Volume": "sum",
+        }
+    ).dropna(subset=["Open", "High", "Low", "Close"])
+
+
+def _true_range(daily: pd.DataFrame) -> pd.Series:
+    previous_close = daily["Close"].shift(1)
+    return pd.concat(
+        [
+            daily["High"] - daily["Low"],
+            (daily["High"] - previous_close).abs(),
+            (daily["Low"] - previous_close).abs(),
+        ],
+        axis=1,
+    ).max(axis=1)
+
+
+def _ratio(numerator: float, denominator: float) -> Optional[float]:
+    if not np.isfinite(numerator) or not np.isfinite(denominator) or denominator <= 0:
+        return None
+    return float(numerator / denominator)
+
+
+def _lower_is_better_score(
+    value: Optional[float], target: float, zero_score_at: float
+) -> float:
+    if value is None or not np.isfinite(value):
+        return 0.0
+    if value <= target:
+        return 100.0
+    if value >= zero_score_at:
+        return 0.0
+    return float(100.0 * (zero_score_at - value) / (zero_score_at - target))
+
+
+def _result(
+    status: str,
+    score: float,
+    reason: str,
+    metrics: Optional[dict] = None,
+    component_scores: Optional[dict] = None,
+    checks: Optional[dict] = None,
+    config: Stage1Config = DEFAULT_CONFIG,
+) -> Dict[str, Any]:
+    return {
+        "status": status,
+        "score": round(float(score), 2),
+        "reason": reason,
+        "metrics": metrics or {},
+        "component_scores": component_scores or {},
+        "checks": checks or {},
+        "config": asdict(config),
+    }
+
+
+def analyze_stage1(
+    data: pd.DataFrame,
+    config: Stage1Config = DEFAULT_CONFIG,
+) -> Dict[str, Any]:
+    """
+    Evaluate a daily OHLCV series for a Stage 1-like consolidation base.
+
+    Status values:
+      STAGE1_QUALIFIED: core gates pass and quality score >= qualified_score
+      STAGE1_WATCH: core gates pass but score is below qualified_score
+      STAGE1_NOT_QUALIFIED: a core gate or liquidity safeguard fails
+      INSUFFICIENT_DATA: required history or indicator data is unavailable
+
+    The score is a ranking aid, not a probability.
+    """
+    if config.base_weeks < 8:
+        raise ValueError("base_weeks must be at least 8")
+    if config.recent_weeks < 1 or config.comparison_weeks < 1:
+        raise ValueError("recent_weeks and comparison_weeks must be positive")
+    if config.recent_weeks + config.comparison_weeks > config.base_weeks:
+        raise ValueError("recent_weeks + comparison_weeks must not exceed base_weeks")
+    if not 0 <= config.watch_score <= config.qualified_score <= 100:
+        raise ValueError("Require 0 <= watch_score <= qualified_score <= 100")
+    positive_fields = {
+        "minimum_daily_bars": config.minimum_daily_bars,
+        "atr_period": config.atr_period,
+        "ma_slope_lookback_weeks": config.ma_slope_lookback_weeks,
+    }
+    if any(value < 1 for value in positive_fields.values()):
+        raise ValueError(f"Configuration values must be positive: {positive_fields}")
+    if config.minimum_average_daily_dollar_volume < 0:
+        raise ValueError("minimum_average_daily_dollar_volume cannot be negative")
+    if not 0 <= config.minimum_weeks_near_either_ma_pct <= 100:
+        raise ValueError("minimum_weeks_near_either_ma_pct must be between 0 and 100")
+    for name in ("maximum_base_range_pct", "maximum_net_drift_pct",
+                 "ma_proximity_pct", "maximum_ma200_slope_pct",
+                 "maximum_ma40_slope_pct", "maximum_atr_ratio",
+                 "maximum_weekly_range_ratio", "maximum_volume_ratio",
+                 "maximum_non_expanding_volume_ratio"):
+        value = getattr(config, name)
+        if not np.isfinite(value) or value <= 0:
+            raise ValueError(f"{name} must be a finite positive number")
+
+    daily = _normalise_daily_ohlcv(data)
+    if len(daily) < config.minimum_daily_bars:
+        return _result(
+            "INSUFFICIENT_DATA", 0,
+            f"Need {config.minimum_daily_bars} daily bars; received {len(daily)}.",
+            {"daily_bars": int(len(daily))}, config=config,
+        )
+
+    weekly_all = _make_weekly(daily)
+    weekly = weekly_all.iloc[:-1] if config.drop_last_week and len(weekly_all) else weekly_all
+    # Need 40 weekly observations before the first base week so MA40 exists
+    # throughout the base. The extra slope lookback is covered by the base
+    # itself; daily history must also support MA200 before the base begins.
+    required_weeks = max(
+        config.base_weeks + config.comparison_weeks,
+        config.base_weeks + 40,
+    )
+    if len(weekly) < required_weeks:
+        return _result(
+            "INSUFFICIENT_DATA", 0,
+            f"Need {required_weeks} completed weekly bars; received {len(weekly)}.",
+            {"completed_weekly_bars": int(len(weekly))}, config=config,
+        )
+
+    base = weekly.tail(config.base_weeks)
+    base_start = base.index[0]
+    base_end = base.index[-1]
+    recent = base.tail(config.recent_weeks)
+    comparison = base.iloc[-(config.recent_weeks + config.comparison_weeks):-config.recent_weeks]
+
+    # A) Sideways price action.
+    base_high = float(base["High"].max())
+    base_low = float(base["Low"].min())
+    base_range_pct = (base_high / base_low - 1.0) * 100.0
+    first_close = float(base["Close"].iloc[0])
+    last_close = float(base["Close"].iloc[-1])
+    net_drift_pct = abs(last_close / first_close - 1.0) * 100.0
+
+    # B) Relationship to long-term averages. Require enough weekly history
+    # for a genuine 40-week average across the entire base.
+    daily = daily.copy()
+    daily["MA200"] = daily["Close"].rolling(200, min_periods=200).mean()
+    weekly_ma40 = weekly["Close"].rolling(40, min_periods=40).mean()
+
+    daily_weekly = daily.loc[(daily.index > base_start - pd.Timedelta(days=7)) &
+                             (daily.index <= base_end)].copy()
+    daily_weekly["week_end"] = daily_weekly.index.to_period("W-FRI").end_time.normalize()
+    daily_weekly_last = daily_weekly.groupby("week_end").tail(1).set_index("week_end")
+    ma200_weekly = daily_weekly_last["MA200"].reindex(base.index)
+    ma40_base = weekly_ma40.reindex(base.index)
+
+    close = base["Close"]
+    near_200 = (
+        (close.sub(ma200_weekly).abs() / ma200_weekly) * 100.0
+        <= config.ma_proximity_pct
+    )
+    near_40 = (
+        (close.sub(ma40_base).abs() / ma40_base) * 100.0
+        <= config.ma_proximity_pct
+    )
+    valid_ma = ma200_weekly.notna() | ma40_base.notna()
+    if int(valid_ma.sum()) < config.base_weeks:
+        return _result(
+            "INSUFFICIENT_DATA", 0,
+            "Complete MA200/MA40 coverage is unavailable across the base window.",
+            {"base_weeks": int(len(base)), "valid_ma_weeks": int(valid_ma.sum())},
+            config=config,
+        )
+    near_either_pct = float((near_200 | near_40).mean() * 100.0)
+
+    def percentage_slope(series: pd.Series, lookback: int) -> Optional[float]:
+        clean = series.dropna()
+        if len(clean) <= lookback:
+            return None
+        start_value = float(clean.iloc[-(lookback + 1)])
+        end_value = float(clean.iloc[-1])
+        if start_value <= 0:
+            return None
+        return (end_value / start_value - 1.0) * 100.0
+
+    ma200_slope = percentage_slope(ma200_weekly, config.ma_slope_lookback_weeks)
+    ma40_slope = percentage_slope(ma40_base, config.ma_slope_lookback_weeks)
+    if ma200_slope is None or ma40_slope is None:
+        return _result(
+            "INSUFFICIENT_DATA", 0,
+            "Not enough valid MA200 and MA40 observations to calculate both slopes.",
+            {"ma200_slope_available": ma200_slope is not None,
+             "ma40_slope_available": ma40_slope is not None},
+            config=config,
+        )
+
+    # C) ATR% contraction, recent N weeks versus preceding comparison window.
+    # Wilder ATR (RMA), rather than a simple rolling mean.
+    daily["ATR"] = _true_range(daily).ewm(
+        alpha=1.0 / config.atr_period,
+        adjust=False,
+        min_periods=config.atr_period,
+    ).mean()
+    daily["ATR_pct"] = daily["ATR"] / daily["Close"] * 100.0
+    # Match daily observations to the exact W-FRI buckets used by the weekly
+    # resample. This avoids hand-built date offsets and remains correct when
+    # the first trading session of a week is Tuesday/Wednesday after holidays.
+    daily_week_periods = daily.index.to_period("W-FRI")
+    recent_periods = recent.index.to_period("W-FRI")
+    comparison_periods = comparison.index.to_period("W-FRI")
+    recent_atr_values = daily.loc[
+        daily_week_periods.isin(recent_periods), "ATR_pct"
+    ].dropna()
+    comparison_atr_values = daily.loc[
+        daily_week_periods.isin(comparison_periods), "ATR_pct"
+    ].dropna()
+    atr_ratio = _ratio(
+        float(recent_atr_values.mean()) if len(recent_atr_values) else np.nan,
+        float(comparison_atr_values.mean()) if len(comparison_atr_values) else np.nan,
+    )
+
+    # D) Weekly range contraction: average (High-Low)/Close.
+    weekly_range_pct = (weekly["High"] - weekly["Low"]) / weekly["Close"] * 100.0
+    recent_range_mean = float(weekly_range_pct.reindex(recent.index).mean())
+    comparison_range_mean = float(weekly_range_pct.reindex(comparison.index).mean())
+    weekly_range_ratio = _ratio(recent_range_mean, comparison_range_mean)
+
+    # E) Volume contraction, compared within the base (not against pre-base data).
+    recent_volume_mean = float(recent["Volume"].mean())
+    comparison_volume_mean = float(comparison["Volume"].mean())
+    volume_ratio = _ratio(recent_volume_mean, comparison_volume_mean)
+
+    # F) Liquidity safeguard, not an accumulation signal.
+    average_dollar_volume = float((daily["Close"] * daily["Volume"]).tail(20).mean())
+    liquidity_ok = (
+        config.minimum_average_daily_dollar_volume <= 0
+        or average_dollar_volume >= config.minimum_average_daily_dollar_volume
+    )
+
+    # Stage 4 context is diagnostic only: prior 52-week closing drawdown
+    # ending before the base starts, not a qualification gate.
+    context_daily = daily.loc[daily.index < base_start].tail(260)
+    if len(context_daily):
+        prior_peak = float(context_daily["Close"].max())
+        prebase_last = float(context_daily["Close"].iloc[-1])
+        prior_decline_pct = (
+            (prior_peak - prebase_last) / prior_peak * 100.0 if prior_peak > 0 else None
+        )
+    else:
+        prior_decline_pct = None
+
+    sideways_ok = (
+        base_range_pct <= config.maximum_base_range_pct
+        and net_drift_pct <= config.maximum_net_drift_pct
+    )
+    ma200_slope_ok = abs(ma200_slope) <= config.maximum_ma200_slope_pct
+    ma40_slope_ok = abs(ma40_slope) <= config.maximum_ma40_slope_pct
+    # A week qualifies only when price is near an average whose own slope is
+    # sufficiently flat. This prevents proximity to a strongly trending MA
+    # from being mistaken for consolidation.
+    near_stable_either = (near_200 & ma200_slope_ok) | (near_40 & ma40_slope_ok)
+    near_stable_pct = float(near_stable_either.mean() * 100.0)
+    ma_stability_ok = near_stable_pct >= config.minimum_weeks_near_either_ma_pct
+    volume_non_expanding = (
+        volume_ratio is not None
+        and volume_ratio <= config.maximum_non_expanding_volume_ratio
+    )
+    core_ok = sideways_ok and ma_stability_ok and liquidity_ok and volume_non_expanding
+
+    sideways_score = 0.5 * (
+        _lower_is_better_score(
+            base_range_pct, config.maximum_base_range_pct,
+            config.maximum_base_range_pct * 1.5,
+        )
+        + _lower_is_better_score(
+            net_drift_pct, config.maximum_net_drift_pct,
+            config.maximum_net_drift_pct * 1.5,
+        )
+    )
+    proximity_score = min(
+        100.0,
+        near_stable_pct / max(config.minimum_weeks_near_either_ma_pct, 1e-9) * 100.0,
+    )
+
+    # Score the two moving averages independently; never let a flat MA hide a
+    # sharply trending other MA. If one is unavailable, score the available one.
+    ma_slope_scores = []
+    if ma200_slope is not None:
+        ma_slope_scores.append(
+            _lower_is_better_score(
+                abs(ma200_slope), config.maximum_ma200_slope_pct,
+                config.maximum_ma200_slope_pct * 2.0,
+            )
+        )
+    if ma40_slope is not None:
+        ma_slope_scores.append(
+            _lower_is_better_score(
+                abs(ma40_slope), config.maximum_ma40_slope_pct,
+                config.maximum_ma40_slope_pct * 2.0,
+            )
+        )
+    slope_score = float(np.mean(ma_slope_scores)) if ma_slope_scores else 0.0
+    ma_score = 0.7 * proximity_score + 0.3 * slope_score
+
+    atr_score = _lower_is_better_score(
+        atr_ratio, config.maximum_atr_ratio, config.maximum_atr_ratio * 1.5
+    )
+    range_score = _lower_is_better_score(
+        weekly_range_ratio, config.maximum_weekly_range_ratio,
+        config.maximum_weekly_range_ratio * 1.5,
+    )
+    volume_score = _lower_is_better_score(
+        volume_ratio, config.maximum_volume_ratio,
+        config.maximum_volume_ratio * 1.5,
+    )
+    liquidity_score = 100.0 if liquidity_ok else 0.0
+
+    # Weights are project choices, not Minervini rules.
+    component_scores = {
+        "sideways_price_action": round(sideways_score, 2),
+        "moving_average_stability": round(ma_score, 2),
+        "atr_contraction": round(atr_score, 2),
+        "weekly_range_contraction": round(range_score, 2),
+        "volume_contraction": round(volume_score, 2),
+        "liquidity": round(liquidity_score, 2),
+    }
+    score = (
+        0.25 * sideways_score
+        + 0.20 * ma_score
+        + 0.15 * atr_score
+        + 0.15 * range_score
+        + 0.15 * volume_score
+        + 0.10 * liquidity_score
+    )
+
+    if not core_ok:
+        status = "STAGE1_NOT_QUALIFIED"
+        failed = []
+        if not sideways_ok:
+            failed.append("sideways price action")
+        if not ma_stability_ok:
+            failed.append("stable proximity to MA200/MA40")
+        if not liquidity_ok:
+            failed.append("minimum liquidity")
+        if not volume_non_expanding:
+            failed.append("non-expanding volume during the base")
+        reason = "Failed core condition(s): " + ", ".join(failed) + "."
+    elif score >= config.qualified_score:
+        status = "STAGE1_QUALIFIED"
+        reason = "Core Stage 1 conditions pass and quantitative base quality meets threshold."
+    elif score >= config.watch_score:
+        status = "STAGE1_WATCH"
+        reason = "Core Stage 1 conditions pass; supporting base quality warrants monitoring."
+    else:
+        status = "STAGE1_NOT_QUALIFIED"
+        reason = "Core gates pass, but the quantitative base-quality score is below the watch threshold."
+
+    metrics = {
+        "daily_bars": int(len(daily)),
+        "completed_weekly_bars": int(len(weekly)),
+        "base_weeks": int(len(base)),
+        "base_start": base_start.date().isoformat(),
+        "base_end": base_end.date().isoformat(),
+        "base_range_pct": round(base_range_pct, 3),
+        "net_drift_pct": round(net_drift_pct, 3),
+        "weeks_near_ma200_or_ma40_pct": round(near_either_pct, 2),
+        "weeks_near_flat_ma200_or_ma40_pct": round(near_stable_pct, 2),
+        "ma200_slope_pct_over_lookback": (
+            round(ma200_slope, 3) if ma200_slope is not None else None
+        ),
+        "ma40_slope_pct_over_lookback": (
+            round(ma40_slope, 3) if ma40_slope is not None else None
+        ),
+        "recent_to_comparison_atr_pct_ratio": (
+            round(atr_ratio, 4) if atr_ratio is not None else None
+        ),
+        "recent_to_comparison_weekly_range_ratio": (
+            round(weekly_range_ratio, 4) if weekly_range_ratio is not None else None
+        ),
+        "recent_to_comparison_volume_ratio": (
+            round(volume_ratio, 4) if volume_ratio is not None else None
+        ),
+        "average_daily_dollar_volume_20d": round(average_dollar_volume, 2),
+        "prior_decline_pct_diagnostic_only": (
+            round(prior_decline_pct, 3) if prior_decline_pct is not None else None
+        ),
+    }
+    checks = {
+        "sideways_price_action_pass": bool(sideways_ok),
+        "price_near_flat_ma200_or_ma40_pass": bool(ma_stability_ok),
+        "ma200_slope_within_limit": bool(ma200_slope_ok),
+        "ma40_slope_within_limit": bool(ma40_slope_ok),
+        "liquidity_safeguard_pass": bool(liquidity_ok),
+        "atr_contraction_diagnostic_pass": bool(
+            atr_ratio is not None and atr_ratio <= config.maximum_atr_ratio
+        ),
+        "weekly_range_contraction_diagnostic_pass": bool(
+            weekly_range_ratio is not None
+            and weekly_range_ratio <= config.maximum_weekly_range_ratio
+        ),
+        "volume_contraction_diagnostic_pass": bool(
+            volume_ratio is not None and volume_ratio <= config.maximum_volume_ratio
+        ),
+        "volume_non_expanding_core_pass": bool(volume_non_expanding),
+        "prior_stage4_decline_required": False,
+        "institutional_accumulation_evaluated": False,
+        "stage2_or_buy_signal_confirmed": False,
+        "core_conditions_pass": bool(core_ok),
+    }
+
+    return {
+        "status": status,
+        "score": round(float(score), 2),
+        "reason": reason,
+        "interpretation": (
+            "Stage 1-like consolidation candidate only; this is not Stage 2 confirmation "
+            "and not a buy signal."
+        ),
+        "metrics": metrics,
+        "component_scores": component_scores,
+        "checks": checks,
+        "methodology_notes": [
+            "Stage 1 is Neglect / Consolidation, not institutional accumulation.",
+            "A preceding Stage 4 decline is common context, not a mandatory condition.",
+            "ATR, weekly-range contraction, liquidity, weights and thresholds are project-defined proxies.",
+            "A non-expanding volume ratio is a project-defined core safeguard; stronger contraction improves the score.",
+            "Input OHLC prices are assumed consistently adjusted for splits and distributions; corporate actions are not auto-detected.",
+            "Daily ATR observations are assigned to the exact W-FRI weekly buckets used by the base and comparison windows.",
+            "Volume contraction is a base-quality diagnostic and is not proof of institutional buying.",
+            "No Stage 2 breakout, institutional accumulation confirmation, or buy signal is produced.",
+            "The score is a heuristic ranking score, not a statistical probability.",
+        ],
+        "config": asdict(config),
+    }
+
+
+if __name__ == "__main__":
+    print(
+        "Standalone Stage 1 analyzer. Import analyze_stage1(data) and pass "
+        "a daily OHLCV DataFrame. See module docstring for assumptions."
+    )
+
+// ---------------------------------------------------------------------------
+// Application compatibility layer
+// ---------------------------------------------------------------------------
+// The quantitative analyzer above is the source of truth. These adapters retain
+// the established Stage 1 API expected by pipeline.py, stage2.py, and the UI.
+
+from datetime import timedelta
 from minervini_v2.data.market_time import (
     current_trading_week_is_complete, last_trading_day_of_week, today_et,
 )
 
 STAGE1_PROXY = {
-    "minimum_completed_weeks": 26,
-    "base_lookback_weeks": 26,
-    "maximum_base_range_pct": 30.0,
-    "maximum_net_drift_pct": 15.0,
-    "ma200_proximity_pct": 10.0,
-    "minimum_weeks_near_ma200_pct": 60.0,
-    "recent_volume_weeks": 4,
-    "comparison_volume_weeks": 13,
-    "maximum_recent_to_prior_volume_ratio": 0.85,
+    "minimum_completed_weeks": 66,
+    "base_lookback_weeks": DEFAULT_CONFIG.base_weeks,
+    "maximum_base_range_pct": DEFAULT_CONFIG.maximum_base_range_pct,
+    "maximum_net_drift_pct": DEFAULT_CONFIG.maximum_net_drift_pct,
+    "ma_proximity_pct": DEFAULT_CONFIG.ma_proximity_pct,
+    "minimum_weeks_near_either_ma_pct": DEFAULT_CONFIG.minimum_weeks_near_either_ma_pct,
+    "recent_volume_weeks": DEFAULT_CONFIG.recent_weeks,
+    "comparison_volume_weeks": DEFAULT_CONFIG.comparison_weeks,
+    "maximum_non_expanding_volume_ratio": DEFAULT_CONFIG.maximum_non_expanding_volume_ratio,
+    "maximum_atr_ratio": DEFAULT_CONFIG.maximum_atr_ratio,
+    "maximum_weekly_range_ratio": DEFAULT_CONFIG.maximum_weekly_range_ratio,
     "stage4_context_decline_pct": 20.0,
 }
 
 
-def _prepare_ohlcv(df: pd.DataFrame) -> pd.DataFrame:
-    if not isinstance(df, pd.DataFrame):
-        raise TypeError("df must be a pandas DataFrame")
-    aliases = {str(c).strip().lower(): c for c in df.columns}
-    required = ("open", "high", "low", "close", "volume")
-    missing = [c for c in required if c not in aliases]
-    if missing:
-        raise ValueError(f"Missing OHLCV columns: {missing}")
-    data = df[[aliases[c] for c in required]].copy()
-    data.columns = list(required)
-    if not isinstance(data.index, pd.DatetimeIndex):
-        raise ValueError("Stage 1 requires a DatetimeIndex")
-    data = data.sort_index()
-    data = data[~data.index.duplicated(keep="last")]
-    for col in required:
-        data[col] = pd.to_numeric(data[col], errors="coerce")
-    data = data.dropna(subset=list(required))
-    if data.empty or not np.isfinite(data[list(required)].to_numpy(dtype=float)).all():
-        raise ValueError("Stage 1 OHLCV data must be finite and non-empty")
-    if (data[["open", "high", "low", "close"]] <= 0).any().any() or (data["volume"] < 0).any():
-        raise ValueError("OHLC prices must be positive and volume non-negative")
-    if ((data["high"] < data["low"]) | (data["open"] > data["high"]) |
-        (data["open"] < data["low"]) | (data["close"] > data["high"]) |
-        (data["close"] < data["low"])).any():
-        raise ValueError("Invalid OHLC relationship")
-    return data
-
-
-def _completed_weekly(data: pd.DataFrame) -> pd.DataFrame:
-    weekly = data.resample("W-FRI").agg({
-        "open": "first", "high": "max", "low": "min",
-        "close": "last", "volume": "sum",
-    }).dropna(subset=["close"])
+def _compat_completed_weekly(data: pd.DataFrame) -> pd.DataFrame:
+    weekly = _make_weekly(data)
     if weekly.empty:
         return weekly
     today = today_et()
-    week_end = today + pd.Timedelta(days=4 - today.weekday())
+    week_end = today + timedelta(days=4 - today.weekday())
     if not current_trading_week_is_complete() and weekly.index[-1].date() == week_end:
         weekly = weekly.iloc[:-1]
     else:
@@ -75,117 +611,78 @@ def _completed_weekly(data: pd.DataFrame) -> pd.DataFrame:
 
 
 def find_prior_stage1_base(df: pd.DataFrame) -> dict[str, Any]:
-    """Classify a current 26-week consolidation using explicit proxy thresholds."""
-    data = _prepare_ohlcv(df)
-    weekly = _completed_weekly(data)
-    ma200 = data["close"].rolling(200, min_periods=200).mean()
-    available = len(data) >= 200 and pd.notna(ma200.iloc[-1])
-    result: dict[str, Any] = {
+    """Return the quantitative Stage 1 result in the application's legacy schema."""
+    quantitative = analyze_stage1(df)
+    status = quantitative["status"]
+    available = status != "INSUFFICIENT_DATA"
+    passed = status == "STAGE1_QUALIFIED" if available else None
+    status_map = {
+        "STAGE1_QUALIFIED": "STAGE1_CONFIRMED",
+        "STAGE1_WATCH": "STAGE1_WATCH",
+        "STAGE1_NOT_QUALIFIED": "STAGE1_NOT_CONFIRMED",
+        "INSUFFICIENT_DATA": "INSUFFICIENT_DATA",
+    }
+    metrics = dict(quantitative.get("metrics") or {})
+    if "net_drift_pct" in metrics:
+        metrics.setdefault("absolute_net_drift_pct", metrics["net_drift_pct"])
+    if "weeks_near_ma200_or_ma40_pct" in metrics:
+        metrics.setdefault(
+            "weeks_with_close_within_10pct_of_ma200_pct",
+            metrics["weeks_near_ma200_or_ma40_pct"],
+        )
+    checks = dict(quantitative.get("checks") or {})
+    conditions = {
+        "sideways_base": checks.get("sideways_price_action_pass"),
+        "price_oscillates_around_ma200": checks.get("price_near_flat_ma200_or_ma40_pass"),
+        "volume_contracts": checks.get("volume_contraction_diagnostic_pass"),
+        "prior_stage4_decline_context": (
+            metrics.get("prior_decline_pct_diagnostic_only") is not None
+            and metrics["prior_decline_pct_diagnostic_only"] >= STAGE1_PROXY["stage4_context_decline_pct"]
+        ) if metrics.get("prior_decline_pct_diagnostic_only") is not None else None,
+    }
+    try:
+        daily = _normalise_daily_ohlcv(df)
+        weekly = _make_weekly(daily)
+        if DEFAULT_CONFIG.drop_last_week and len(weekly):
+            weekly = weekly.iloc[:-1]
+        ma200 = daily["Close"].rolling(200, min_periods=200).mean()
+        ma40 = weekly["Close"].rolling(40, min_periods=40).mean()
+        ma200_value = float(ma200.iloc[-1]) if len(ma200) and pd.notna(ma200.iloc[-1]) else None
+        ma40_value = float(ma40.iloc[-1]) if len(ma40) and pd.notna(ma40.iloc[-1]) else None
+        weekly_bars = int(len(weekly))
+    except (TypeError, ValueError, KeyError):
+        ma200_value = ma40_value = None
+        weekly_bars = int(metrics.get("completed_weekly_bars", 0))
+
+    return {
         "available": bool(available),
-        "passed": False if available else None,
-        "status": "INSUFFICIENT_DATA",
+        "passed": passed,
+        "status": status_map.get(status, status),
         "stage_name": "NEGLECT_CONSOLIDATION",
         "qualification_role": "stage_classification",
-        "qualification_source": "stage1_operational_proxy",
-        "reason": "At least 200 daily bars and 26 completed weekly bars are required.",
+        "qualification_source": "stage1_quantitative_proxy",
+        "reason": quantitative.get("reason"),
+        "score": quantitative.get("score"),
+        "interpretation": quantitative.get("interpretation"),
         "proxy_thresholds": dict(STAGE1_PROXY),
         "moving_averages": {
-            "ma200_daily": round(float(ma200.iloc[-1]), 4) if available else None,
-            "ma40_weekly": None,
-        },
-        "weekly_bars": int(len(weekly)),
-        "conditions": {
-            "sideways_base": None,
-            "price_oscillates_around_ma200": None,
-            "volume_contracts": None,
-            "prior_stage4_decline_context": None,
-        },
-        "metrics": {},
-    }
-    if not available or len(weekly) < STAGE1_PROXY["minimum_completed_weeks"]:
-        result["passed"] = None
-        result["status"] = "INSUFFICIENT_DATA"
-        result["reason"] = (
-            "At least 200 daily bars and 26 completed weekly bars are required."
-        )
-        return result
-
-    base = weekly.tail(STAGE1_PROXY["base_lookback_weeks"])
-    base_low = float(base["low"].min())
-    base_high = float(base["high"].max())
-    base_range_pct = (base_high / base_low - 1.0) * 100.0
-    net_drift_pct = abs(float(base["close"].iloc[-1]) / float(base["close"].iloc[0]) - 1.0) * 100.0
-
-    weekly_ma200 = ma200.reindex(base.index, method="ffill")
-    valid_ma = weekly_ma200.notna() & (weekly_ma200 > 0)
-    proximity_pct = ((base["close"] / weekly_ma200 - 1.0).abs() * 100.0).where(valid_ma)
-    near_ma_pct = float((proximity_pct <= STAGE1_PROXY["ma200_proximity_pct"]).sum() / max(int(valid_ma.sum()), 1) * 100.0)
-    ma40w = weekly["close"].rolling(40, min_periods=40).mean()
-    ma40_value = float(ma40w.iloc[-1]) if pd.notna(ma40w.iloc[-1]) else None
-
-    recent_volume = float(base["volume"].tail(STAGE1_PROXY["recent_volume_weeks"]).mean())
-    prior_stage4_window = weekly.iloc[
-        -(STAGE1_PROXY["base_lookback_weeks"] + STAGE1_PROXY["comparison_volume_weeks"]):
-        -STAGE1_PROXY["base_lookback_weeks"]
-    ]
-    prior_volume = (
-        float(prior_stage4_window["volume"].mean())
-        if len(prior_stage4_window) >= STAGE1_PROXY["comparison_volume_weeks"]
-        else None
-    )
-    volume_ratio = recent_volume / prior_volume if prior_volume is not None and prior_volume > 0 else None
-
-    sideways = (
-        base_range_pct <= STAGE1_PROXY["maximum_base_range_pct"]
-        and net_drift_pct <= STAGE1_PROXY["maximum_net_drift_pct"]
-    )
-    around_ma = near_ma_pct >= STAGE1_PROXY["minimum_weeks_near_ma200_pct"]
-    volume_contracts = volume_ratio is not None and volume_ratio <= STAGE1_PROXY["maximum_recent_to_prior_volume_ratio"]
-
-    # Stage 4 is described as a common predecessor, not a mandatory Stage 1 rule.
-    prior = prior_stage4_window
-    prior_stage4_decline = None
-    if len(prior) >= STAGE1_PROXY["comparison_volume_weeks"]:
-        prior_peak = float(prior["high"].max())
-        prior_trough = float(prior["low"].min())
-        prior_stage4_decline = (prior_peak - prior_trough) / prior_peak * 100.0 >= STAGE1_PROXY["stage4_context_decline_pct"]
-
-    conditions = {
-        "sideways_base": bool(sideways),
-        "price_oscillates_around_ma200": bool(around_ma),
-        "volume_contracts": bool(volume_contracts),
-        "prior_stage4_decline_context": prior_stage4_decline,
-    }
-    passed = bool(sideways and around_ma and volume_contracts)
-    result.update({
-        "passed": passed,
-        "status": "STAGE1_CONFIRMED" if passed else "STAGE1_NOT_CONFIRMED",
-        "reason": (
-            "Base meets the operational sideways, MA200-proximity, and volume-contraction tests."
-            if passed else "One or more operational Stage 1 consolidation tests did not pass."
-        ),
-        "conditions": conditions,
-        "metrics": {
-            "base_range_pct": round(base_range_pct, 2),
-            "absolute_net_drift_pct": round(net_drift_pct, 2),
-            "weeks_with_close_within_10pct_of_ma200_pct": round(near_ma_pct, 2),
-            "recent_4_week_average_volume": round(recent_volume, 2),
-            "prior_stage4_13_week_average_volume": round(prior_volume, 2) if prior_volume is not None else None,
-            "recent_to_prior_volume_ratio": round(volume_ratio, 3) if volume_ratio is not None else None,
-            "base_low": round(base_low, 4),
-            "base_high": round(base_high, 4),
-        },
-        "moving_averages": {
-            "ma200_daily": round(float(ma200.iloc[-1]), 4),
+            "ma200_daily": round(ma200_value, 4) if ma200_value is not None else None,
             "ma40_weekly": round(ma40_value, 4) if ma40_value is not None else None,
         },
-    })
-    return result
+        "weekly_bars": weekly_bars,
+        "conditions": conditions,
+        "metrics": metrics,
+        "component_scores": quantitative.get("component_scores") or {},
+        "checks": checks,
+        "methodology_notes": quantitative.get("methodology_notes") or [],
+        "quantitative_result": quantitative,
+    }
 
 
 def analyze_institutional_accumulation(df: pd.DataFrame) -> dict[str, Any]:
-    """Measure weekly demand/supply clues; not proof of institutional identity."""
-    weekly = _completed_weekly(_prepare_ohlcv(df))
+    """Report weekly demand/supply clues; this does not identify institutions."""
+    data = _normalise_daily_ohlcv(df)
+    weekly = _compat_completed_weekly(data)
     if len(weekly) < 2:
         return {
             "status": "INSUFFICIENT_DATA", "qualification_role": "diagnostic_only",
@@ -193,23 +690,30 @@ def analyze_institutional_accumulation(df: pd.DataFrame) -> dict[str, Any]:
             "average_up_week_volume": None, "average_down_week_volume": None,
             "reason": "At least two completed weekly bars are required.",
         }
-    previous = weekly["close"].shift(1)
-    up = weekly["close"] > previous
-    down = weekly["close"] < previous
-    up_volume, down_volume = weekly.loc[up, "volume"], weekly.loc[down, "volume"]
+    previous = weekly["Close"].shift(1)
+    up = weekly["Close"] > previous
+    down = weekly["Close"] < previous
+    up_volume, down_volume = weekly.loc[up, "Volume"], weekly.loc[down, "Volume"]
     avg_up = float(up_volume.mean()) if not up_volume.empty else None
     avg_down = float(down_volume.mean()) if not down_volume.empty else None
-    avg_all = float(weekly["volume"].iloc[1:].mean())
-    high_volume = weekly["volume"] > avg_all
-    up_return = ((weekly["close"] / previous) - 1.0) * 100.0
-    down_return = ((weekly["close"] / previous) - 1.0) * 100.0
-    ranges = (weekly["high"] - weekly["low"]).replace(0, np.nan)
-    close_location = (weekly["close"] - weekly["low"]) / ranges * 100.0
+    avg_all = float(weekly["Volume"].iloc[1:].mean())
+    high_volume = weekly["Volume"] > avg_all
+    up_return = (weekly["Close"] / previous - 1.0) * 100.0
+    down_return = (weekly["Close"] / previous - 1.0) * 100.0
+    ranges = (weekly["High"] - weekly["Low"]).replace(0, np.nan)
+    close_location = (weekly["Close"] - weekly["Low"]) / ranges * 100.0
     up_total, down_total = float(up_volume.sum()), float(down_volume.sum())
     total = up_total + down_total
     ratio = avg_up / avg_down if avg_up is not None and avg_down not in (None, 0.0) else None
+    status = (
+        "UP_WEEKS_AVERAGE_VOLUME_HIGHER"
+        if avg_up is not None and avg_down is not None and avg_up > avg_down
+        else "DOWN_WEEKS_AVERAGE_VOLUME_HIGHER"
+        if avg_up is not None and avg_down is not None and avg_up < avg_down
+        else "INCOMPLETE_COMPARISON"
+    )
     return {
-        "status": "UP_WEEKS_AVERAGE_VOLUME_HIGHER" if avg_up is not None and avg_down is not None and avg_up > avg_down else "DOWN_WEEKS_AVERAGE_VOLUME_HIGHER" if avg_up is not None and avg_down is not None and avg_up < avg_down else "INCOMPLETE_COMPARISON",
+        "status": status,
         "qualification_role": "diagnostic_only",
         "weeks_analyzed": int(len(weekly) - 1),
         "up_weeks": int(up.sum()), "down_weeks": int(down.sum()),
@@ -234,4 +738,8 @@ def evaluate_stage1_accumulation(df: pd.DataFrame) -> dict[str, Any]:
     return find_prior_stage1_base(df)
 
 
-__all__ = ["find_prior_stage1_base", "analyze_institutional_accumulation", "evaluate_stage1_accumulation"]
+__all__ = [
+    "Stage1Config", "DEFAULT_CONFIG", "STAGE1_PROXY", "analyze_stage1",
+    "find_prior_stage1_base", "analyze_institutional_accumulation",
+    "evaluate_stage1_accumulation",
+]
