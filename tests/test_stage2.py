@@ -23,7 +23,7 @@ def _frame(rows=300, trend=0.2):
     }, index=idx)
 
 
-def test_stage2_is_exactly_seven_mandatory_trend_template_conditions():
+def test_stage2_is_exactly_seven_mandatory_stage2_conditions():
     result = analyze_stage2(_frame())
     assert result["total_criteria"] == 7
     assert len(result["criteria"]) == 7
