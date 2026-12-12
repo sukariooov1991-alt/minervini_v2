@@ -1031,7 +1031,7 @@ class MinerviniScanner:
                 "vcp_ok": False,
                 "pullback_ok": False,
                 "stage1_label": "غير متاح",
-                "trend_label": "غير متاح",
+            "trend_label": "متوافق ✓" if trend_ok else "بيانات غير كافية" if trend.get("status") == "INSUFFICIENT_DATA" else (trend.get("score_text") or "غير مكتمل"),
                 "vcp_label": "غير متاح",
                 "pullback_label": "غير متاح",
                 "stop_loss": None,
@@ -1189,11 +1189,11 @@ class MinerviniScanner:
             "stage1_proxy_thresholds": stage1.get("proxy_thresholds") or {},
             "stage1_accumulation": stage1.get("institutional_accumulation") or {},
             "stage2_ok": stage2.get("passed") is True,
-            "stage2_evaluated": stage2.get("passed") is not None,
+            "stage2_evaluated": stage2.get("score") is not None,
             "stage2_label": (
                 "مرحلة الصعود مؤكدة ✓" if stage2.get("passed") is True
-                else "مرحلة الصعود غير مكتملة الشروط" if stage2.get("passed") is False
-                else "بيانات غير كافية لتصنيف Stage 2"
+                else "بيانات غير كافية لتصنيف Stage 2" if stage2.get("status") == "INSUFFICIENT_DATA"
+                else "مرحلة الصعود غير مكتملة الشروط"
             ),
             "stage2_reason": stage2.get("reason"),
             "stage2_conditions": stage2.get("conditions") or {},
@@ -1202,8 +1202,8 @@ class MinerviniScanner:
             "stage2_transition_evidence": stage2.get("metrics") or {},
             "stage2_institutional_accumulation": stage2.get("institutional_accumulation") or {},
             "trend_ok": trend_ok,
-            "trend_evaluated": item.get("trend_template") is not None,
-            "trend_label": "متوافق ✓" if trend_ok else f"{trend.get('score_text') or 'غير مكتمل'}",
+            "trend_evaluated": trend.get("score") is not None,
+            "trend_label": "متوافق ✓" if trend_ok else "بيانات غير كافية" if trend.get("status") == "INSUFFICIENT_DATA" else (trend.get("score_text") or "غير مكتمل"),
             "trend_reason": trend.get("reason"),
             "trend_criteria": trend.get("criteria") or {},
             "vcp_ok": vcp_ok,
