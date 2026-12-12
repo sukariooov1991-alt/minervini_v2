@@ -66,13 +66,13 @@ class Stage1Config:
 
     # Sideways-base thresholds (project proxies, not source-published values)
     maximum_base_range_pct: float = 30.0
-    maximum_net_drift_pct: float = 15.0
+    maximum_net_drift_pct: float = 8.0
 
     # Moving-average behaviour
     ma_proximity_pct: float = 10.0
     minimum_weeks_near_either_ma_pct: float = 60.0
-    maximum_ma200_slope_pct: float = 4.0
-    maximum_ma40_slope_pct: float = 4.0
+    maximum_ma200_slope_pct: float = 6.0
+    maximum_ma40_slope_pct: float = 6.0
     ma_slope_lookback_weeks: int = 13
 
     # Contraction ratios: recent 4 weeks / preceding 13 weeks within the base
@@ -266,7 +266,17 @@ def analyze_stage1(
     base_start = base.index[0]
     base_end = base.index[-1]
     recent = base.tail(config.recent_weeks)
-    comparison = base.iloc[-(config.recent_weeks + config.comparison_weeks):-config.recent_weeks]
+    # Compare the newest base weeks with the completed weeks immediately
+    # before the base (the prior decline/transition), not with weeks inside
+    # the base itself. This keeps the ATR, range and volume contraction
+    # comparisons anchored to the same pre-base reference window.
+    comparison = weekly.loc[weekly.index < base_start].tail(config.comparison_weeks)
+    if len(comparison) != config.comparison_weeks:
+        return _result(
+            "INSUFFICIENT_DATA", 0,
+            f"Need {config.comparison_weeks} completed pre-base comparison weeks.",
+            {"pre_base_comparison_weeks": int(len(comparison))}, config=config,
+        )
 
     # A) Sideways price action.
     base_high = float(base["High"].max())
@@ -360,15 +370,9 @@ def analyze_stage1(
     comparison_range_mean = float(weekly_range_pct.reindex(comparison.index).mean())
     weekly_range_ratio = _ratio(recent_range_mean, comparison_range_mean)
 
-    # E) Compare recent base volume with the 13 completed weeks immediately
-    # preceding the base. This matches the documented Stage 1 context: volume
-    # generally dries up relative to the preceding decline/base-building phase.
-    pre_base_volume = weekly.loc[weekly.index < base_start].tail(config.comparison_weeks)
+    # E) Volume contraction uses the same pre-base reference window.
     recent_volume_mean = float(recent["Volume"].mean())
-    comparison_volume_mean = (
-        float(pre_base_volume["Volume"].mean())
-        if len(pre_base_volume) == config.comparison_weeks else np.nan
-    )
+    comparison_volume_mean = float(comparison["Volume"].mean())
     volume_ratio = _ratio(recent_volume_mean, comparison_volume_mean)
 
     # F) Liquidity safeguard, not an accumulation signal.
