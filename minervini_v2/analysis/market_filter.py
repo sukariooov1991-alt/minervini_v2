@@ -30,9 +30,9 @@ def count_distribution_days(index_df: pd.DataFrame, lookback: int = 25) -> int |
         raise ValueError("lookback must be a positive integer")
     lookback = int(lookback)
     if index_df is None or not {"close", "volume"}.issubset(index_df.columns):
-        return 0
+        return None
     if len(index_df) < lookback + 1:
-        return 0
+        return None
 
     recent = _prepare_df(index_df).tail(lookback + 1)
     close = pd.to_numeric(recent["close"], errors="coerce")
@@ -59,7 +59,7 @@ def check_market_regime(
         "sma50_above_sma200": False,
         "sma50_rising_6d": False,
         "sma200_rising_22d": False,
-        "distribution_days": 0,
+        "distribution_days": None,
         "follow_through_day_today": False,
         "breadth_ok": None,
         "breadth_available": False,
@@ -85,17 +85,18 @@ def check_market_regime(
     clean = clean.dropna(subset=list(required))
     finite_mask = np.isfinite(clean[list(required)].to_numpy(dtype=float)).all(axis=1)
     if not finite_mask.all():
-        return {
+        result.update({
             "market_favorable": None,
-            "status": "UNKNOWN",
-            "reason": "Index data contains non-finite values; market regime is not evaluated.",
             "distribution_days": None,
             "breadth_pct": breadth_pct,
             "breadth_available": False,
             "breadth_ok": None,
-            "follow_through_day": False,
-            "conditions": {},
-        }
+            "follow_through_day_today": False,
+            "reasons": [
+                "Index data contains non-finite values; market regime is not evaluated."
+            ],
+        })
+        return result
     if len(clean) < 260:
         result["reasons"].append("insufficient valid OHLCV index bars")
         return result
