@@ -294,6 +294,15 @@ def test_vcp_confirms_two_to_six_shrinking_contractions_on_volume_breakout():
     assert vcp_path_passed(result) is True
 
 
+def test_pullback_rejects_string_thresholds_and_non_boolean_session_flag():
+    frame = _ohlcv(pd.Series([100.0 + i * 0.1 for i in range(100)]))
+
+    with pytest.raises(ValueError, match="finite numeric values"):
+        detect_pullback(frame, proximity_pct="2")
+    with pytest.raises(ValueError, match="allow_resume must be a boolean"):
+        detect_pullback(frame, allow_resume="false")
+
+
 def test_pullback_confirms_only_when_all_resume_conditions_pass():
     rows = 60
     frame = pd.DataFrame(
