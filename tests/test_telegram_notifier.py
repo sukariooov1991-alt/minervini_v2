@@ -47,7 +47,7 @@ def test_telegram_notification_distinguishes_insufficient_stage2_data():
         {
             "stage": "STAGE2_FAILED",
             "stage1": {"available": False},
-            "stage2": {"score": None, "score_text": "غير مكتمل"},
+            "stage2": {"status": "INSUFFICIENT_DATA", "score": None, "score_text": "غير مكتمل"},
         },
     )
 
