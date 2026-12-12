@@ -315,10 +315,10 @@ def audit_symbol(symbol: str, stock_df, scanner_result: dict) -> dict:
 
         # Deterministic guardrails: flag a direct 7/7 mismatch even if the
         # language model incorrectly labels the overall result as a match.
-        expected_trend = scanner_result.get("stage2") or {}
-        gemini_trend = audit.get("stage2") or {}
-        expected_score = expected_trend.get("score")
-        actual_score = gemini_trend.get("score")
+        expected_stage2 = scanner_result.get("stage2") or {}
+        gemini_stage2 = audit.get("stage2") or {}
+        expected_score = expected_stage2.get("score")
+        actual_score = gemini_stage2.get("score")
         if expected_score is not None and actual_score is not None and int(expected_score) != int(actual_score):
             audit["status"] = "DISCREPANCY"
             audit.setdefault("discrepancies", []).append(
@@ -326,17 +326,17 @@ def audit_symbol(symbol: str, stock_df, scanner_result: dict) -> dict:
             )
         # VCP and Pullback are intentionally not evaluated when Stage 2 fails.
         # Do not call an unevaluated entry stage a mismatch.
-        expected_pass = bool(expected_trend.get("passed"))
+        expected_pass = bool(expected_stage2.get("passed"))
         if (
-            expected_trend
-            and isinstance(gemini_trend.get("passed"), bool)
-            and gemini_trend["passed"] != expected_pass
+            expected_stage2
+            and isinstance(gemini_stage2.get("passed"), bool)
+            and gemini_stage2["passed"] != expected_pass
         ):
             audit["status"] = "DISCREPANCY"
             audit.setdefault("discrepancies", []).append("Stage 2 pass/fail result differs.")
 
-        expected_criteria = expected_trend.get("criteria") or {}
-        actual_criteria = gemini_trend.get("criteria") or {}
+        expected_criteria = expected_stage2.get("criteria") or {}
+        actual_criteria = gemini_stage2.get("criteria") or {}
         missing_criteria = [
             key for key in expected_criteria
             if key not in actual_criteria
@@ -394,7 +394,7 @@ def audit_symbol(symbol: str, stock_df, scanner_result: dict) -> dict:
                 f"VCP state differs: scanner={expected_vcp_state}, Gemini={actual_vcp_state}."
             )
 
-        stage2_evaluated = bool(expected_trend.get("criteria"))
+        stage2_evaluated = bool(expected_stage2.get("criteria"))
         vcp_verified = (
             expected_vcp_state is not None
             and actual_vcp_state is not None
