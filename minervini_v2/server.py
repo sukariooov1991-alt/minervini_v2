@@ -850,7 +850,7 @@ def create_handler(state: ScannerAppState) -> Callable[..., SimpleHTTPRequestHan
                     # analysis filter fails.
                     if _should_auto_monitor(result):
                         logger.info(
-                            "SERVER_LONGBRIDGE_AUTO_MONITOR_BEGIN | symbol=%s | stage=%s | stage1=%s | stage2=%s | trend=%s/7",
+                            "SERVER_LONGBRIDGE_AUTO_MONITOR_BEGIN | symbol=%s | stage=%s | stage1=%s | stage2=%s | stage2_score=%s/7",
                             canonical, result.get("stage"),
                             (result.get("stage1") or {}).get("available"),
                             (result.get("stage2") or {}).get("passed"),
