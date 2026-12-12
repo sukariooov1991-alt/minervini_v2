@@ -1,6 +1,6 @@
 """Single source of truth for Stage 2 qualification: Minervini Trend Template 7/7.
 
-Only the seven Trend Template conditions below determine qualification.
+Only the seven Stage 2 conditions below determine qualification.
 Weekly structure and volume are optional supporting evidence and can never
 create an eighth gate. No relative-strength rating, benchmark, or market-index
 comparison is used by this module.
@@ -252,7 +252,7 @@ def analyze_stage2(
     current_price: float | None = None, current_high: float | None = None,
     current_low: float | None = None,
 ) -> dict[str, Any]:
-    """Evaluate the seven mandatory Trend Template conditions and optional evidence."""
+    """Evaluate the seven mandatory Stage 2 conditions and optional evidence."""
     _validate_config(config)
     frame = _normalize_ohlcv(data, config.ohlc_validation_tolerance)
     if len(frame) < config.minimum_daily_bars:
@@ -318,9 +318,9 @@ def analyze_stage2(
     available = [(key, value, weights[key]) for key, value in components.items() if value is not None and weights[key] > 0]
     denominator = sum(weight for _, _, weight in available)
     overall_score = sum(value * weight for _, value, weight in available) / denominator if denominator else None
-    reason = "All seven mandatory Trend Template conditions passed." if passed else f"Trend Template failed: {7 - passed_count} of the seven mandatory conditions did not pass."
+    reason = "All seven mandatory Stage 2 conditions passed." if passed else f"Stage 2 failed: {7 - passed_count} of the seven mandatory conditions did not pass."
     notes = [
-        "The seven Trend Template conditions are the only mandatory Stage 2 qualification gate.",
+        "The seven Stage 2 conditions are the only mandatory Stage 2 qualification gate.",
         "No relative-strength rating, benchmark, or market-index comparison is used.",
         "MA200 must rise strictly; a flat or falling MA200 fails when the minimum slope is zero.",
         "Weekly structure and volume are supporting evidence only and never change passed.",
