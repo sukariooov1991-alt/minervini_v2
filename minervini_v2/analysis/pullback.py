@@ -120,8 +120,15 @@ def detect_pullback(
         resume_volume_threshold,
         min_sma50_price_ratio,
     )
-    if not all(np.isfinite(float(value)) for value in numeric_parameters):
-        raise ValueError("Pullback thresholds must be finite")
+    if not all(
+        not isinstance(value, (bool, np.bool_))
+        and isinstance(value, (int, float, np.integer, np.floating))
+        and np.isfinite(value)
+        for value in numeric_parameters
+    ):
+        raise ValueError("Pullback thresholds must be finite numeric values")
+    if not isinstance(allow_resume, bool):
+        raise ValueError("allow_resume must be a boolean")
     if pullback_volume_window > volume_lookback:
         raise ValueError("Pullback volume window cannot exceed its baseline lookback")
     if len(data) < max(pullback_lookback, volume_lookback + 1):
