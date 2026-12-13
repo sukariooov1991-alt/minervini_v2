@@ -697,8 +697,8 @@ def find_prior_stage1_base(df: pd.DataFrame) -> dict[str, Any]:
     try:
         daily = _normalise_daily_ohlcv(df)
         weekly = _make_weekly(daily)
-        if DEFAULT_CONFIG.drop_last_week and len(weekly):
-            weekly = weekly.iloc[:-1]
+        if DEFAULT_CONFIG.drop_last_week:
+            weekly = _completed_weekly_bars(daily, weekly)
         ma200 = daily["Close"].rolling(200, min_periods=200).mean()
         ma40 = weekly["Close"].rolling(40, min_periods=40).mean()
         ma200_value = float(ma200.iloc[-1]) if len(ma200) and pd.notna(ma200.iloc[-1]) else None
