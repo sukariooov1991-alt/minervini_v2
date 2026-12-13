@@ -9,6 +9,7 @@ import pandas as pd
 from minervini_v2.ai.gemini_auditor import _build_interaction_request_body
 from minervini_v2.analysis.market_filter import check_market_regime
 from minervini_v2.analysis.pipeline import evaluate_stock
+from minervini_v2.analysis.vcp import analyze_vcp
 from minervini_v2.analysis.stage1 import (
     analyze_institutional_accumulation,
     find_prior_stage1_base,
@@ -459,6 +460,67 @@ class InstitutionalAccumulationDiagnosticTests(unittest.TestCase):
         self.assertIn("demand_days_followed_by_heavier_down_volume_within_5_sessions", result["daily_evidence"])
         self.assertIn("up_weeks_on_above_average_volume", result)
         self.assertIn("institutional ownership", " ".join(result["methodology_notes"]).lower())
+
+
+
+class VCPVolumeContractionTests(unittest.TestCase):
+    def test_volume_must_decline_successively_across_contractions(self):
+        dates = pd.bdate_range(end="2026-12-11", periods=60)
+        frame = pd.DataFrame(
+            {
+                "open": np.full(60, 50.0),
+                "high": np.full(60, 51.0),
+                "low": np.full(60, 49.0),
+                "close": np.full(60, 50.0),
+                "volume": np.full(60, 1_000_000.0),
+            },
+            index=dates,
+        )
+        contractions = [
+            {"high_index": 5, "low_index": 10, "high_date": str(dates[5]),
+             "low_date": str(dates[10]), "high_price": 60.0, "low_price": 48.0,
+             "depth_pct": 20.0, "average_volume": 900_000.0, "volume": 4_500_000.0},
+            {"high_index": 15, "low_index": 20, "high_date": str(dates[15]),
+             "low_date": str(dates[20]), "high_price": 55.0, "low_price": 49.5,
+             "depth_pct": 10.0, "average_volume": 700_000.0, "volume": 3_500_000.0},
+            {"high_index": 25, "low_index": 30, "high_date": str(dates[25]),
+             "low_date": str(dates[30]), "high_price": 53.0, "low_price": 50.35,
+             "depth_pct": 5.0, "average_volume": 800_000.0, "volume": 4_000_000.0},
+        ]
+        with patch("minervini_v2.analysis.vcp._contraction_sequence", return_value=contractions):
+            result = analyze_vcp(frame)
+        self.assertTrue(result["conditions"]["contract"])
+        self.assertFalse(result["conditions"]["dry"])
+        self.assertTrue(result["volume_contraction"]["final_contraction_below_first"])
+
+    def test_monotonically_declining_contraction_volume_passes_volume_test(self):
+        dates = pd.bdate_range(end="2026-12-11", periods=60)
+        frame = pd.DataFrame(
+            {
+                "open": np.full(60, 50.0),
+                "high": np.full(60, 51.0),
+                "low": np.full(60, 49.0),
+                "close": np.full(60, 50.0),
+                "volume": np.full(60, 1_000_000.0),
+            },
+            index=dates,
+        )
+        contractions = [
+            {"high_index": 5, "low_index": 10, "high_date": str(dates[5]),
+             "low_date": str(dates[10]), "high_price": 60.0, "low_price": 48.0,
+             "depth_pct": 20.0, "average_volume": 900_000.0, "volume": 4_500_000.0},
+            {"high_index": 15, "low_index": 20, "high_date": str(dates[15]),
+             "low_date": str(dates[20]), "high_price": 55.0, "low_price": 49.5,
+             "depth_pct": 10.0, "average_volume": 700_000.0, "volume": 3_500_000.0},
+            {"high_index": 25, "low_index": 30, "high_date": str(dates[25]),
+             "low_date": str(dates[30]), "high_price": 53.0, "low_price": 50.35,
+             "depth_pct": 5.0, "average_volume": 600_000.0, "volume": 3_000_000.0},
+        ]
+        with patch("minervini_v2.analysis.vcp._contraction_sequence", return_value=contractions):
+            result = analyze_vcp(frame)
+        self.assertTrue(result["conditions"]["contract"])
+        self.assertTrue(result["conditions"]["dry"])
+
 
 
 if __name__ == "__main__":
