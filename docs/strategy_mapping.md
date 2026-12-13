@@ -4,7 +4,7 @@ This document records what the current application implements, what is an operat
 
 ## Source references
 
-- Mark Minervini, *Trade Like a Stock Market Wizard* (McGraw Hill, 2013). The publisher lists the SEPA method and the chapters on trading with the trend, categories/industry groups/catalysts, fundamentals, chart analysis, and risk management: https://www.mheducation.com/highered/mhp/product/trade-like-stock-market-wizard-how-achieve-super-performance-stocks-any-market.html
+- Mark Minervini, *Trade Like a Stock Market Wizard* (McGraw Hill, 2013). The publisher lists the SEPA method and the chapters on trading with the trend, fundamentals, chart analysis, and risk management: https://www.mheducation.com/highered/mhp/product/trade-like-stock-market-wizard-how-achieve-super-performance-stocks-any-market.html
 - Mark Minervini, *Think & Trade Like a Champion* (Access Publishing Group, 2017). The author's books page: https://www.minervini.com/books. Its sections cover planning, risk-first trading, buying, position sizing, and selling.
 - The Trend Template's 30%-above-low and 25%-below-high thresholds, and the one-month rising 200-day average, are part of the published Trend Template. The original template has an eighth relative-strength ranking criterion; that criterion is deliberately excluded from this application at the user's direction.
 
@@ -36,10 +36,6 @@ Weekly evidence retains a completed Friday or holiday-shortened week and exclude
 | Pullback | analysis/pullback.py | Separate project/user-defined five-condition reference filter. Its exact numeric tolerances are not presented as quotations or mandatory rules from Minervini's books. |
 | Market context | analysis/market_filter.py | Distribution-day and follow-through-day diagnostics are context only. They are not part of the seven-condition Trend Template gate and must not be represented as Minervini-specific mandatory filters. |
 | Entry plan | analysis/trade_plan.py, analysis/entry_alerts.py | Produces an entry/stop/risk preview and recalculates it on live quote updates. The 2% stop buffer, 7% project risk cap, 5% buy-zone allowance, and 1.5/2.5/4 ATR target projections are application parameters, not universal numeric rules from the source. A failed trade-plan risk check does not erase a confirmed VCP/Pullback setup. |
-
-## Broader SEPA elements not yet automated
-
-The source's broader SEPA framework also discusses catalysts, industry-group leadership, and fundamental quality beyond a single technical Trend Template. The current repository does not classify catalysts, rank industry groups, or calculate non-earnings fundamental measures such as sales growth, margins, or return on equity. The user has excluded earnings and relative strength; the remaining concepts are not silently converted into new hard filters because the source does not supply one universal numeric threshold for this scanner. These are genuine coverage gaps, not completed features.
 
 ## Risk and exit-management coverage
 
