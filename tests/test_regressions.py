@@ -8,6 +8,7 @@ import pandas as pd
 from minervini_v2.analysis.market_filter import check_market_regime
 from minervini_v2.analysis.pipeline import evaluate_stock
 from minervini_v2.data.longbridge_provider import LongbridgeLiveProvider
+from minervini_v2.scanner import MinerviniScanner
 from minervini_v2.data.market_time import ET, session_for_time
 
 
@@ -100,6 +101,28 @@ class LongbridgeSubscriptionTests(unittest.TestCase):
         provider.unsubscribe("AAPL")
         self.assertNotIn("AAPL.US", context.active)
         provider.close()
+
+
+class ScannerCardMappingTests(unittest.TestCase):
+    def test_accumulation_diagnostic_is_exposed_from_pipeline_result(self):
+        scanner = MinerviniScanner()
+        diagnostic = {
+            "status": "UP_WEEKS_AVERAGE_VOLUME_HIGHER",
+            "qualification_role": "diagnostic_only",
+        }
+        scanner.results["AAPL"] = {
+            "stage": "WAITING",
+            "institutional_accumulation": diagnostic,
+            "stage1": {},
+            "stage2": {},
+            "vcp": {},
+            "pullback": {},
+        }
+        try:
+            card = scanner.build_card_for_symbol("AAPL")
+            self.assertEqual(card["stage1_accumulation"], diagnostic)
+        finally:
+            scanner.close()
 
 
 if __name__ == "__main__":
