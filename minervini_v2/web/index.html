@@ -1736,7 +1736,7 @@
         const stage1Evaluated = item.stage1_evaluated === true;
         const stage1Watch = item.stage1_status === "STAGE1_WATCH";
         const stage1BadgeCls = `mini-badge ${stage1Ok ? "ok" : stage1Watch ? "wait" : stage1Evaluated ? "no" : "wait"}`;
-        const stage1BadgeTxt = stage1Ok ? "قاعدة Stage 1 مؤكدة ✓" : stage1Watch ? "قاعدة Stage 1 قيد المراقبة" : stage1Evaluated ? (item.stage1_label ? translateDiagnosticText(item.stage1_label) : "لم تجتز") : "بيانات Stage 1 غير كافية";
+        const stage1BadgeTxt = stage1Ok ? "مرشح تماسك Stage 1 ✓" : stage1Watch ? "مرشح تماسك قيد المراقبة" : stage1Evaluated ? (item.stage1_label ? translateDiagnosticText(item.stage1_label) : "لم تجتز") : "بيانات Stage 1 غير كافية";
         if (refs.cStage1Badge.className !== stage1BadgeCls) refs.cStage1Badge.className = stage1BadgeCls;
         if (refs.cStage1Badge.textContent !== stage1BadgeTxt) refs.cStage1Badge.textContent = stage1BadgeTxt;
         refs.cStage1Box.dataset.result = stage1Ok ? "passed" : stage1Watch ? "pending" : stage1Evaluated ? "failed" : "unknown";
