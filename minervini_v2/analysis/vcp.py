@@ -278,6 +278,10 @@ def analyze_vcp(data: Any, allow_breakout: bool = True) -> dict[str, Any]:
         },
         "volume_contraction": {
             "contraction_average_volumes": [round(value, 2) for value in volumes],
+            "successive_average_volumes_decline": bool(
+                len(volumes) >= MINIMUM_CONTRACTIONS
+                and all(left > right for left, right in zip(volumes, volumes[1:]))
+            ),
             "final_contraction_below_first": bool(
                 len(volumes) >= 2 and volumes[-1] < volumes[0]
             ),
