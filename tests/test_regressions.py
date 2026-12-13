@@ -6,6 +6,7 @@ from unittest.mock import patch
 import numpy as np
 import pandas as pd
 
+from minervini_v2.ai.gemini_auditor import _build_interaction_request_body
 from minervini_v2.analysis.market_filter import check_market_regime
 from minervini_v2.analysis.pipeline import evaluate_stock
 from minervini_v2.analysis.stage1 import (
@@ -129,6 +130,15 @@ class ScannerCardMappingTests(unittest.TestCase):
             self.assertEqual(card["stage1_accumulation"], diagnostic)
         finally:
             scanner.close()
+
+
+class GeminiStructuredOutputRequestTests(unittest.TestCase):
+    def test_interactions_request_uses_documented_json_response_format(self):
+        schema = {"type": "object", "properties": {"status": {"type": "string"}}}
+        body = _build_interaction_request_body("gemini-3.8-flash", "audit prompt", schema)
+        self.assertEqual(body["response_format"]["type"], "text")
+        self.assertEqual(body["response_format"]["mime_type"], "application/json")
+        self.assertEqual(body["response_format"]["schema"], schema)
 
 
 class Stage2SourceAlignmentTests(unittest.TestCase):

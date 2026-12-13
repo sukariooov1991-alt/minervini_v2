@@ -199,6 +199,23 @@ def _extract_output_text(response: dict) -> str:
     raise ValueError("Gemini response did not contain output text")
 
 
+def _build_interaction_request_body(
+    model: str,
+    prompt: str,
+    schema: dict[str, Any],
+) -> dict[str, Any]:
+    """Build the documented Gemini Interactions structured-output request."""
+    return {
+        "model": model,
+        "input": prompt,
+        "response_format": {
+            "type": "text",
+            "mime_type": "application/json",
+            "schema": schema,
+        },
+    }
+
+
 def audit_symbol(symbol: str, stock_df, scanner_result: dict) -> dict:
     """Ask Gemini for an independent review; never raise into the scan worker."""
     if not is_configured():
@@ -240,11 +257,11 @@ def audit_symbol(symbol: str, stock_df, scanner_result: dict) -> dict:
         },
         "required": ["status", "stage2", "vcp", "pullback", "discrepancies", "summary"],
     }
-    body = {
-        "model": model,
-        "input": _build_prompt(symbol, stock_df, scanner_result),
-        "response_format": schema,
-    }
+    body = _build_interaction_request_body(
+        model,
+        _build_prompt(symbol, stock_df, scanner_result),
+        schema,
+    )
     request = urllib.request.Request(
         "https://generativelanguage.googleapis.com/v1beta/interactions",
         data=json.dumps(body, ensure_ascii=False).encode("utf-8"),
