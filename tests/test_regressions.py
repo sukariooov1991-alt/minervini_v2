@@ -522,6 +522,35 @@ class VCPVolumeContractionTests(unittest.TestCase):
         self.assertFalse(result["volume_contraction"]["successive_average_volumes_decline"])
         self.assertTrue(result["volume_contraction"]["final_contraction_below_first"])
 
+    def test_final_contraction_above_50_session_average_fails_dry_up(self):
+        dates = pd.bdate_range(end="2026-12-11", periods=60)
+        frame = pd.DataFrame(
+            {
+                "open": np.full(60, 50.0),
+                "high": np.full(60, 51.0),
+                "low": np.full(60, 49.0),
+                "close": np.full(60, 50.0),
+                "volume": np.full(60, 1_000_000.0),
+            },
+            index=dates,
+        )
+        contractions = [
+            {"high_index": 5, "low_index": 10, "high_date": str(dates[5]),
+             "low_date": str(dates[10]), "high_price": 60.0, "low_price": 48.0,
+             "depth_pct": 20.0, "average_volume": 900_000.0, "volume": 4_500_000.0},
+            {"high_index": 15, "low_index": 20, "high_date": str(dates[15]),
+             "low_date": str(dates[20]), "high_price": 55.0, "low_price": 49.5,
+             "depth_pct": 10.0, "average_volume": 700_000.0, "volume": 3_500_000.0},
+            {"high_index": 25, "low_index": 30, "high_date": str(dates[25]),
+             "low_date": str(dates[30]), "high_price": 53.0, "low_price": 50.35,
+             "depth_pct": 5.0, "average_volume": 1_200_000.0, "volume": 6_000_000.0},
+        ]
+        with patch("minervini_v2.analysis.vcp._contraction_sequence", return_value=contractions):
+            result = analyze_vcp(frame)
+        self.assertTrue(result["conditions"]["contract"])
+        self.assertFalse(result["conditions"]["dry"])
+
+
     def test_monotonically_declining_contraction_volume_passes_volume_test(self):
         dates = pd.bdate_range(end="2026-12-11", periods=60)
         frame = pd.DataFrame(
