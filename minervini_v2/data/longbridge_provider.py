@@ -241,10 +241,6 @@ class LongbridgeLiveProvider:
                 base = f"{ticker}.{share_class}"
         return f"{base}.US"
 
-    @classmethod
-    def _normalize_symbol(cls, symbol: str) -> str:
-        return cls.normalize_symbol(symbol)
-
     @staticmethod
     def canonical_symbol(symbol: str) -> str:
         normalized = str(symbol).strip().upper()

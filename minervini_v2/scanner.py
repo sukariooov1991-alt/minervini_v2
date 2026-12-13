@@ -212,7 +212,6 @@ class _WaitingCandidateMonitor:
         self.entry_monitor_kwargs = None
         self.daily_refresh_future = None
         self.daily_refresh_session_date = None
-        self.current_session = None
         self.current_df = self.base_df
 
     def _refresh_daily_qualification(self) -> None:
@@ -349,19 +348,27 @@ class _WaitingCandidateMonitor:
         # with a completed daily candle. Keep today's completed Yahoo bar in
         # history outside regular hours; only use live high/low during REGULAR.
         stage2_history = self.base_df
+        live_bar_in_frame = False
         if (
-            market_session == "REGULAR"
-            and not stage2_history.empty
+            not stage2_history.empty
             and stage2_history.index[-1].date() == session_date.date()
         ):
-            stage2_history = stage2_history.iloc[:-1]
+            if market_session == "REGULAR":
+                # A current regular-session Yahoo row is partial; replace it
+                # with the live bar and its live range.
+                stage2_history = stage2_history.iloc[:-1]
+            else:
+                # After-hours Yahoo history may already contain today's
+                # completed regular candle. Replace its close with the live
+                # quote without counting the session twice.
+                live_bar_in_frame = True
         if market_session == "REGULAR":
             stage2_high = high_value
             stage2_low = low_value
             include_current_range = True
         else:
-            # Keep extended-hours quotes in live price/SMA tests without
-            # treating their range as regular-session 52-week extremes.
+            # Extended-hours prices update the live price/SMA tests, while
+            # the completed regular-session high/low remain the 52-week range.
             stage2_high = float(price)
             stage2_low = float(price)
             include_current_range = False
@@ -372,6 +379,7 @@ class _WaitingCandidateMonitor:
                 current_high=stage2_high,
                 current_low=stage2_low,
                 include_current_range=include_current_range,
+                live_bar_in_frame=live_bar_in_frame,
             )
         except Exception:
             logger.exception(

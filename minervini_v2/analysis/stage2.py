@@ -256,15 +256,23 @@ def analyze_stage2(
     data: pd.DataFrame, config: Stage2Config = DEFAULT_CONFIG, *,
     current_price: float | None = None, current_high: float | None = None,
     current_low: float | None = None, include_current_range: bool = True,
+    live_bar_in_frame: bool = False,
 ) -> dict[str, Any]:
     """Evaluate the seven mandatory Stage 2 conditions and optional evidence."""
     _validate_config(config)
-    if not isinstance(include_current_range, bool):
-        raise ValueError("include_current_range must be a boolean")
+    if not isinstance(include_current_range, bool) or not isinstance(live_bar_in_frame, bool):
+        raise ValueError("include_current_range and live_bar_in_frame must be booleans")
+    if live_bar_in_frame and (current_price is None or include_current_range):
+        raise ValueError("live_bar_in_frame requires a live price and include_current_range=False")
     frame = _normalize_ohlcv(data, config.ohlc_validation_tolerance)
     has_live_price = current_price is not None
+    live_range_replaces_current = (
+        has_live_price and include_current_range and not live_bar_in_frame
+    )
     minimum_required_bars = (
-        config.minimum_daily_bars - 1 if has_live_price else config.minimum_daily_bars
+        config.minimum_daily_bars - 1
+        if has_live_price and not live_bar_in_frame
+        else config.minimum_daily_bars
     )
     if len(frame) < minimum_required_bars:
         return _build_result(
@@ -305,12 +313,21 @@ def analyze_stage2(
     sma150 = close.rolling(config.ma_intermediate, min_periods=config.ma_intermediate).mean()
     sma200 = close.rolling(config.ma_long, min_periods=config.ma_long).mean()
     if has_live_price:
-        # The frame contains completed prior sessions. Replace the oldest
-        # observation in each rolling window with the current live quote.
-        ma50 = float((close.tail(config.ma_short - 1).sum() + price) / config.ma_short)
-        ma150 = float((close.tail(config.ma_intermediate - 1).sum() + price) / config.ma_intermediate)
-        ma200 = float((close.tail(config.ma_long - 1).sum() + price) / config.ma_long)
-        old_ma200 = float(sma200.iloc[-config.ma200_slope_lookback])
+        if live_bar_in_frame:
+            # The current session's completed candle is already the last row:
+            # replace its close with the current quote, rather than adding a
+            # second observation or dropping an extra historical session.
+            ma50 = float((close.tail(config.ma_short).sum() - close.iloc[-1] + price) / config.ma_short)
+            ma150 = float((close.tail(config.ma_intermediate).sum() - close.iloc[-1] + price) / config.ma_intermediate)
+            ma200 = float((close.tail(config.ma_long).sum() - close.iloc[-1] + price) / config.ma_long)
+            old_ma200 = float(sma200.iloc[-1 - config.ma200_slope_lookback])
+        else:
+            # No current-session candle is in the frame. Replace the oldest
+            # observation in each rolling window with the live quote.
+            ma50 = float((close.tail(config.ma_short - 1).sum() + price) / config.ma_short)
+            ma150 = float((close.tail(config.ma_intermediate - 1).sum() + price) / config.ma_intermediate)
+            ma200 = float((close.tail(config.ma_long - 1).sum() + price) / config.ma_long)
+            old_ma200 = float(sma200.iloc[-config.ma200_slope_lookback])
     else:
         ma50, ma150, ma200 = map(float, (sma50.iloc[-1], sma150.iloc[-1], sma200.iloc[-1]))
         old_ma200 = float(sma200.iloc[-1 - config.ma200_slope_lookback])
@@ -322,7 +339,7 @@ def analyze_stage2(
     # count the current session as one of them and use the prior 251 completed
     # candles; for historical evaluation, use the latest 252 completed bars.
     completed_window = config.lookback_52w_days - (
-        1 if has_live_price and include_current_range else 0
+        1 if live_range_replaces_current else 0
     )
     last_52w = frame.tail(completed_window)
     if has_live_price and include_current_range:
@@ -393,6 +410,8 @@ def analyze_stage2(
             "percent_above_52w_low": round(percent_above_low, 3),
             "percent_below_52w_high": round(percent_below_high, 3),
             "daily_bars": int(len(frame)),
+            "live_bar_in_frame": bool(live_bar_in_frame),
+            "current_range_included": bool(has_live_price and include_current_range),
         },
         component_scores=components,
         score_details={
@@ -411,6 +430,7 @@ def check_stage2(
     current_high: float | None = None,
     current_low: float | None = None,
     include_current_range: bool = True,
+    live_bar_in_frame: bool = False,
     config: Stage2Config = DEFAULT_CONFIG,
 ) -> dict[str, Any]:
     """Evaluate Stage 2 using completed candles and optional live price inputs."""
@@ -421,6 +441,7 @@ def check_stage2(
         current_high=current_high,
         current_low=current_low,
         include_current_range=include_current_range,
+        live_bar_in_frame=live_bar_in_frame,
     )
 
 

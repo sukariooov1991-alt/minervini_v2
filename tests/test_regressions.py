@@ -198,6 +198,21 @@ class Stage2SourceAlignmentTests(unittest.TestCase):
         self.assertEqual(result["metrics"]["low_52w"], 90.0)
         self.assertEqual(result["metrics"]["high_52w"], 120.0)
 
+    def test_live_price_replaces_existing_completed_session_close(self):
+        frame = self.rising_history(periods=252)
+        live_price = 200.0
+        result = analyze_stage2(
+            frame, current_price=live_price, current_high=live_price,
+            current_low=live_price, include_current_range=False,
+            live_bar_in_frame=True,
+        )
+        expected_ma50 = (frame["close"].tail(50).sum() - frame["close"].iloc[-1] + live_price) / 50
+        expected_ma200 = (frame["close"].tail(200).sum() - frame["close"].iloc[-1] + live_price) / 200
+        self.assertAlmostEqual(result["metrics"]["ma50"], expected_ma50, places=4)
+        self.assertAlmostEqual(result["metrics"]["ma200"], expected_ma200, places=4)
+        self.assertEqual(result["metrics"]["daily_bars"], 252)
+        self.assertTrue(result["metrics"]["live_bar_in_frame"])
+
     def test_completed_final_week_is_kept_but_incomplete_week_is_dropped(self):
         completed = self.rising_history(end="2026-12-11", periods=80)
         incomplete = self.rising_history(end="2026-12-10", periods=80)
