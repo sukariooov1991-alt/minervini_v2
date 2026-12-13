@@ -1,5 +1,6 @@
 import unittest
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -475,6 +476,19 @@ class InstitutionalAccumulationDiagnosticTests(unittest.TestCase):
             prompt,
         )
         self.assertNotIn("relative-strength rating", prompt.lower())
+
+
+
+class DashboardStage2LabelTests(unittest.TestCase):
+    def test_dashboard_translates_the_two_first_current_stage2_criteria(self):
+        dashboard = (
+            Path(__file__).resolve().parents[1]
+            / "minervini_v2"
+            / "web"
+            / "index.html"
+        ).read_text(encoding="utf-8")
+        self.assertIn('"1_price_above_ma150_and_ma200"', dashboard)
+        self.assertIn('"2_ma150_above_ma200"', dashboard)
 
 
 class VCPVolumeContractionTests(unittest.TestCase):
