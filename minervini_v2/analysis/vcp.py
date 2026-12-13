@@ -165,9 +165,11 @@ def analyze_vcp(data: Any, allow_breakout: bool = True) -> dict[str, Any]:
         # Minervini describes successive contractions in both price
         # volatility and volume. Checking only the final contraction against
         # the first would incorrectly accept an intermediate volume rebound.
+        # The book explicitly calls for volume on the final contraction
+        # to fall below its 50-day average. Relative declines between every
+        # contraction are reported as diagnostics, not invented hard gates.
         dry_up = bool(
             len(volumes) >= MINIMUM_CONTRACTIONS
-            and all(left > right for left, right in zip(volumes, volumes[1:]))
             and volumes[-1] < volume_reference
         )
     else:
