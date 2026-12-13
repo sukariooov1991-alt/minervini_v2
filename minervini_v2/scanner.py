@@ -347,23 +347,33 @@ class _WaitingCandidateMonitor:
         high_value = max(float(high), float(price), open_value)
         low_value = min(float(low), float(price), open_value)
 
-        # Stage 2 price-dependent rules must follow every live quote.
-        # If monitoring begins after the regular close, Yahoo may already
-        # contain a completed candle for this same session date. Remove that
-        # row from the prior-history window so the live session is counted
-        # exactly once in the 252-session high/low calculation.
+        # Stage 2 price-dependent rules follow every live price update, but
+        # its 52-week high/low must remain based on regular-session daily
+        # candles. Longbridge extended-session ranges are not interchangeable
+        # with a completed daily candle. Keep today's completed Yahoo bar in
+        # history outside regular hours; only use live high/low during REGULAR.
         stage2_history = self.base_df
         if (
-            not stage2_history.empty
+            market_session == "REGULAR"
+            and not stage2_history.empty
             and stage2_history.index[-1].date() == session_date.date()
         ):
             stage2_history = stage2_history.iloc[:-1]
+        if market_session == "REGULAR":
+            stage2_high = high_value
+            stage2_low = low_value
+        elif not stage2_history.empty:
+            stage2_high = float(stage2_history["high"].iloc[-1])
+            stage2_low = float(stage2_history["low"].iloc[-1])
+        else:
+            stage2_high = None
+            stage2_low = None
         try:
             self.stage2 = check_stage2(
                 stage2_history,
                 current_price=float(price),
-                current_high=high_value,
-                current_low=low_value,
+                current_high=stage2_high,
+                current_low=stage2_low,
             )
         except Exception:
             logger.exception(
