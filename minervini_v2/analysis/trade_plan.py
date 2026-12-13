@@ -139,11 +139,18 @@ def generate_trade_plan(
         ],
         axis=1,
     ).max(axis=1)
-    atr = true_range.ewm(
-        alpha=1.0 / atr_period,
-        adjust=False,
-        min_periods=atr_period,
-    ).mean()
+    # Wilder ATR is seeded with the SMA of the first N true-range values,
+    # then updated recursively. EWM(min_periods=N) alone does not seed this
+    # way: it hides early values but still starts recursion from the first TR.
+    atr = pd.Series(float("nan"), index=true_range.index, dtype="float64")
+    if len(true_range) >= atr_period:
+        seed_index = atr_period - 1
+        atr.iloc[seed_index] = float(true_range.iloc[:atr_period].mean())
+        for index in range(atr_period, len(true_range)):
+            atr.iloc[index] = (
+                atr.iloc[index - 1] * (atr_period - 1)
+                + float(true_range.iloc[index])
+            ) / atr_period
     atr_value = float(atr.iloc[-1])
 
     if not math.isfinite(atr_value) or atr_value <= 0:
