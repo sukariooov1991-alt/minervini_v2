@@ -149,7 +149,7 @@ that section UNABLE_TO_VERIFY rather than guessing.
 AUDIT SCOPE: independently review only Stage 2, VCP, and Pullback.
 Stage 1 is supplied for context only. Stage 2 qualification is exactly the same seven-rule Stage 2 result; there is no separate Stage 2 gate to recalculate. Never imply that either stage was verified.
 
-TREND TEMPLATE MUST use exactly these 7 rules (there is no eighth rule):
+Apply the user's selected seven-rule Trend Template subset below. The original book lists an eighth relative-strength rule, intentionally excluded by the user; do not add it:
 1. latest close > SMA150 and > SMA200
 2. SMA150 > SMA200
 3. SMA200 latest > SMA200 value 21 trading bars earlier (the last 22 SMA200 values' first vs last); a flat or falling SMA200 fails
