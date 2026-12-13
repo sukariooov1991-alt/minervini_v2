@@ -186,6 +186,7 @@ class Stage2SourceAlignmentTests(unittest.TestCase):
             (frame["close"].tail(199).sum() + live_price) / 200,
             places=4,
         )
+        self.assertEqual(result["metrics"]["ma200_slope_lookback_sessions"], 21)
 
     def test_extended_hours_range_uses_all_252_completed_sessions(self):
         frame = self.rising_history(periods=252)

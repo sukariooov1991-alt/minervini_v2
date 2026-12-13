@@ -152,7 +152,7 @@ Stage 1 is supplied for context only. Stage 2 qualification is exactly the same 
 TREND TEMPLATE MUST use exactly these 7 rules (there is no eighth rule):
 1. latest close > SMA150 and > SMA200
 2. SMA150 > SMA200
-3. SMA200 latest > SMA200 value 20 trading bars earlier (the last 21 SMA200 values' first vs last); a flat or falling SMA200 fails
+3. SMA200 latest > SMA200 value 21 trading bars earlier (the last 22 SMA200 values' first vs last); a flat or falling SMA200 fails
 4. SMA50 > SMA150 and > SMA200
 5. latest close > SMA50
 6. latest close >= 1.30 * lowest low in the latest 252 bars

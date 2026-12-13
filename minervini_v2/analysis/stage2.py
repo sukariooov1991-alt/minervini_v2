@@ -23,7 +23,7 @@ class Stage2Config:
     ma_long: int = 200
     minimum_daily_bars: int = 252
     lookback_52w_days: int = 252
-    ma200_slope_lookback: int = 20
+    ma200_slope_lookback: int = 21
     minimum_ma200_slope_pct: float = 0.0
     minimum_advance_from_52w_low_pct: float = 30.0
     maximum_distance_from_52w_high_pct: float = 25.0
