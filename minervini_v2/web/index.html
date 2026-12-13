@@ -1764,7 +1764,7 @@
         const pullbackOk = item.pullback_ok === true || item.setup_path === "PULLBACK_PATH";
         const pullbackEvaluated = item.pullback_evaluated === true;
         const pBadgeCls = `mini-badge ${pullbackOk ? "ok" : pullbackEvaluated ? item.diagnostic_only ? "diagnostic" : "wait" : "wait"}`;
-        const pBadgeTxt = pullbackOk ? "اكتمل ✓" : pullbackEvaluated ? (item.diagnostic_only ? "لم يجتز" : (item.pullback_label ? translateDiagnosticText(item.pullback_label) : "قيد الانتظار")) : "بانتظار المراحل السابقة";
+        const pBadgeTxt = pullbackOk ? "اكتمل ✓" : pullbackEvaluated ? (item.diagnostic_only ? (item.pullback_label ? translateDiagnosticText(item.pullback_label) : "تشخيص فقط") : (item.pullback_label ? translateDiagnosticText(item.pullback_label) : "قيد الانتظار")) : "بانتظار المراحل السابقة";
         if (refs.cPullbackBadge.className !== pBadgeCls) refs.cPullbackBadge.className = pBadgeCls;
         if (refs.cPullbackBadge.textContent !== pBadgeTxt) refs.cPullbackBadge.textContent = pBadgeTxt;
         refs.cPullbackBox.dataset.result = pullbackOk ? "passed" : pullbackEvaluated && item.diagnostic_only ? "unknown" : "pending";
