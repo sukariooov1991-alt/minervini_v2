@@ -491,6 +491,7 @@ class VCPVolumeContractionTests(unittest.TestCase):
             result = analyze_vcp(frame)
         self.assertTrue(result["conditions"]["contract"])
         self.assertFalse(result["conditions"]["dry"])
+        self.assertFalse(result["volume_contraction"]["successive_average_volumes_decline"])
         self.assertTrue(result["volume_contraction"]["final_contraction_below_first"])
 
     def test_monotonically_declining_contraction_volume_passes_volume_test(self):
