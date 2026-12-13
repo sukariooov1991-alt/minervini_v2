@@ -6,7 +6,7 @@ from unittest.mock import patch
 import numpy as np
 import pandas as pd
 
-from minervini_v2.ai.gemini_auditor import _build_interaction_request_body
+from minervini_v2.ai.gemini_auditor import _build_interaction_request_body, _build_prompt
 from minervini_v2.analysis.market_filter import check_market_regime
 from minervini_v2.analysis.pipeline import evaluate_stock
 from minervini_v2.analysis.vcp import analyze_vcp
@@ -461,6 +461,20 @@ class InstitutionalAccumulationDiagnosticTests(unittest.TestCase):
         self.assertIn("up_weeks_on_above_average_volume", result)
         self.assertIn("institutional ownership", " ".join(result["methodology_notes"]).lower())
 
+
+
+
+    def test_gemini_vcp_audit_uses_the_same_successive_volume_rule(self):
+        prompt = _build_prompt(
+            "TEST",
+            pd.DataFrame(),
+            {"stage2": {}, "vcp": {}, "pullback": {}},
+        )
+        self.assertIn(
+            "each successive contraction's average volume is strictly lower",
+            prompt,
+        )
+        self.assertNotIn("relative-strength rating", prompt.lower())
 
 
 class VCPVolumeContractionTests(unittest.TestCase):
