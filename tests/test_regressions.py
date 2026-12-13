@@ -472,7 +472,7 @@ class InstitutionalAccumulationDiagnosticTests(unittest.TestCase):
             {"stage2": {}, "vcp": {}, "pullback": {}},
         )
         self.assertIn(
-            "each successive contraction's average volume is strictly lower",
+            "final contraction's average volume is below the average Volume of prior.tail(50)",
             prompt,
         )
         self.assertNotIn("relative-strength rating", prompt.lower())
@@ -492,7 +492,7 @@ class DashboardStage2LabelTests(unittest.TestCase):
 
 
 class VCPVolumeContractionTests(unittest.TestCase):
-    def test_volume_must_decline_successively_across_contractions(self):
+    def test_intermediate_volume_rebound_is_diagnostic_not_a_hard_gate(self):
         dates = pd.bdate_range(end="2026-12-11", periods=60)
         frame = pd.DataFrame(
             {
@@ -518,7 +518,7 @@ class VCPVolumeContractionTests(unittest.TestCase):
         with patch("minervini_v2.analysis.vcp._contraction_sequence", return_value=contractions):
             result = analyze_vcp(frame)
         self.assertTrue(result["conditions"]["contract"])
-        self.assertFalse(result["conditions"]["dry"])
+        self.assertTrue(result["conditions"]["dry"])
         self.assertFalse(result["volume_contraction"]["successive_average_volumes_decline"])
         self.assertTrue(result["volume_contraction"]["final_contraction_below_first"])
 
