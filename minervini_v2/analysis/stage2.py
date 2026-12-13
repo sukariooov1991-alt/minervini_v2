@@ -271,7 +271,7 @@ def analyze_stage2(
     )
     minimum_required_bars = (
         config.minimum_daily_bars - 1
-        if has_live_price and not live_bar_in_frame
+        if live_range_replaces_current
         else config.minimum_daily_bars
     )
     if len(frame) < minimum_required_bars:
@@ -281,7 +281,7 @@ def analyze_stage2(
             component_scores={}, score_details={}, config=config,
             reason=(
                 f"At least {minimum_required_bars} daily bars are required"
-                f"{' including the current session candle' if live_bar_in_frame else ' plus the current live session' if has_live_price else ''}; "
+                f"{' including the current session candle' if live_bar_in_frame else ' plus the current live session range' if live_range_replaces_current else ' (completed daily candles only)' if has_live_price else ''}; "
                 f"received {len(frame)}."
             ),
             methodology_notes=["Insufficient history is not a pass."],

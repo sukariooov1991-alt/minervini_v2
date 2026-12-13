@@ -148,7 +148,7 @@ class Stage2SourceAlignmentTests(unittest.TestCase):
         )
 
     def test_trend_template_uses_30_percent_advance_not_25(self):
-        frame = self.rising_history()
+        frame = self.rising_history(periods=252)
         at_25 = analyze_stage2(
             frame, current_price=125.0, current_high=125.0,
             current_low=125.0, include_current_range=False,
@@ -165,7 +165,7 @@ class Stage2SourceAlignmentTests(unittest.TestCase):
         self.assertFalse(any("relative_strength" in key for key in at_25["criteria"]))
 
     def test_live_moving_averages_include_current_price(self):
-        frame = self.rising_history()
+        frame = self.rising_history(periods=252)
         live_price = 200.0
         result = analyze_stage2(
             frame, current_price=live_price, current_high=live_price,
