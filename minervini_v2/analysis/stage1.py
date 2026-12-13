@@ -902,6 +902,9 @@ def analyze_institutional_accumulation(df: pd.DataFrame) -> dict[str, Any]:
             round(up_week_volume_total / directional_week_volume * 100.0, 2)
             if directional_week_volume > 0 else None
         ),
+        "up_week_share_pct": (
+            round(weekly_up_share, 2) if weekly_up_share is not None else None
+        ),
         "average_weekly_volume_reference": round(average_week_volume, 2),
         "up_weeks_on_above_average_volume": int((up_week & high_volume_week).sum()),
         "down_weeks_on_above_average_volume": int((down_week & high_volume_week).sum()),
