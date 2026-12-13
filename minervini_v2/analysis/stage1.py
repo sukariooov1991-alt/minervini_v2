@@ -347,7 +347,7 @@ def analyze_stage1(
         (close.sub(ma40_base).abs() / ma40_base) * 100.0
         <= config.ma_proximity_pct
     )
-    valid_ma = ma200_weekly.notna() | ma40_base.notna()
+    valid_ma = ma200_weekly.notna() & ma40_base.notna()
     if int(valid_ma.sum()) < config.base_weeks:
         return _result(
             "INSUFFICIENT_DATA", 0,
