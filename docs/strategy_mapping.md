@@ -37,6 +37,10 @@ Weekly evidence retains a completed Friday or holiday-shortened week and exclude
 | Market context | analysis/market_filter.py | Distribution-day and follow-through-day diagnostics are context only. They are not part of the seven-condition Trend Template gate and must not be represented as Minervini-specific mandatory filters. |
 | Entry plan | analysis/trade_plan.py, analysis/entry_alerts.py | Produces an entry/stop/risk preview and recalculates it on live quote updates. The 2% stop buffer, 7% project risk cap, 5% buy-zone allowance, and 1.5/2.5/4 ATR target projections are application parameters, not universal numeric rules from the source. A failed trade-plan risk check does not erase a confirmed VCP/Pullback setup. |
 
+## Broader SEPA elements not yet automated
+
+The source's broader SEPA framework also discusses catalysts, industry-group leadership, and fundamental quality beyond a single technical Trend Template. The current repository does not classify catalysts, rank industry groups, or calculate non-earnings fundamental measures such as sales growth, margins, or return on equity. The user has excluded earnings and relative strength; the remaining concepts are not silently converted into new hard filters because the source does not supply one universal numeric threshold for this scanner. These are genuine coverage gaps, not completed features.
+
 ## Risk and exit-management coverage
 
 The books discuss risk-first planning, setting the initial stop before entry, keeping losses small (including an absolute 10% maximum suggestion), maintaining favorable win/loss ratios, moving a stop toward breakeven after a sufficiently favorable move, and using the 50-day average as a trailing stop in appropriate circumstances.
