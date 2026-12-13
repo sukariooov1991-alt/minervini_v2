@@ -150,6 +150,39 @@ class ProviderIntegrationContractTests(unittest.TestCase):
         self.assertEqual(ticker_factory.call_args_list[-1].args[0], "BRK-B")
         self.assertEqual(float(result["Close"].iloc[-1]), 100.5)
 
+    def test_yahoo_429_uses_shared_cooldown_before_retry(self):
+        sample = pd.DataFrame(
+            {
+                "Open": [100.0], "High": [101.0], "Low": [99.0],
+                "Close": [100.5], "Volume": [1000],
+            },
+            index=pd.DatetimeIndex(["2026-12-11"]),
+        )
+        attempts = {"count": 0}
+
+        class FakeTicker:
+            def __init__(self, symbol):
+                self.symbol = symbol
+
+            def history(self, **kwargs):
+                attempts["count"] += 1
+                if attempts["count"] == 1:
+                    raise ValueError("HTTP 429 Too Many Requests")
+                return sample
+
+        with (
+            patch("yfinance.Ticker", side_effect=FakeTicker),
+            patch("minervini_v2.data.yahoo_provider._wait_for_yahoo_cooldown"),
+            patch("minervini_v2.data.yahoo_provider._extend_yahoo_cooldown") as cooldown,
+            patch("minervini_v2.data.yahoo_provider.time.sleep"),
+        ):
+            result = fetch_yahoo("AAPL", period="3y")
+
+        self.assertEqual(attempts["count"], 2)
+        cooldown.assert_called_once()
+        self.assertEqual(cooldown.call_args.args[0], 30)
+        self.assertEqual(float(result["Close"].iloc[-1]), 100.5)
+
     def test_installed_longbridge_sdk_exposes_used_quote_api(self):
         from longbridge.openapi import Config, QuoteContext, SubType
 
