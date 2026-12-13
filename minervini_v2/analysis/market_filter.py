@@ -52,7 +52,7 @@ def check_market_regime(
     min_breadth_pct: float = 25.0,
 ) -> dict:
     result = {
-        "market_favorable": False,
+        "market_favorable": None,
         "regime": "UNKNOWN",
         "above_sma200": False,
         "above_sma50": False,

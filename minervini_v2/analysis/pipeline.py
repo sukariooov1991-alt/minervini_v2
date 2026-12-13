@@ -290,21 +290,21 @@ def evaluate_stock(
         # an otherwise confirmed VCP or Pullback setup.
         logger.exception("MARKET_CONTEXT_DIAGNOSTIC_FAILED | symbol=%s", symbol)
         market = {
-            "market_favorable": False,
+            "market_favorable": None,
             "available": False,
             "data_error": str(exc),
             "reasons": ["Market context unavailable; stock qualification is unchanged."],
         }
     result["market_filter"] = market
     if result["stage"] == "READY_FOR_LIVE_MONITORING":
-        result["market_warning"] = not market.get("market_favorable", False)
+        result["market_warning"] = market.get("market_favorable") is False
         if result["market_warning"]:
             result["reason"] = (
                 "تم تأكيد الإعداد، لكن حالة السوق العامة تستدعي الحذر. "
                 "هذا تنبيه سياقي وليس شرطًا لمنع تأهل السهم."
             )
     else:
-        result["market_warning"] = not market.get("market_favorable", False)
+        result["market_warning"] = market.get("market_favorable") is False
 
     logger.info(
         "انتهى تحليل السهم | الرمز: %s | المرحلة: %s | المسار: %s | المدة الكلية: %.3f ثانية",

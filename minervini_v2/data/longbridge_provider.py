@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 import math
 import os
+import threading
 from datetime import datetime, timezone
 from typing import Callable, Dict, Optional
 from zoneinfo import ZoneInfo
@@ -20,6 +21,11 @@ class LongbridgeLiveProvider:
         self._monitors: Dict[str, object] = {}
         self._symbol_aliases: Dict[str, str] = {}
         self._subscribed_symbols: set[str] = set()
+        self._desired_symbols: set[str] = set()
+        self._pending_unsubscribe: set[str] = set()
+        self._subscription_lock = threading.RLock()
+        self._watchdog_stop = threading.Event()
+        self._watchdog_thread: Optional[threading.Thread] = None
         self._latest_fields: Dict[str, dict] = {}
         self._session_dates: Dict[str, object] = {}
         self._sessions: Dict[str, str] = {}
@@ -37,24 +43,188 @@ class LongbridgeLiveProvider:
         self.on_quote: Optional[Callable[[str, dict], None]] = None
 
     def _ensure_context(self):
-        if self._context is not None:
-            return
-        try:
-            from longbridge.openapi import Config, QuoteContext, SubType
-        except ImportError as exc:
-            raise ImportError(
-                "longbridge is not installed. Install it with: pip install longbridge"
-            ) from exc
+        with self._subscription_lock:
+            if self._context is not None:
+                return
+            try:
+                from longbridge.openapi import Config, QuoteContext, SubType
+            except ImportError as exc:
+                raise ImportError(
+                    "longbridge is not installed. Install it with: pip install longbridge"
+                ) from exc
 
-        # Longbridge US overnight quotes are included with US LV1, but the
-        # SDK requires this opt-in flag for both pull and push quote streams.
-        os.environ.setdefault("LONGBRIDGE_ENABLE_OVERNIGHT", "true")
-        self._sub_type = SubType.Quote
+            # Longbridge US overnight quotes are included with US LV1, but the
+            # SDK requires this opt-in flag for both pull and push quote streams.
+            os.environ.setdefault("LONGBRIDGE_ENABLE_OVERNIGHT", "true")
+            self._sub_type = SubType.Quote
+            logger = logging.getLogger("minervini_v2.longbridge")
+            logger.info("LONGBridge_CONTEXT_CONNECTING | sdk=QuoteContext | overnight=%s", os.environ.get("LONGBRIDGE_ENABLE_OVERNIGHT"))
+            self._context = QuoteContext(Config.from_apikey_env())
+            self._context.set_on_quote(self._on_quote)
+            self._start_subscription_watchdog()
+            logger.info("LONGBridge_CONTEXT_READY | callback_registered=true")
+
+    def _start_subscription_watchdog(self) -> None:
+        if self._watchdog_thread is not None and self._watchdog_thread.is_alive():
+            return
+        self._watchdog_stop.clear()
+        self._watchdog_thread = threading.Thread(
+            target=self._subscription_watchdog_loop,
+            name="longbridge-subscription-watchdog",
+            daemon=True,
+        )
+        self._watchdog_thread.start()
+
+    def _read_active_subscriptions_locked(self) -> set[str]:
+        if self._context is None:
+            return set()
+        active = set()
+        for item in self._context.subscriptions():
+            symbol = getattr(item, "symbol", None)
+            if symbol:
+                active.add(self.normalize_symbol(symbol))
+        return active
+
+    def _reset_context_locked(self) -> None:
+        previous = self._context
+        self._context = None
+        self._subscribed_symbols.clear()
+        if previous is not None:
+            try:
+                previous.close()
+            except Exception:
+                logging.getLogger("minervini_v2.longbridge").exception(
+                    "LONGBRIDGE_OLD_CONTEXT_CLOSE_FAILED"
+                )
+        self._ensure_context()
+
+    def _subscribe_pending_locked(self, symbols) -> list[str]:
+        normalized = list(dict.fromkeys(self.normalize_symbol(s) for s in symbols))
+        pending = [
+            symbol for symbol in normalized
+            if symbol not in self._subscribed_symbols
+            and symbol not in self._pending_unsubscribe
+        ]
         logger = logging.getLogger("minervini_v2.longbridge")
-        logger.info("LONGBridge_CONTEXT_CONNECTING | sdk=QuoteContext | overnight=%s", os.environ.get("LONGBRIDGE_ENABLE_OVERNIGHT"))
-        self._context = QuoteContext(Config.from_apikey_env())
-        self._context.set_on_quote(self._on_quote)
-        logger.info("LONGBridge_CONTEXT_READY | callback_registered=true")
+        available = max(0, 500 - len(self._subscribed_symbols))
+        accepted_candidates = pending[:available]
+        skipped = pending[available:]
+        if skipped:
+            logger.warning(
+                "LONGBRIDGE_SUBSCRIPTION_CAP_REACHED | accepted=%d | skipped=%d | account_limit=500",
+                len(accepted_candidates), len(skipped),
+            )
+
+        if accepted_candidates:
+            logger.info(
+                "LONGBRIDGE_SUBSCRIBE_REQUEST | count=%d | symbols=%s",
+                len(accepted_candidates), ",".join(accepted_candidates),
+            )
+            self._ensure_context()
+            newly_added = []
+            try:
+                for offset in range(0, len(accepted_candidates), 500):
+                    batch = accepted_candidates[offset:offset + 500]
+                    self._context.subscribe(batch, [self._sub_type])
+                    newly_added.extend(batch)
+            except Exception:
+                logger.exception(
+                    "LONGBRIDGE_SUBSCRIBE_FAILED | count=%d | symbols=%s",
+                    len(newly_added), ",".join(newly_added),
+                )
+                if newly_added:
+                    try:
+                        self._context.unsubscribe(newly_added, [self._sub_type])
+                    except Exception:
+                        logger.exception("LONGBRIDGE_PARTIAL_SUBSCRIBE_CLEANUP_FAILED")
+                raise
+
+            # subscribe() returns None in the Python SDK. Verify the server-side
+            # subscription list instead of treating a successful method call as
+            # proof that the quote stream is active.
+            self._subscribed_symbols = self._read_active_subscriptions_locked()
+            unconfirmed = [
+                symbol for symbol in accepted_candidates
+                if symbol not in self._subscribed_symbols
+            ]
+            if unconfirmed:
+                logger.warning(
+                    "LONGBRIDGE_SUBSCRIPTION_NOT_VISIBLE_YET | symbols=%s",
+                    ",".join(unconfirmed),
+                )
+            else:
+                logger.info(
+                    "LONGBRIDGE_SUBSCRIBE_CONFIRMED | count=%d | symbols=%s",
+                    len(accepted_candidates), ",".join(accepted_candidates),
+                )
+
+        return [
+            self._symbol_aliases.get(symbol, self.canonical_symbol(symbol))
+            for symbol in normalized
+            if symbol in self._subscribed_symbols
+        ]
+
+    def _reconcile_subscriptions(self) -> None:
+        """Restore desired subscriptions and retry pending unsubscriptions."""
+        logger = logging.getLogger("minervini_v2.longbridge")
+        with self._subscription_lock:
+            if not self._desired_symbols and not self._pending_unsubscribe:
+                return
+            if self._context is None:
+                if not self._desired_symbols:
+                    self._pending_unsubscribe.clear()
+                    self._subscribed_symbols.clear()
+                    return
+                self._ensure_context()
+
+            try:
+                active = self._read_active_subscriptions_locked()
+            except Exception:
+                logger.exception("LONGBRIDGE_SUBSCRIPTION_STATE_READ_FAILED")
+                try:
+                    self._reset_context_locked()
+                    active = set()
+                except Exception:
+                    logger.exception("LONGBRIDGE_CONTEXT_RECREATE_FAILED")
+                    return
+            self._subscribed_symbols = active
+
+            removals = sorted(self._pending_unsubscribe.intersection(active))
+            for offset in range(0, len(removals), 500):
+                batch = removals[offset:offset + 500]
+                try:
+                    self._context.unsubscribe(batch, [self._sub_type])
+                    active = self._read_active_subscriptions_locked()
+                    self._subscribed_symbols = active
+                    self._pending_unsubscribe.difference_update(
+                        symbol for symbol in batch if symbol not in active
+                    )
+                except Exception:
+                    logger.exception(
+                        "LONGBRIDGE_PENDING_UNSUBSCRIBE_RETRY_FAILED | symbols=%s",
+                        ",".join(batch),
+                    )
+
+            # A reconnect creates a new connection-scoped subscription set.
+            # Re-read it and subscribe every desired symbol that is missing.
+            missing = sorted(self._desired_symbols - self._pending_unsubscribe - self._subscribed_symbols)
+            if missing:
+                try:
+                    self._subscribe_pending_locked(missing)
+                except Exception:
+                    logger.exception(
+                        "LONGBRIDGE_SUBSCRIPTION_RESTORE_FAILED | symbols=%s",
+                        ",".join(missing),
+                    )
+
+    def _subscription_watchdog_loop(self) -> None:
+        while not self._watchdog_stop.wait(30.0):
+            try:
+                self._reconcile_subscriptions()
+            except Exception:
+                logging.getLogger("minervini_v2.longbridge").exception(
+                    "LONGBRIDGE_SUBSCRIPTION_WATCHDOG_FAILED"
+                )
 
     @staticmethod
     def normalize_symbol(symbol: str) -> str:
@@ -93,17 +263,20 @@ class LongbridgeLiveProvider:
     def register_monitor(self, symbol: str, monitor: object) -> None:
         normalized = self.normalize_symbol(symbol)
         canonical = self.canonical_symbol(symbol)
-        self._monitors[normalized] = monitor
-        self._symbol_aliases[normalized] = canonical
+        with self._subscription_lock:
+            self._monitors[normalized] = monitor
+            self._symbol_aliases[normalized] = canonical
 
     def unregister_monitor(self, symbol: str) -> None:
         normalized = self.normalize_symbol(symbol)
-        self._monitors.pop(normalized, None)
-        self._symbol_aliases.pop(normalized, None)
+        with self._subscription_lock:
+            self._monitors.pop(normalized, None)
+            self._symbol_aliases.pop(normalized, None)
 
     def get_monitor(self, symbol: str) -> Optional[object]:
         normalized = self.normalize_symbol(symbol)
-        return self._monitors.get(normalized)
+        with self._subscription_lock:
+            return self._monitors.get(normalized)
 
     def subscribe(self, symbol: str) -> list[str]:
         return self.subscribe_many([symbol])
@@ -112,55 +285,23 @@ class LongbridgeLiveProvider:
         normalized_symbols = list(dict.fromkeys(
             self.normalize_symbol(symbol) for symbol in symbols
         ))
-        pending = [
-            symbol for symbol in normalized_symbols
-            if symbol not in self._subscribed_symbols
-        ]
-        logger = logging.getLogger("minervini_v2.longbridge")
-        if not pending:
-            return [
-                self._symbol_aliases.get(symbol, self.canonical_symbol(symbol))
-                for symbol in normalized_symbols
-                if symbol in self._subscribed_symbols
-            ]
+        if not normalized_symbols:
+            return []
 
-        # Longbridge limits both a single subscribe request and the total
-        # account subscription set to 500 symbols.
-        available = max(0, 500 - len(self._subscribed_symbols))
-        accepted_candidates = pending[:available]
-        skipped = pending[available:]
-        if skipped:
-            logger.warning(
-                "LONGBRIDGE_SUBSCRIPTION_CAP_REACHED | accepted=%d | skipped=%d | account_limit=500",
-                len(accepted_candidates), len(skipped),
-            )
-
-        if accepted_candidates:
-            logger.info("LONGBRIDGE_SUBSCRIBE_REQUEST | count=%d | symbols=%s", len(accepted_candidates), ",".join(accepted_candidates))
-            self._ensure_context()
-            newly_added = []
-            try:
-                for offset in range(0, len(accepted_candidates), 500):
-                    batch = accepted_candidates[offset:offset + 500]
-                    self._context.subscribe(batch, [self._sub_type])
-                    self._subscribed_symbols.update(batch)
-                    newly_added.extend(batch)
-            except Exception:
-                logger.exception("LONGBRIDGE_SUBSCRIBE_FAILED | count=%d | symbols=%s", len(newly_added), ",".join(newly_added))
-                if newly_added:
-                    try:
-                        self._context.unsubscribe(newly_added, [self._sub_type])
-                        self._subscribed_symbols.difference_update(newly_added)
-                    except Exception:
-                        logger.exception("LONGBRIDGE_PARTIAL_SUBSCRIBE_CLEANUP_FAILED")
-                raise
-            logger.info("LONGBRIDGE_SUBSCRIBE_ACCEPTED | count=%d | symbols=%s", len(newly_added), ",".join(newly_added))
-
-        return [
-            self._symbol_aliases.get(symbol, self.canonical_symbol(symbol))
-            for symbol in normalized_symbols
-            if symbol in self._subscribed_symbols
-        ]
+        with self._subscription_lock:
+            self._desired_symbols.update(normalized_symbols)
+            self._pending_unsubscribe.difference_update(normalized_symbols)
+            if self._context is None:
+                self._ensure_context()
+            else:
+                try:
+                    self._subscribed_symbols = self._read_active_subscriptions_locked()
+                except Exception:
+                    logging.getLogger("minervini_v2.longbridge").exception(
+                        "LONGBRIDGE_SUBSCRIPTION_STATE_READ_FAILED_BEFORE_SUBSCRIBE"
+                    )
+                    self._reset_context_locked()
+            return self._subscribe_pending_locked(normalized_symbols)
 
     def unsubscribe(self, symbol: str) -> None:
         self.unsubscribe_many([symbol])
@@ -169,38 +310,52 @@ class LongbridgeLiveProvider:
         normalized_symbols = list(dict.fromkeys(
             self.normalize_symbol(symbol) for symbol in symbols
         ))
-        pending = [
-            symbol for symbol in normalized_symbols
-            if symbol in self._subscribed_symbols
-        ]
+        if not normalized_symbols:
+            return
+
+        logger = logging.getLogger("minervini_v2.longbridge")
         failures = []
-        if self._context is None:
-            self._subscribed_symbols.difference_update(normalized_symbols)
-        else:
-            logger = logging.getLogger("minervini_v2.longbridge")
-            failures = []
-            for offset in range(0, len(pending), 500):
-                batch = pending[offset:offset + 500]
+        with self._subscription_lock:
+            self._desired_symbols.difference_update(normalized_symbols)
+            self._pending_unsubscribe.update(normalized_symbols)
+            if self._context is None:
+                self._subscribed_symbols.difference_update(normalized_symbols)
+                self._pending_unsubscribe.difference_update(normalized_symbols)
+            else:
                 try:
-                    self._context.unsubscribe(batch, [self._sub_type])
+                    self._subscribed_symbols = self._read_active_subscriptions_locked()
+                    pending = [
+                        symbol for symbol in normalized_symbols
+                        if symbol in self._subscribed_symbols
+                    ]
+                    for offset in range(0, len(pending), 500):
+                        batch = pending[offset:offset + 500]
+                        try:
+                            self._context.unsubscribe(batch, [self._sub_type])
+                            self._subscribed_symbols = self._read_active_subscriptions_locked()
+                            self._pending_unsubscribe.difference_update(
+                                symbol for symbol in batch
+                                if symbol not in self._subscribed_symbols
+                            )
+                        except Exception as exc:
+                            failures.append((batch, exc))
+                            logger.exception(
+                                "LONGBRIDGE_UNSUBSCRIBE_FAILED | symbols=%s",
+                                ",".join(batch),
+                            )
                 except Exception as exc:
-                    failures.append((batch, exc))
-                    logger.exception(
-                        "LONGBRIDGE_UNSUBSCRIBE_FAILED | symbols=%s",
-                        ",".join(batch),
-                    )
-                else:
-                    self._subscribed_symbols.difference_update(batch)
+                    failures.append((normalized_symbols, exc))
+                    logger.exception("LONGBRIDGE_SUBSCRIPTION_STATE_READ_FAILED_DURING_UNSUBSCRIBE")
 
-        for normalized in normalized_symbols:
-            if normalized not in self._subscribed_symbols:
-                self._latest_fields.pop(normalized, None)
-                self._session_dates.pop(normalized, None)
-                self._sessions.pop(normalized, None)
-                self._latest_quote_timestamps.pop(normalized, None)
-                self._latest_quote_sequences.pop(normalized, None)
+            for normalized in normalized_symbols:
+                if normalized not in self._subscribed_symbols:
+                    self._latest_fields.pop(normalized, None)
+                    self._session_dates.pop(normalized, None)
+                    self._sessions.pop(normalized, None)
+                    self._latest_quote_timestamps.pop(normalized, None)
+                    self._latest_quote_sequences.pop(normalized, None)
 
-        if self._context is not None and failures:
+        if failures:
             failed_symbols = [
                 symbol for batch, _exc in failures for symbol in batch
             ]
@@ -224,7 +379,8 @@ class LongbridgeLiveProvider:
     def dispatch_quote(self, symbol: str, raw_quote: object):
         logger = logging.getLogger("minervini_v2.longbridge")
         normalized = self.normalize_symbol(symbol)
-        monitor = self._monitors.get(normalized)
+        with self._subscription_lock:
+            monitor = self._monitors.get(normalized)
 
         raw_timestamp = self._value(raw_quote, "timestamp")
         if raw_timestamp is None:
@@ -445,14 +601,18 @@ class LongbridgeLiveProvider:
         return alert
 
     def close(self) -> None:
-        try:
-            if self._context is not None:
-                self._context.close()
-        finally:
-            # Clear every per-symbol cache even when the SDK context fails to
-            # close. A later reconnect must start with no prior-session state.
+        self._watchdog_stop.set()
+        watchdog = self._watchdog_thread
+        if watchdog is not None and watchdog.is_alive():
+            watchdog.join(timeout=2.0)
+        context = None
+        with self._subscription_lock:
+            context = self._context
             self._context = None
+            # Clear all connection and per-symbol state even if SDK shutdown fails.
             self._subscribed_symbols.clear()
+            self._desired_symbols.clear()
+            self._pending_unsubscribe.clear()
             self._latest_fields.clear()
             self._session_dates.clear()
             self._sessions.clear()
@@ -461,3 +621,10 @@ class LongbridgeLiveProvider:
             self._first_quote_logged.clear()
             self._monitors.clear()
             self._symbol_aliases.clear()
+        if context is not None:
+            try:
+                context.close()
+            except Exception:
+                logging.getLogger("minervini_v2.longbridge").exception(
+                    "LONGBRIDGE_CONTEXT_CLOSE_FAILED"
+                )

@@ -33,6 +33,8 @@ WINDOW_SIZE = 600
 CACHE_VERSION = "2-split-adjusted-raw-prices"
 _CACHE_VERSION_LOCK = threading.Lock()
 _CACHE_VERSION_CHECKED: set[str] = set()
+_SYMBOL_SYNC_LOCKS: dict[tuple[str, str], threading.Lock] = {}
+_SYMBOL_SYNC_LOCKS_LOCK = threading.Lock()
 INCREMENTAL_FETCH_PERIOD = "1mo"
 MAX_INCREMENTAL_GAP_SESSIONS = 20
 MAX_STALE_FALLBACK_SESSIONS = 2
@@ -201,7 +203,7 @@ def load_candles(
     return _attach_freshness(df, expected_latest, stale_sessions)
 
 
-def sync_symbol(
+def _sync_symbol_unlocked(
     symbol: str,
     store_dir: str = DEFAULT_STORE_DIR,
 ) -> pd.DataFrame:
@@ -333,3 +335,15 @@ def sync_symbol(
     _save_raw(symbol, merged, store_dir)
     logger.info("CANDLE_SYNC_COMPLETE | symbol=%s | rows=%d | latest=%s | source=Yahoo_Finance | stale_sessions=%d | elapsed_seconds=%.3f", symbol, len(merged), merged.index.max(), stale_sessions, time.perf_counter() - started_at)
     return _attach_freshness(merged, expected_latest, stale_sessions)
+
+
+def sync_symbol(
+    symbol: str,
+    store_dir: str = DEFAULT_STORE_DIR,
+) -> pd.DataFrame:
+    """Serialize refreshes for the same symbol and cache directory."""
+    key = (os.path.abspath(os.fspath(store_dir)), str(symbol).strip().upper())
+    with _SYMBOL_SYNC_LOCKS_LOCK:
+        lock = _SYMBOL_SYNC_LOCKS.setdefault(key, threading.Lock())
+    with lock:
+        return _sync_symbol_unlocked(symbol, store_dir)

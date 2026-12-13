@@ -212,7 +212,6 @@ class _WaitingCandidateMonitor:
         self.entry_monitor_kwargs = None
         self.daily_refresh_future = None
         self.daily_refresh_session_date = None
-        self.current_session_date = None
         self.current_session = None
         self.current_df = self.base_df
 
@@ -334,15 +333,12 @@ class _WaitingCandidateMonitor:
         # window, when its daily bar may not yet be published. Refresh once at
         # the first pre-market/regular quote of the new trading date.
         if (
-            self.current_session_date is not None
-            and market_session in {"PRE_MARKET", "REGULAR"}
+            market_session in {"PRE_MARKET", "REGULAR"}
             and self.daily_refresh_session_date != session_date
         ):
             self.daily_refresh_session_date = session_date
             self.daily_refresh_future = self.scanner._schedule_daily_refresh(self.symbol)
 
-        self.current_session_date = session_date
-        self.current_session = market_session
         open_value = float(open_price) if open_price is not None else float(price)
         high_value = max(float(high), float(price), open_value)
         low_value = min(float(low), float(price), open_value)
@@ -614,7 +610,7 @@ class MinerviniScanner:
         }
         self.index_df: Optional[pd.DataFrame] = None
         self.market_status: Dict[str, Any] = {
-            "market_favorable": False,
+            "market_favorable": None,
             "regime": "UNKNOWN",
             "reasons": ["market data has not been loaded"],
         }
@@ -678,7 +674,7 @@ class MinerviniScanner:
 
         if self.index_df is None:
             self.market_status = {
-                "market_favorable": False,
+                "market_favorable": None,
                 "regime": "UNKNOWN",
                 "breadth_available": False,
                 "distribution_days": None,
@@ -699,7 +695,7 @@ class MinerviniScanner:
                 # failure must never prevent a stock's own strategy analysis.
                 logger.exception("MARKET_FILTER_DIAGNOSTIC_FAILED")
                 self.market_status = {
-                    "market_favorable": False,
+                    "market_favorable": None,
                     "regime": "UNKNOWN",
                     "breadth_available": False,
                     "distribution_days": None,
@@ -721,7 +717,7 @@ class MinerviniScanner:
             self.market_status["data_stale"] = index_is_stale
             self.market_status["stale_sessions"] = self.index_df.attrs.get("stale_sessions", 0)
             if index_is_stale:
-                self.market_status["market_favorable"] = False
+                self.market_status["market_favorable"] = None
                 reasons = list(self.market_status.get("reasons") or [])
                 reasons.append(
                     "market index candles are stale; regime is warning-only until fresh data arrives"
@@ -829,7 +825,7 @@ class MinerviniScanner:
             if self.index_df is None:
                 self.refresh_market_filter()
             else:
-                self.market_status["market_favorable"] = False
+                self.market_status["market_favorable"] = None
                 self.market_status["data_stale"] = True
                 reasons = list(self.market_status.get("reasons") or [])
                 reasons.append("market index refresh failed; using the last available snapshot")
