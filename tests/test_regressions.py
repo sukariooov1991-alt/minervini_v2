@@ -11,6 +11,7 @@ from minervini_v2.analysis.market_filter import check_market_regime
 from minervini_v2.analysis.pipeline import evaluate_stock
 from minervini_v2.analysis.stage1 import (
     analyze_institutional_accumulation,
+    find_prior_stage1_base,
     _completed_weekly_bars,
 )
 from minervini_v2.analysis.stage2 import analyze_stage2, _weekly_bars
@@ -277,6 +278,17 @@ class Stage2SourceAlignmentTests(unittest.TestCase):
         self.assertGreater(result["metrics"]["ma200_preferred_slope_pct"], 0)
         self.assertTrue(result["metrics"]["ma200_preferred_uptrend"])
         self.assertNotIn("ma200_preferred_uptrend", result["criteria"])
+
+    def test_stage1_compatibility_output_keeps_the_completed_week(self):
+        frame = self.rising_history(end="2026-12-11", periods=350)
+        frame = frame.rename(columns={name: name.title() for name in frame.columns})
+        completed_weekly = _completed_weekly_bars(frame)
+        expected_ma40 = completed_weekly["Close"].rolling(40, min_periods=40).mean().iloc[-1]
+        result = find_prior_stage1_base(frame)
+        self.assertEqual(
+            result["moving_averages"]["ma40_weekly"],
+            round(float(expected_ma40), 4),
+        )
 
     def test_completed_final_week_is_kept_but_incomplete_week_is_dropped(self):
         completed = self.rising_history(end="2026-12-11", periods=80)
