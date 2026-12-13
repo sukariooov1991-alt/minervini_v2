@@ -84,7 +84,7 @@ class Stage1Config:
     maximum_volume_ratio: float = 0.85
     maximum_non_expanding_volume_ratio: float = 1.00
 
-    # Liquidity guardrail; zero disables it. Currency matches input prices.
+    # Liquidity context threshold for diagnostics only; it never gates Stage 1.
     minimum_average_daily_dollar_volume: float = 1_000_000.0
 
     # Classification thresholds
@@ -457,7 +457,9 @@ def analyze_stage1(
         volume_ratio is not None
         and volume_ratio <= config.maximum_non_expanding_volume_ratio
     )
-    core_ok = sideways_ok and ma_stability_ok and liquidity_ok and volume_non_expanding
+    # The source mapping defines Stage 1 through sideways action, stable-MA
+    # proximity, and non-expanding volume. Liquidity remains diagnostic only.
+    core_ok = sideways_ok and ma_stability_ok and volume_non_expanding
 
     sideways_score = 0.5 * (
         _lower_is_better_score(
@@ -505,16 +507,14 @@ def analyze_stage1(
         volume_ratio, config.maximum_volume_ratio,
         config.maximum_volume_ratio * 1.5,
     )
-    liquidity_score = 100.0 if liquidity_ok else 0.0
-
-    # Weights are project choices, not Minervini rules.
+    # Weights are project choices, not Minervini rules. Normalize the
+    # remaining five quality components; liquidity is not part of the score.
     component_scores = {
         "sideways_price_action": round(sideways_score, 2),
         "moving_average_stability": round(ma_score, 2),
         "atr_contraction": round(atr_score, 2),
         "weekly_range_contraction": round(range_score, 2),
         "volume_contraction": round(volume_score, 2),
-        "liquidity": round(liquidity_score, 2),
     }
     score = (
         0.25 * sideways_score
@@ -522,8 +522,7 @@ def analyze_stage1(
         + 0.15 * atr_score
         + 0.15 * range_score
         + 0.15 * volume_score
-        + 0.10 * liquidity_score
-    )
+    ) / 0.90
 
     if not core_ok:
         status = "STAGE1_NOT_QUALIFIED"
@@ -532,8 +531,6 @@ def analyze_stage1(
             failed.append("sideways price action")
         if not ma_stability_ok:
             failed.append("stable proximity to MA200/MA40")
-        if not liquidity_ok:
-            failed.append("minimum liquidity")
         if not volume_non_expanding:
             failed.append("non-expanding volume during the base")
         reason = "Failed core condition(s): " + ", ".join(failed) + "."
@@ -583,6 +580,7 @@ def analyze_stage1(
         "ma200_slope_within_limit": bool(ma200_slope_ok),
         "ma40_slope_within_limit": bool(ma40_slope_ok),
         "liquidity_safeguard_pass": bool(liquidity_ok),
+        "liquidity_is_diagnostic_only": True,
         "atr_contraction_diagnostic_pass": bool(
             atr_ratio is not None and atr_ratio <= config.maximum_atr_ratio
         ),
@@ -616,6 +614,7 @@ def analyze_stage1(
             "A preceding Stage 4 decline is common context, not a mandatory condition.",
             "ATR, weekly-range contraction, liquidity, weights and thresholds are project-defined proxies.",
             "A non-expanding volume ratio is a project-defined core safeguard; stronger contraction improves the score.",
+            "Liquidity is reported as diagnostic context only and does not gate Stage 1 or affect its score.",
             "Input OHLC prices must use one consistent corporate-action basis. The application uses Yahoo auto_adjust=False (split-adjusted OHLC without cash-distribution back-adjustment); corporate actions are not auto-detected.",
             "Daily ATR observations are assigned to the exact W-FRI weekly buckets used by the base and comparison windows.",
             "Volume contraction is a base-quality diagnostic and is not proof of institutional buying.",
