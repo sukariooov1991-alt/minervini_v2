@@ -257,29 +257,21 @@ def evaluate_stock(
             "بانتظار تأكيد أحد مساري VCP أو Pullback."
         )
     else:
-        valid_candidates = [
-            candidate for candidate in candidates if candidate.get("plan_valid")
-        ]
-        if not valid_candidates:
-            preview_candidate = max(
-                candidates,
-                key=lambda item: item.get("rank", (0, 0, 0.0, 0.0)),
-            )
-            result["preview_setup_type"] = preview_candidate["kwargs"]["setup_type"]
-            result["entry_preview"] = preview_candidate.get("entry_preview")
+        # A confirmed VCP/Pullback is a strategy result. The project's
+        # risk cap may invalidate the trade plan, but must not erase the setup.
+        selected = max(
+            candidates,
+            key=lambda item: item.get("rank", (0, 0, 0.0, 0.0)),
+        )
+        result["setup_path"] = selected["path"]
+        result["preview_setup_type"] = selected["kwargs"]["setup_type"]
+        result["entry_preview"] = selected.get("entry_preview")
+        result["stage"] = "READY_FOR_LIVE_MONITORING"
+        if not selected.get("plan_valid"):
             result["reason"] = (
-                "تم رصد VCP أو Pullback، لكن خطة الدخول الحالية لا تجتاز حد "
-                "المخاطرة الأقصى الموجود (7%)؛ تستمر المراقبة."
+                "تم تأكيد مسار الإعداد، لكن خطة المخاطرة الحالية غير صالحة؛ "
+                "تُعرض كمعلومة منفصلة ولا تلغي تأكيد VCP أو Pullback."
             )
-        else:
-            selected = max(
-                valid_candidates,
-                key=lambda item: item.get("rank", (0, 0, 0.0, 0.0)),
-            )
-            result["setup_path"] = selected["path"]
-            result["preview_setup_type"] = selected["kwargs"]["setup_type"]
-            result["entry_preview"] = selected.get("entry_preview")
-            result["stage"] = "READY_FOR_LIVE_MONITORING"
 
     # The general market filter remains contextual and warning-only; it is
     # not inserted as a stock qualification stage.

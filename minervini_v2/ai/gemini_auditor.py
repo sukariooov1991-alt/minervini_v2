@@ -155,7 +155,7 @@ TREND TEMPLATE MUST use exactly these 7 rules (there is no eighth rule):
 3. SMA200 latest > SMA200 value 20 trading bars earlier (the last 21 SMA200 values' first vs last); a flat or falling SMA200 fails
 4. SMA50 > SMA150 and > SMA200
 5. latest close > SMA50
-6. latest close >= 1.25 * lowest low in the latest 252 bars
+6. latest close >= 1.30 * lowest low in the latest 252 bars
 7. latest close >= 0.75 * highest high in the latest 252 bars
 All moving averages are simple rolling means of daily closes. Report each
 criterion as true/false and report the numeric SMA/price/52-week levels. If

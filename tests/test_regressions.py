@@ -1,13 +1,18 @@
 import unittest
 from datetime import datetime
 from types import SimpleNamespace
+from unittest.mock import patch
 
 import numpy as np
 import pandas as pd
 
 from minervini_v2.analysis.market_filter import check_market_regime
 from minervini_v2.analysis.pipeline import evaluate_stock
-from minervini_v2.analysis.stage1 import analyze_institutional_accumulation
+from minervini_v2.analysis.stage1 import (
+    analyze_institutional_accumulation,
+    _completed_weekly_bars,
+)
+from minervini_v2.analysis.stage2 import analyze_stage2, _weekly_bars
 from minervini_v2.data.longbridge_provider import LongbridgeLiveProvider
 from minervini_v2.scanner import MinerviniScanner
 from minervini_v2.data.market_time import ET, session_for_time
@@ -124,6 +129,110 @@ class ScannerCardMappingTests(unittest.TestCase):
             self.assertEqual(card["stage1_accumulation"], diagnostic)
         finally:
             scanner.close()
+
+
+class Stage2SourceAlignmentTests(unittest.TestCase):
+    @staticmethod
+    def rising_history(end="2026-12-11", periods=251):
+        dates = pd.bdate_range(end=end, periods=periods)
+        close = np.linspace(100.0, 120.0, periods)
+        return pd.DataFrame(
+            {
+                "open": close,
+                "high": close,
+                "low": np.full(periods, 100.0),
+                "close": close,
+                "volume": np.full(periods, 1_000_000.0),
+            },
+            index=dates,
+        )
+
+    def test_trend_template_uses_30_percent_advance_not_25(self):
+        frame = self.rising_history()
+        at_25 = analyze_stage2(
+            frame, current_price=125.0, current_high=125.0,
+            current_low=125.0, include_current_range=False,
+        )
+        at_30 = analyze_stage2(
+            frame, current_price=130.0, current_high=130.0,
+            current_low=130.0, include_current_range=False,
+        )
+        criterion = "6_price_at_least_30_percent_above_52w_low"
+        self.assertFalse(at_25["criteria"][criterion])
+        self.assertTrue(at_30["criteria"][criterion])
+        self.assertEqual(at_25["total_criteria"], 7)
+        self.assertEqual(len(at_25["criteria"]), 7)
+        self.assertFalse(any("relative_strength" in key for key in at_25["criteria"]))
+
+    def test_live_moving_averages_include_current_price(self):
+        frame = self.rising_history()
+        live_price = 200.0
+        result = analyze_stage2(
+            frame, current_price=live_price, current_high=live_price,
+            current_low=live_price, include_current_range=False,
+        )
+        self.assertAlmostEqual(
+            result["metrics"]["ma50"],
+            (frame["close"].tail(49).sum() + live_price) / 50,
+            places=4,
+        )
+        self.assertAlmostEqual(
+            result["metrics"]["ma150"],
+            (frame["close"].tail(149).sum() + live_price) / 150,
+            places=4,
+        )
+        self.assertAlmostEqual(
+            result["metrics"]["ma200"],
+            (frame["close"].tail(199).sum() + live_price) / 200,
+            places=4,
+        )
+
+    def test_completed_final_week_is_kept_but_incomplete_week_is_dropped(self):
+        completed = self.rising_history(end="2026-12-11", periods=80)
+        incomplete = self.rising_history(end="2026-12-10", periods=80)
+        self.assertEqual(_weekly_bars(completed, True).index[-1].date().isoformat(), "2026-12-11")
+        self.assertLess(_weekly_bars(incomplete, True).index[-1].date().isoformat(), "2026-12-11")
+        self.assertEqual(_completed_weekly_bars(completed).index[-1].date().isoformat(), "2026-12-11")
+        self.assertLess(_completed_weekly_bars(incomplete).index[-1].date().isoformat(), "2026-12-11")
+
+
+class PipelineSetupConfirmationTests(unittest.TestCase):
+    def test_confirmed_setup_is_not_hidden_by_project_risk_plan_failure(self):
+        dates = pd.bdate_range(end="2026-12-11", periods=260)
+        close = np.linspace(50.0, 100.0, len(dates))
+        frame = pd.DataFrame(
+            {
+                "open": close,
+                "high": close * 1.01,
+                "low": close * 0.99,
+                "close": close,
+                "volume": np.full(len(dates), 1_000_000.0),
+            },
+            index=dates,
+        )
+        stage2 = {"passed": True, "score": 7, "total_criteria": 7, "status": "STAGE2_CONFIRMED"}
+        candidate = {
+            "path": "VCP_PATH",
+            "kwargs": {"setup_type": "VCP"},
+            "plan_valid": False,
+            "rank": (0, 0, 0.0, -12.0),
+            "entry_preview": {"valid_plan": False, "status": "Invalid_Plan"},
+        }
+        with (
+            patch("minervini_v2.analysis.pipeline.evaluate_stage1_accumulation", return_value={"available": True}),
+            patch("minervini_v2.analysis.pipeline.check_stage2", return_value=stage2),
+            patch("minervini_v2.analysis.pipeline.analyze_institutional_accumulation", return_value={"qualification_role": "diagnostic_only"}),
+            patch("minervini_v2.analysis.pipeline.analyze_vcp", return_value={"is_vcp": True, "pattern_state": "VCP_BREAKOUT"}),
+            patch("minervini_v2.analysis.pipeline.detect_pullback", return_value=SimpleNamespace(to_dict=lambda: {"pullback_active": False, "resume_signal": False})),
+            patch("minervini_v2.analysis.pipeline._setup_entry_candidates", return_value=[candidate]),
+        ):
+            result = evaluate_stock(
+                "TEST", frame, index_df=None, market_session="CLOSED",
+                allow_completed_signal_confirmation=True,
+            )
+        self.assertEqual(result["stage"], "READY_FOR_LIVE_MONITORING")
+        self.assertEqual(result["setup_path"], "VCP_PATH")
+        self.assertFalse(result["entry_preview"]["valid_plan"])
 
 
 class InstitutionalAccumulationDiagnosticTests(unittest.TestCase):

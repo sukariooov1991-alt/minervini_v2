@@ -358,18 +358,20 @@ class _WaitingCandidateMonitor:
         if market_session == "REGULAR":
             stage2_high = high_value
             stage2_low = low_value
-        elif not stage2_history.empty:
-            stage2_high = float(stage2_history["high"].iloc[-1])
-            stage2_low = float(stage2_history["low"].iloc[-1])
+            include_current_range = True
         else:
-            stage2_high = None
-            stage2_low = None
+            # Keep extended-hours quotes in live price/SMA tests without
+            # treating their range as regular-session 52-week extremes.
+            stage2_high = float(price)
+            stage2_low = float(price)
+            include_current_range = False
         try:
             self.stage2 = check_stage2(
                 stage2_history,
                 current_price=float(price),
                 current_high=stage2_high,
                 current_low=stage2_low,
+                include_current_range=include_current_range,
             )
         except Exception:
             logger.exception(

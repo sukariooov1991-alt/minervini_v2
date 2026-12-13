@@ -13,6 +13,8 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
+from minervini_v2.data.market_time import last_trading_day_of_week
+
 
 @dataclass(frozen=True)
 class Stage2Config:
@@ -23,7 +25,7 @@ class Stage2Config:
     lookback_52w_days: int = 252
     ma200_slope_lookback: int = 20
     minimum_ma200_slope_pct: float = 0.0
-    minimum_advance_from_52w_low_pct: float = 25.0
+    minimum_advance_from_52w_low_pct: float = 30.0
     maximum_distance_from_52w_high_pct: float = 25.0
     price_tolerance: float = 1e-9
     ohlc_validation_tolerance: float = 1e-9
@@ -165,8 +167,11 @@ def _weekly_bars(data: pd.DataFrame, drop_last_week: bool = True) -> pd.DataFram
         "open": "first", "high": "max", "low": "min",
         "close": "last", "volume": "sum",
     }).dropna(subset=["close"])
-    if drop_last_week and not weekly.empty:
-        weekly = weekly.iloc[:-1]
+    if drop_last_week and not weekly.empty and not data.empty:
+        expected_last_session = last_trading_day_of_week(weekly.index[-1].date())
+        latest_data_session = data.index[-1].date()
+        if expected_last_session is not None and latest_data_session < expected_last_session:
+            weekly = weekly.iloc[:-1]
     return weekly
 
 
@@ -250,10 +255,12 @@ def _build_result(
 def analyze_stage2(
     data: pd.DataFrame, config: Stage2Config = DEFAULT_CONFIG, *,
     current_price: float | None = None, current_high: float | None = None,
-    current_low: float | None = None,
+    current_low: float | None = None, include_current_range: bool = True,
 ) -> dict[str, Any]:
     """Evaluate the seven mandatory Stage 2 conditions and optional evidence."""
     _validate_config(config)
+    if not isinstance(include_current_range, bool):
+        raise ValueError("include_current_range must be a boolean")
     frame = _normalize_ohlcv(data, config.ohlc_validation_tolerance)
     has_live_price = current_price is not None
     minimum_required_bars = (
@@ -297,8 +304,16 @@ def analyze_stage2(
     sma50 = close.rolling(config.ma_short, min_periods=config.ma_short).mean()
     sma150 = close.rolling(config.ma_intermediate, min_periods=config.ma_intermediate).mean()
     sma200 = close.rolling(config.ma_long, min_periods=config.ma_long).mean()
-    ma50, ma150, ma200 = map(float, (sma50.iloc[-1], sma150.iloc[-1], sma200.iloc[-1]))
-    old_ma200 = float(sma200.iloc[-1 - config.ma200_slope_lookback])
+    if has_live_price:
+        # The frame contains completed prior sessions. Replace the oldest
+        # observation in each rolling window with the current live quote.
+        ma50 = float((close.tail(config.ma_short - 1).sum() + price) / config.ma_short)
+        ma150 = float((close.tail(config.ma_intermediate - 1).sum() + price) / config.ma_intermediate)
+        ma200 = float((close.tail(config.ma_long - 1).sum() + price) / config.ma_long)
+        old_ma200 = float(sma200.iloc[-config.ma200_slope_lookback])
+    else:
+        ma50, ma150, ma200 = map(float, (sma50.iloc[-1], sma150.iloc[-1], sma200.iloc[-1]))
+        old_ma200 = float(sma200.iloc[-1 - config.ma200_slope_lookback])
     ma200_slope_pct = _safe_pct_change(ma200, old_ma200)
     if ma200_slope_pct is None:
         raise ValueError("MA200 slope history is unavailable")
@@ -308,8 +323,12 @@ def analyze_stage2(
     # candles; for historical evaluation, use the latest 252 completed bars.
     completed_window = config.lookback_52w_days - (1 if has_live_price else 0)
     last_52w = frame.tail(completed_window)
-    low_52w = min(float(last_52w["low"].min()), live_low)
-    high_52w = max(float(last_52w["high"].max()), live_high)
+    if has_live_price and include_current_range:
+        low_52w = min(float(last_52w["low"].min()), live_low)
+        high_52w = max(float(last_52w["high"].max()), live_high)
+    else:
+        low_52w = float(last_52w["low"].min())
+        high_52w = float(last_52w["high"].max())
     percent_above_low = (price / low_52w - 1.0) * 100.0
     percent_below_high = (1.0 - price / high_52w) * 100.0
 
@@ -319,7 +338,7 @@ def analyze_stage2(
         "3_ma200_trending_up": ma200_slope_pct > config.minimum_ma200_slope_pct,
         "4_ma50_above_ma150_and_ma200": ma50 > ma150 and ma50 > ma200,
         "5_price_above_ma50": price > ma50 * (1.0 + tolerance),
-        "6_price_at_least_25_percent_above_52w_low": percent_above_low >= config.minimum_advance_from_52w_low_pct,
+        "6_price_at_least_30_percent_above_52w_low": percent_above_low >= config.minimum_advance_from_52w_low_pct,
         "7_price_within_25_percent_of_52w_high": percent_below_high <= config.maximum_distance_from_52w_high_pct,
     }
     passed_count = sum(value is True for value in criteria.values())
@@ -353,7 +372,8 @@ def analyze_stage2(
         "MA200 must rise strictly; a flat or falling MA200 fails when the minimum slope is zero.",
         "Weekly structure and volume are supporting evidence only and never change passed.",
         "The weekly higher-high/higher-low comparison uses four-week ranges, not confirmed swing pivots.",
-        "The latest weekly bucket is excluded when drop_last_week is true, even if it may be complete.",
+        "When drop_last_week is true, only an incomplete final weekly bucket is excluded; completed Friday and holiday-shortened weeks remain included.",
+        "Live SMAs replace the oldest observation in each rolling window with the current quote; extended-hours quotes do not redefine regular-session 52-week extremes.",
         "The weighted overall_score is a project ranking aid, not an official Minervini score; score is the count of passed core rules out of seven.",
     ]
     return _build_result(
@@ -388,6 +408,7 @@ def check_stage2(
     current_price: float | None = None,
     current_high: float | None = None,
     current_low: float | None = None,
+    include_current_range: bool = True,
     config: Stage2Config = DEFAULT_CONFIG,
 ) -> dict[str, Any]:
     """Evaluate Stage 2 using completed candles and optional live price inputs."""
@@ -397,6 +418,7 @@ def check_stage2(
         current_price=current_price,
         current_high=current_high,
         current_low=current_low,
+        include_current_range=include_current_range,
     )
 
 

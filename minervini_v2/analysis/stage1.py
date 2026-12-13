@@ -28,11 +28,9 @@ Dependencies:
     numpy >= 1.23
 
 Important data conventions:
-    By default the most recent weekly bucket is excluded. This avoids
-    accidentally treating an in-progress week as complete (including Friday
-    data whose market session may not yet have closed). Set
-    drop_last_week=False only when the caller can guarantee that the last
-    weekly bar is complete.
+    By default only an incomplete final weekly bucket is excluded. A completed
+    Friday or holiday-shortened week is retained. The application supplies
+    completed daily candles from CandleStore.
 
     OHLC prices must use one consistent corporate-action basis across the
     full history. The application's stock-history path currently requests
@@ -47,15 +45,12 @@ Important data conventions:
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass
-from datetime import timedelta
 from typing import Any, Dict, Optional
 
 import numpy as np
 import pandas as pd
 
-from minervini_v2.data.market_time import (
-    current_trading_week_is_complete, last_trading_day_of_week, today_et,
-)
+from minervini_v2.data.market_time import last_trading_day_of_week
 
 
 @dataclass(frozen=True)
@@ -114,7 +109,7 @@ def _normalise_daily_ohlcv(data: pd.DataFrame) -> pd.DataFrame:
     # Make timestamps consistently timezone-naive without changing their
     # displayed wall-clock dates. Yahoo daily bars are date-labelled sessions.
     if frame.index.tz is not None:
-        frame.index = frame.index.tz_localize(None)
+        frame.index = frame.index.tz_convert("America/New_York").tz_localize(None)
 
     frame = frame[~frame.index.isna()]
     frame = frame[~frame.index.duplicated(keep="last")].sort_index()
@@ -287,7 +282,7 @@ def analyze_stage1(
         )
 
     weekly_all = _make_weekly(daily)
-    weekly = weekly_all.iloc[:-1] if config.drop_last_week and len(weekly_all) else weekly_all
+    weekly = _completed_weekly_bars(daily, weekly_all) if config.drop_last_week else weekly_all
     # Need 40 weekly observations before the first base week so MA40 exists
     # throughout the base. The extra slope lookback is covered by the base
     # itself; daily history must also support MA200 before the base begins.
@@ -654,19 +649,19 @@ STAGE1_PROXY = {
 }
 
 
-def _compat_completed_weekly(data: pd.DataFrame) -> pd.DataFrame:
-    weekly = _make_weekly(data)
-    if weekly.empty:
-        return weekly
-    today = today_et()
-    week_end = today + timedelta(days=4 - today.weekday())
-    if not current_trading_week_is_complete() and weekly.index[-1].date() == week_end:
-        weekly = weekly.iloc[:-1]
-    else:
-        expected = last_trading_day_of_week(weekly.index[-1].date())
-        if expected is not None and data.index[-1].date() < expected:
-            weekly = weekly.iloc[:-1]
-    return weekly
+def _completed_weekly_bars(
+    daily: pd.DataFrame,
+    weekly: Optional[pd.DataFrame] = None,
+) -> pd.DataFrame:
+    """Keep the final weekly bucket only when its last scheduled session is present."""
+    result = weekly if weekly is not None else _make_weekly(daily)
+    if result.empty or daily.empty:
+        return result
+    expected_last_session = last_trading_day_of_week(result.index[-1].date())
+    latest_data_session = daily.index[-1].date()
+    if expected_last_session is not None and latest_data_session < expected_last_session:
+        return result.iloc[:-1]
+    return result
 
 
 def find_prior_stage1_base(df: pd.DataFrame) -> dict[str, Any]:
@@ -747,7 +742,7 @@ def analyze_institutional_accumulation(df: pd.DataFrame) -> dict[str, Any]:
     universal numeric threshold or lookback for these observations.
     """
     data = _normalise_daily_ohlcv(df)
-    weekly = _compat_completed_weekly(data)
+    weekly = _completed_weekly_bars(data)
     daily = data.copy()
 
     if len(weekly) < 2:
