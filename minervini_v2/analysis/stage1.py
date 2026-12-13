@@ -11,7 +11,7 @@ Strategy interpretation:
   200-day or 40-week moving average without a meaningful trend; volume
   generally contracts during the base; a preceding Stage 4 decline is common
   context but is not mandatory.
-- ATR contraction, weekly-range contraction, liquidity safeguards, scoring,
+- ATR contraction, weekly-range contraction, liquidity diagnostics, scoring,
   and all numerical thresholds are project-defined quantitative proxies.
   They are not numerical rules published by Mark Minervini.
 
@@ -209,7 +209,7 @@ def analyze_stage1(
     Status values:
       STAGE1_QUALIFIED: core gates pass and quality score >= qualified_score
       STAGE1_WATCH: core gates pass but score is below qualified_score
-      STAGE1_NOT_QUALIFIED: a core gate or liquidity safeguard fails
+      STAGE1_NOT_QUALIFIED: a core gate fails or the quality score is below the watch threshold
       INSUFFICIENT_DATA: required history or indicator data is unavailable
 
     The score is a ranking aid, not a probability.
