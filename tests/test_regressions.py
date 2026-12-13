@@ -203,8 +203,10 @@ class Stage2SourceAlignmentTests(unittest.TestCase):
         incomplete = self.rising_history(end="2026-12-10", periods=80)
         self.assertEqual(_weekly_bars(completed, True).index[-1].date().isoformat(), "2026-12-11")
         self.assertLess(_weekly_bars(incomplete, True).index[-1].date().isoformat(), "2026-12-11")
-        self.assertEqual(_completed_weekly_bars(completed).index[-1].date().isoformat(), "2026-12-11")
-        self.assertLess(_completed_weekly_bars(incomplete).index[-1].date().isoformat(), "2026-12-11")
+        stage1_completed = completed.rename(columns={name: name.title() for name in completed.columns})
+        stage1_incomplete = incomplete.rename(columns={name: name.title() for name in incomplete.columns})
+        self.assertEqual(_completed_weekly_bars(stage1_completed).index[-1].date().isoformat(), "2026-12-11")
+        self.assertLess(_completed_weekly_bars(stage1_incomplete).index[-1].date().isoformat(), "2026-12-11")
 
 
 class PipelineSetupConfirmationTests(unittest.TestCase):
