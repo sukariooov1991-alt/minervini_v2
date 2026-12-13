@@ -16,7 +16,7 @@ from minervini_v2.analysis.stage1 import (
 )
 from minervini_v2.analysis.stage2 import analyze_stage2, _weekly_bars
 from minervini_v2.data.longbridge_provider import LongbridgeLiveProvider
-from minervini_v2.data.yahoo_provider import YahooDataProvider
+from minervini_v2.data.yahoo_provider import _yahoo_symbol
 from minervini_v2.scanner import MinerviniScanner
 from minervini_v2.data.market_time import ET, session_for_time
 
@@ -114,9 +114,8 @@ class LongbridgeSubscriptionTests(unittest.TestCase):
 
 class ProviderIntegrationContractTests(unittest.TestCase):
     def test_yahoo_class_share_symbols_are_normalized_for_yfinance(self):
-        provider = YahooDataProvider()
-        self.assertEqual(provider._yahoo_symbol("BRK.B"), "BRK-B")
-        self.assertEqual(provider._yahoo_symbol("BF.B"), "BF-B")
+        self.assertEqual(_yahoo_symbol("BRK.B"), "BRK-B")
+        self.assertEqual(_yahoo_symbol("BF.B"), "BF-B")
 
     def test_installed_longbridge_sdk_exposes_used_quote_api(self):
         from longbridge.openapi import Config, QuoteContext, SubType
