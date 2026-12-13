@@ -247,16 +247,12 @@ def evaluate_stock(
         for item in candidates
     ]
 
-    if not stage2_passed:
-        # Keep Stage 2 failed/insufficient status and reason visible. The
-        # independent VCP/Pullback diagnostics above remain available on card.
-        pass
-    elif not candidates:
+    if stage2_passed and not candidates:
         result["reason"] = (
             "اجتاز السهم شروط Stage 2 السبعة؛ "
             "بانتظار تأكيد أحد مساري VCP أو Pullback."
         )
-    else:
+    elif stage2_passed:
         # A confirmed VCP/Pullback is a strategy result. The project's
         # risk cap may invalidate the trade plan, but must not erase the setup.
         selected = max(

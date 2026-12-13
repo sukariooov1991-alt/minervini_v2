@@ -243,11 +243,7 @@ def audit_symbol(symbol: str, stock_df, scanner_result: dict) -> dict:
     body = {
         "model": model,
         "input": _build_prompt(symbol, stock_df, scanner_result),
-        "response_format": {
-            "type": "text",
-            "mime_type": "application/json",
-            "schema": schema,
-        },
+        "response_format": schema,
     }
     request = urllib.request.Request(
         "https://generativelanguage.googleapis.com/v1beta/interactions",

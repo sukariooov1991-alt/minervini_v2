@@ -280,8 +280,8 @@ def analyze_stage2(
             overall_score=None, metrics={"daily_bars": len(frame)},
             component_scores={}, score_details={}, config=config,
             reason=(
-                f"At least {minimum_required_bars} completed prior daily bars are required"
-                f"{' plus the current live session' if has_live_price else ''}; "
+                f"At least {minimum_required_bars} daily bars are required"
+                f"{' including the current session candle' if live_bar_in_frame else ' plus the current live session' if has_live_price else ''}; "
                 f"received {len(frame)}."
             ),
             methodology_notes=["Insufficient history is not a pass."],
@@ -335,9 +335,9 @@ def analyze_stage2(
     if ma200_slope_pct is None:
         raise ValueError("MA200 slope history is unavailable")
     tolerance = config.price_tolerance
-    # The 52-week window contains 252 sessions in total. For a live quote,
-    # count the current session as one of them and use the prior 251 completed
-    # candles; for historical evaluation, use the latest 252 completed bars.
+    # The 52-week window contains 252 sessions in total. When a live range
+    # replaces a not-yet-completed current session, use 251 prior bars plus
+    # that range. Otherwise retain all 252 completed bars already in the frame.
     completed_window = config.lookback_52w_days - (
         1 if live_range_replaces_current else 0
     )

@@ -360,13 +360,21 @@ class ScannerAppState:
             return
         if not math.isfinite(numeric_value):
             return
+        tick_session = str(payload.get("session") or self.current_session())
+        current_session = self.current_session()
+        if tick_session != current_session:
+            logger.warning(
+                "SERVER_STALE_SESSION_FIELD_IGNORED | symbol=%s | field=%s | tick_session=%s | current_session=%s",
+                canonical, field, tick_session, current_session,
+            )
+            return
         message = {
             "type": f"live_{field}",
             "live": True,
             "symbol": canonical,
             field: numeric_value,
             "timestamp": payload.get("timestamp"),
-            "session": self.current_session(),
+            "session": tick_session,
         }
         with self._lock:
             cached = self._latest_live_quotes.setdefault(canonical, {})
@@ -524,7 +532,8 @@ class ScannerAppState:
         with self._lock:
             try:
                 cards = self.scanner.to_ui_cards(include_waiting=True)
-            except RuntimeError:
+            except Exception:
+                logger.exception("STATUS_CARD_SNAPSHOT_FAILED")
                 cards = [
                     json.loads(snapshot)
                     for snapshot in self._last_card_snapshots.values()
