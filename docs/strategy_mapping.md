@@ -14,7 +14,7 @@ minervini_v2/analysis/stage2.py is the only qualification gate. It evaluates sev
 
 1. Price above the 150-day and 200-day simple moving averages.
 2. 150-day SMA above 200-day SMA.
-3. 200-day SMA rising versus 21 trading sessions earlier (the minimum one-month test; the source prefers a longer 4–5 month rise).
+3. 200-day SMA rising versus 21 trading sessions earlier (the minimum one-month test). A 100-session slope is also reported as preferred 4–5 month context, but is not a gate.
 4. 50-day SMA above both 150-day and 200-day SMAs.
 5. Price above the 50-day SMA.
 6. Price at least 30% above the lowest low in the 252-session lookback.

@@ -1650,7 +1650,7 @@
           "1_price_above_ma150_and_ma200": "السعر أعلى من متوسطَي 150 و200",
           "price_above_ma150_and_ma200": "السعر أعلى من متوسطَي 150 و200",
           "ma150_above_ma200": "متوسط 150 أعلى من متوسط 200",
-          "ma200_trending_up_for_at_least_one_month": "متوسط 200 صاعد مقارنة بقيمته قبل 22 جلسة تداول",
+          "ma200_trending_up_for_at_least_one_month": "متوسط 200 صاعد مقارنة بقيمته قبل 21 جلسة تداول",
           "2_ma150_above_ma200": "متوسط 150 أعلى من متوسط 200",
           "sideways_base": "حركة جانبية ضمن نطاق القاعدة",
           "price_oscillates_around_ma200": "السعر قريب من متوسط 200 يوم أو 40 أسبوعاً المستقر",
@@ -1820,6 +1820,9 @@
         if (stage2Metrics.ma200_slope_pct != null) {
           stage2Details.push(`MA50 / MA150 / MA200: ${stage2Metrics.ma50} / ${stage2Metrics.ma150} / ${stage2Metrics.ma200}`);
           stage2Details.push(`ميل MA200 خلال ${stage2Metrics.ma200_slope_lookback_sessions} جلسة: ${stage2Metrics.ma200_slope_pct}%`);
+          if (stage2Metrics.ma200_preferred_slope_pct != null) {
+            stage2Details.push(`ميل MA200 خلال 100 جلسة (السياق المفضل 4–5 أشهر، غير إلزامي): ${stage2Metrics.ma200_preferred_slope_pct}%`);
+          }
           stage2Details.push(`الابتعاد عن قاع / قمة 52 أسبوعاً: +${stage2Metrics.percent_above_52w_low}% / -${stage2Metrics.percent_below_52w_high}%`);
         }
         const accumulation = item.stage1_accumulation || {};

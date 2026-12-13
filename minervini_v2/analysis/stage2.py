@@ -334,6 +334,30 @@ def analyze_stage2(
     ma200_slope_pct = _safe_pct_change(ma200, old_ma200)
     if ma200_slope_pct is None:
         raise ValueError("MA200 slope history is unavailable")
+
+    # The source prefers a 4–5 month rising 200-day average. This longer
+    # 100-session slope is context only; the one-month slope above remains
+    # the sole mandatory Trend Template test.
+    preferred_slope_lookback = 100
+    preferred_slope_offset = (
+        preferred_slope_lookback
+        if has_live_price and not live_bar_in_frame
+        else preferred_slope_lookback + 1
+    )
+    preferred_ma200_start = None
+    if len(sma200) >= preferred_slope_offset:
+        candidate = float(sma200.iloc[-preferred_slope_offset])
+        if math.isfinite(candidate) and candidate > 0:
+            preferred_ma200_start = candidate
+    preferred_ma200_slope_pct = (
+        _safe_pct_change(ma200, preferred_ma200_start)
+        if preferred_ma200_start is not None
+        else None
+    )
+    preferred_ma200_uptrend = (
+        None if preferred_ma200_slope_pct is None
+        else preferred_ma200_slope_pct > 0
+    )
     tolerance = config.price_tolerance
     # The 52-week window contains 252 sessions in total. When a live range
     # replaces a not-yet-completed current session, use 251 prior bars plus
@@ -388,7 +412,8 @@ def analyze_stage2(
     notes = [
         "The seven Stage 2 conditions are the only mandatory Stage 2 qualification gate.",
         "No relative-strength rating, benchmark, or market-index comparison is used.",
-        "MA200 must rise strictly; a flat or falling MA200 fails when the minimum slope is zero.",
+        "MA200 must rise strictly versus 21 trading sessions earlier; a flat or falling MA200 fails.",
+        "A 100-session MA200 slope is reported as preferred 4–5 month context only and is not a qualification condition.",
         "Weekly structure and volume are supporting evidence only and never change passed.",
         "The weekly higher-high/higher-low comparison uses four-week ranges, not confirmed swing pivots.",
         "When drop_last_week is true, only an incomplete final weekly bucket is excluded; completed Friday and holiday-shortened weeks remain included.",
@@ -406,6 +431,12 @@ def analyze_stage2(
             "ma200_slope_lookback_sessions": config.ma200_slope_lookback,
             "ma200_slope_start": round(old_ma200, 4),
             "ma200_slope_end": round(ma200, 4),
+            "ma200_preferred_slope_pct": (
+                round(preferred_ma200_slope_pct, 4)
+                if preferred_ma200_slope_pct is not None else None
+            ),
+            "ma200_preferred_slope_lookback_sessions": preferred_slope_lookback,
+            "ma200_preferred_uptrend": preferred_ma200_uptrend,
             "high_52w": round(high_52w, 4), "low_52w": round(low_52w, 4),
             "percent_above_52w_low": round(percent_above_low, 3),
             "percent_below_52w_high": round(percent_below_high, 3),

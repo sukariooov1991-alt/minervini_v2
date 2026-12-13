@@ -224,6 +224,13 @@ class Stage2SourceAlignmentTests(unittest.TestCase):
         self.assertEqual(result["metrics"]["daily_bars"], 252)
         self.assertTrue(result["metrics"]["live_bar_in_frame"])
 
+    def test_four_to_five_month_ma200_rise_is_reported_as_non_gating_context(self):
+        result = analyze_stage2(self.rising_history(periods=350))
+        self.assertEqual(result["metrics"]["ma200_preferred_slope_lookback_sessions"], 100)
+        self.assertGreater(result["metrics"]["ma200_preferred_slope_pct"], 0)
+        self.assertTrue(result["metrics"]["ma200_preferred_uptrend"])
+        self.assertNotIn("ma200_preferred_uptrend", result["criteria"])
+
     def test_completed_final_week_is_kept_but_incomplete_week_is_dropped(self):
         completed = self.rising_history(end="2026-12-11", periods=80)
         incomplete = self.rising_history(end="2026-12-10", periods=80)
