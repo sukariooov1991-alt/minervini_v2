@@ -1755,19 +1755,19 @@
 
         const vcpOk = item.vcp_ok === true || item.setup_path === "VCP_PATH";
         const vcpEvaluated = item.vcp_evaluated === true;
-        const vBadgeCls = `mini-badge ${vcpOk ? "ok" : vcpEvaluated ? item.diagnostic_only ? "no" : "wait" : "wait"}`;
+        const vBadgeCls = `mini-badge ${vcpOk ? "ok" : vcpEvaluated ? item.diagnostic_only ? "diagnostic" : "wait" : "wait"}`;
         const vBadgeTxt = vcpOk ? "تحقق ✓" : vcpEvaluated ? (item.vcp_label ? translateDiagnosticText(item.vcp_label) : "لم يتحقق") : "بانتظار المراحل السابقة";
         if (refs.cVcpBadge.className !== vBadgeCls) refs.cVcpBadge.className = vBadgeCls;
         if (refs.cVcpBadge.textContent !== vBadgeTxt) refs.cVcpBadge.textContent = vBadgeTxt;
-        refs.cVcpBox.dataset.result = vcpOk ? "passed" : vcpEvaluated && !item.diagnostic_only ? "pending" : vcpEvaluated ? "failed" : "pending";
+        refs.cVcpBox.dataset.result = vcpOk ? "passed" : vcpEvaluated && !item.diagnostic_only ? "pending" : vcpEvaluated ? "unknown" : "pending";
 
         const pullbackOk = item.pullback_ok === true || item.setup_path === "PULLBACK_PATH";
         const pullbackEvaluated = item.pullback_evaluated === true;
-        const pBadgeCls = `mini-badge ${pullbackOk ? "ok" : pullbackEvaluated ? item.diagnostic_only ? "no" : "wait" : "wait"}`;
+        const pBadgeCls = `mini-badge ${pullbackOk ? "ok" : pullbackEvaluated ? item.diagnostic_only ? "diagnostic" : "wait" : "wait"}`;
         const pBadgeTxt = pullbackOk ? "اكتمل ✓" : pullbackEvaluated ? (item.diagnostic_only ? "لم يجتز" : (item.pullback_label ? translateDiagnosticText(item.pullback_label) : "قيد الانتظار")) : "بانتظار المراحل السابقة";
         if (refs.cPullbackBadge.className !== pBadgeCls) refs.cPullbackBadge.className = pBadgeCls;
         if (refs.cPullbackBadge.textContent !== pBadgeTxt) refs.cPullbackBadge.textContent = pBadgeTxt;
-        refs.cPullbackBox.dataset.result = pullbackOk ? "passed" : pullbackEvaluated && item.diagnostic_only ? "failed" : "pending";
+        refs.cPullbackBox.dataset.result = pullbackOk ? "passed" : pullbackEvaluated && item.diagnostic_only ? "unknown" : "pending";
 
         const market = item.market_filter || {};
         const marketRegime = String(market.regime || "UNKNOWN").toUpperCase();
