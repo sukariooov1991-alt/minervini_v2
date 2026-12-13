@@ -688,7 +688,7 @@ def find_prior_stage1_base(df: pd.DataFrame) -> dict[str, Any]:
     conditions = {
         "sideways_base": checks.get("sideways_price_action_pass"),
         "price_oscillates_around_ma200": checks.get("price_near_flat_ma200_or_ma40_pass"),
-        "volume_contracts": checks.get("volume_contraction_diagnostic_pass"),
+        "volume_contracts": checks.get("volume_non_expanding_core_pass"),
         "prior_stage4_decline_context": (
             metrics.get("prior_decline_pct_diagnostic_only") is not None
             and metrics["prior_decline_pct_diagnostic_only"] >= STAGE1_PROXY["stage4_context_decline_pct"]
