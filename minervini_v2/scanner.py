@@ -1208,7 +1208,11 @@ class MinerviniScanner:
             "stage1_conditions": stage1.get("conditions") or {},
             "stage1_metrics": stage1.get("metrics") or {},
             "stage1_proxy_thresholds": stage1.get("proxy_thresholds") or {},
-            "stage1_accumulation": stage1.get("institutional_accumulation") or {},
+            "stage1_accumulation": (
+                item.get("institutional_accumulation")
+                or stage2.get("institutional_accumulation")
+                or {}
+            ),
             "stage2_ok": stage2.get("passed") is True,
             "stage2_evaluated": (stage2.get("score") is not None or stage2.get("status") == "INSUFFICIENT_DATA"),
             "stage2_label": (
