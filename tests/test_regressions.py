@@ -375,6 +375,10 @@ class Stage2SourceAlignmentTests(unittest.TestCase):
             result["moving_averages"]["ma40_weekly"],
             round(float(expected_ma40), 4),
         )
+        self.assertEqual(
+            result["conditions"]["volume_contracts"],
+            result["checks"]["volume_non_expanding_core_pass"],
+        )
 
     def test_completed_final_week_is_kept_but_incomplete_week_is_dropped(self):
         completed = self.rising_history(end="2026-12-11", periods=80)
