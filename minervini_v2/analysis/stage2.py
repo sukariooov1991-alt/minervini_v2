@@ -1,9 +1,9 @@
-"""Single source of truth for Stage 2 qualification: Minervini Trend Template 7/7.
+"""Stage 2 qualification using the user-selected seven-rule Trend Template subset.
 
-Only the seven Stage 2 conditions below determine qualification.
-Weekly structure and volume are optional supporting evidence and can never
-create an eighth gate. No relative-strength rating, benchmark, or market-index
-comparison is used by this module.
+The original book lists eight Trend Template rules; relative strength is
+intentionally excluded here at the user's request. Only the remaining seven
+conditions below determine qualification. Weekly structure and volume are
+supporting evidence and cannot create an eighth gate.
 """
 from __future__ import annotations
 
@@ -411,7 +411,7 @@ def analyze_stage2(
     overall_score = sum(value * weight for _, value, weight in available) / denominator if denominator else None
     reason = "All seven mandatory Stage 2 conditions passed." if passed else f"Stage 2 failed: {7 - passed_count} of the seven mandatory conditions did not pass."
     notes = [
-        "The seven Stage 2 conditions are the only mandatory Stage 2 qualification gate.",
+        "The user-selected seven Trend Template conditions are the only mandatory Stage 2 gate; the book's relative-strength rule is intentionally excluded.",
         "No relative-strength rating, benchmark, or market-index comparison is used.",
         "MA200 must rise strictly versus 21 trading sessions earlier; a flat or falling MA200 fails.",
         "A 100-session MA200 slope is reported as preferred 4–5 month context only and is not a qualification condition.",
