@@ -331,8 +331,9 @@ def audit_symbol(symbol: str, stock_df, scanner_result: dict) -> dict:
                 audit.setdefault("discrepancies", []).append(
                     f"Stage 2 score differs: scanner={expected_score}/7, Gemini={actual_score}/7."
                 )
-        # VCP and Pullback are intentionally not evaluated when Stage 2 fails.
-        # Do not call an unevaluated entry stage a mismatch.
+        # The pipeline still evaluates VCP and Pullback diagnostics when Stage 2
+        # fails; only activation of an entry candidate is gated by Stage 2.
+        # Compare any diagnostic outputs that are actually present.
         expected_pass = bool(expected_stage2.get("passed"))
         actual_pass = gemini_stage2.get("passed")
         if expected_stage2 and isinstance(actual_pass, bool) and actual_pass != expected_pass:
