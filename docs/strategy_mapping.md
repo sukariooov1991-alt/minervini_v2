@@ -1,0 +1,64 @@
+# Minervini strategy-to-code audit map
+
+This document records what the current application implements, what is an operational approximation, and what is intentionally excluded. It prevents project-specific thresholds from being presented as rules stated by Mark Minervini.
+
+## Source references
+
+- Mark Minervini, *Trade Like a Stock Market Wizard* (McGraw Hill, 2013). The publisher lists the SEPA method and the chapters on trading with the trend, categories/industry groups/catalysts, fundamentals, chart analysis, and risk management: https://www.mheducation.com/highered/mhp/product/trade-like-stock-market-wizard-how-achieve-super-performance-stocks-any-market.html
+- Mark Minervini, *Think & Trade Like a Champion* (Access Publishing Group, 2017). The author's books page: https://www.minervini.com/books. Its sections cover planning, risk-first trading, buying, position sizing, and selling.
+- The Trend Template's 30%-above-low and 25%-below-high thresholds, and the one-month rising 200-day average, are part of the published Trend Template. The original template has an eighth relative-strength ranking criterion; that criterion is deliberately excluded from this application at the user's direction.
+
+## Implemented technical qualification
+
+minervini_v2/analysis/stage2.py is the only qualification gate. It evaluates seven conditions:
+
+1. Price above the 150-day and 200-day simple moving averages.
+2. 150-day SMA above 200-day SMA.
+3. 200-day SMA rising versus 21 trading sessions earlier (the minimum one-month test; the source prefers a longer 4–5 month rise).
+4. 50-day SMA above both 150-day and 200-day SMAs.
+5. Price above the 50-day SMA.
+6. Price at least 30% above the lowest low in the 252-session lookback.
+7. Price no more than 25% below the highest high in the 252-session lookback.
+
+All seven must pass. The relative-strength ranking is not calculated and is not a gate. Earnings growth is not calculated and is not a gate.
+
+Live calculations use the current quote in the moving averages. During regular trading, the current session's live high/low can update the 52-week range. Outside regular trading, the quote updates price-dependent tests and moving averages but does not contaminate regular-session 52-week extremes. If today's completed candle is already present in history, its close is replaced by the live quote rather than counting the session twice.
+
+Weekly evidence retains a completed Friday or holiday-shortened week and excludes only an incomplete final weekly bucket.
+
+## Context and setup diagnostics
+
+| Area | Current code | Strategy/source status |
+|---|---|---|
+| Stage 1 base | analysis/stage1.py | Diagnostic only. The numeric base-width, drift, moving-average proximity, and volume thresholds are operational proxies, not universal numeric rules quoted from the book. They do not gate Stage 2. |
+| Institutional accumulation clues | analysis/stage1.py::analyze_institutional_accumulation | Diagnostic only. It reads price/volume behavior (up/down days and weeks, above-average volume, and subsequent selling pressure). It does not infer fund ownership and does not impose fund-count or ownership-percentage thresholds. |
+| VCP | analysis/vcp.py | Implements the source's central pattern idea: 2–6 contractions, progressively smaller volatility, volume drying in the base, a pivot, and breakout demand. The 2-bar swing confirmation, 300-bar scan window, 50-bar volume baseline, and numeric volume comparisons are detector approximations, not exact universal thresholds from the source. |
+| Pullback | analysis/pullback.py | Separate project/user-defined five-condition reference filter. Its exact numeric tolerances are not presented as quotations or mandatory rules from Minervini's books. |
+| Market context | analysis/market_filter.py | Distribution-day and follow-through-day diagnostics are context only. They are not part of the seven-condition Trend Template gate and must not be represented as Minervini-specific mandatory filters. |
+| Entry plan | analysis/trade_plan.py, analysis/entry_alerts.py | Produces an entry/stop/risk preview and recalculates it on live quote updates. The 2% stop buffer, 7% project risk cap, 5% buy-zone allowance, and 1.5/2.5/4 ATR target projections are application parameters, not universal numeric rules from the source. A failed trade-plan risk check does not erase a confirmed VCP/Pullback setup. |
+
+## Risk and exit-management coverage
+
+The books discuss risk-first planning, setting the initial stop before entry, keeping losses small (including an absolute 10% maximum suggestion), maintaining favorable win/loss ratios, moving a stop toward breakeven after a sufficiently favorable move, and using the 50-day average as a trailing stop in appropriate circumstances.
+
+The current application calculates a technical stop preview, risk per share, reward/risk, and the 50-day average. It does **not** yet implement a full position-aware exit manager for an actual held position: it has no user-confirmed entry/quantity/portfolio position record, no persistent maximum-favorable-excursion tracking, and no complete violation-based sell workflow. ATR targets are projections, not the source's complete sell method. Do not describe this project as a complete automated implementation of every SEPA exit rule.
+
+## Explicit exclusions and guardrails
+
+- No relative-strength ranking or RS-line condition.
+- No earnings-growth filter.
+- No institutional fund-count or institutional-ownership percentage gate.
+- Stage 1 and accumulation evidence are not qualification gates.
+- VCP and Pullback are independent setup paths after the seven-condition Stage 2 gate.
+- Do not add a threshold merely because it appears in a secondary screener or a third-party implementation. Distinguish source rules from application approximations.
+
+## Code paths
+
+- Qualification and orchestration: minervini_v2/analysis/stage2.py, minervini_v2/analysis/pipeline.py
+- Base and volume diagnostics: minervini_v2/analysis/stage1.py
+- VCP and Pullback: minervini_v2/analysis/vcp.py, minervini_v2/analysis/pullback.py
+- Trade plan and live recalculation: minervini_v2/analysis/trade_plan.py, minervini_v2/analysis/entry_alerts.py
+- Yahoo history and cache: minervini_v2/data/yahoo_provider.py, minervini_v2/data/candle_store.py
+- Longbridge live quotes: minervini_v2/data/longbridge_provider.py, minervini_v2/scanner.py
+- API and dashboard: minervini_v2/server.py, minervini_v2/web/index.html
+- Regression tests: tests/test_regressions.py
