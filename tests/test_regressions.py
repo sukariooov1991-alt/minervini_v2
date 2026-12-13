@@ -16,7 +16,7 @@ from minervini_v2.analysis.stage1 import (
 )
 from minervini_v2.analysis.stage2 import analyze_stage2, _weekly_bars
 from minervini_v2.data.longbridge_provider import LongbridgeLiveProvider
-from minervini_v2.data.yahoo_provider import _yahoo_symbol
+from minervini_v2.data.yahoo_provider import _yahoo_symbol, fetch_yahoo
 from minervini_v2.scanner import MinerviniScanner
 from minervini_v2.data.market_time import ET, session_for_time
 
@@ -116,6 +116,39 @@ class ProviderIntegrationContractTests(unittest.TestCase):
     def test_yahoo_class_share_symbols_are_normalized_for_yfinance(self):
         self.assertEqual(_yahoo_symbol("BRK.B"), "BRK-B")
         self.assertEqual(_yahoo_symbol("BF.B"), "BF-B")
+
+    def test_yahoo_401_crumb_error_retries_with_normalized_share_class(self):
+        sample = pd.DataFrame(
+            {
+                "Open": [100.0], "High": [101.0], "Low": [99.0],
+                "Close": [100.5], "Volume": [1000],
+            },
+            index=pd.DatetimeIndex(["2026-12-11"]),
+        )
+        attempts = {"count": 0}
+
+        class FakeTicker:
+            def __init__(self, symbol):
+                self.symbol = symbol
+                self._price_history = SimpleNamespace(_last_error=None)
+
+            def history(self, **kwargs):
+                attempts["count"] += 1
+                if attempts["count"] < 3:
+                    raise ValueError("HTTP 401 Invalid Crumb")
+                return sample
+
+        with (
+            patch("yfinance.Ticker", side_effect=FakeTicker) as ticker_factory,
+            patch("minervini_v2.data.yahoo_provider._wait_for_yahoo_cooldown"),
+            patch("minervini_v2.data.yahoo_provider._extend_yahoo_cooldown"),
+            patch("minervini_v2.data.yahoo_provider.time.sleep"),
+        ):
+            result = fetch_yahoo("BRK.B", period="3y")
+
+        self.assertEqual(attempts["count"], 3)
+        self.assertEqual(ticker_factory.call_args_list[-1].args[0], "BRK-B")
+        self.assertEqual(float(result["Close"].iloc[-1]), 100.5)
 
     def test_installed_longbridge_sdk_exposes_used_quote_api(self):
         from longbridge.openapi import Config, QuoteContext, SubType
