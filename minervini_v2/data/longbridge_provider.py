@@ -188,6 +188,9 @@ class LongbridgeLiveProvider:
                     logger.exception("LONGBRIDGE_CONTEXT_RECREATE_FAILED")
                     return
             self._subscribed_symbols = active
+            self._pending_unsubscribe.difference_update(
+                self._pending_unsubscribe - active
+            )
 
             removals = sorted(self._pending_unsubscribe.intersection(active))
             for offset in range(0, len(removals), 500):
@@ -324,6 +327,10 @@ class LongbridgeLiveProvider:
             else:
                 try:
                     self._subscribed_symbols = self._read_active_subscriptions_locked()
+                    self._pending_unsubscribe.difference_update(
+                        symbol for symbol in normalized_symbols
+                        if symbol not in self._subscribed_symbols
+                    )
                     pending = [
                         symbol for symbol in normalized_symbols
                         if symbol in self._subscribed_symbols
