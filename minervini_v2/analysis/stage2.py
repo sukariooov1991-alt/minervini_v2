@@ -321,7 +321,9 @@ def analyze_stage2(
     # The 52-week window contains 252 sessions in total. For a live quote,
     # count the current session as one of them and use the prior 251 completed
     # candles; for historical evaluation, use the latest 252 completed bars.
-    completed_window = config.lookback_52w_days - (1 if has_live_price else 0)
+    completed_window = config.lookback_52w_days - (
+        1 if has_live_price and include_current_range else 0
+    )
     last_52w = frame.tail(completed_window)
     if has_live_price and include_current_range:
         low_52w = min(float(last_52w["low"].min()), live_low)

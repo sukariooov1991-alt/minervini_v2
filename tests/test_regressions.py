@@ -187,6 +187,17 @@ class Stage2SourceAlignmentTests(unittest.TestCase):
             places=4,
         )
 
+    def test_extended_hours_range_uses_all_252_completed_sessions(self):
+        frame = self.rising_history(periods=252)
+        frame.iloc[0, frame.columns.get_loc("low")] = 90.0
+        live_price = 200.0
+        result = analyze_stage2(
+            frame, current_price=live_price, current_high=live_price,
+            current_low=live_price, include_current_range=False,
+        )
+        self.assertEqual(result["metrics"]["low_52w"], 90.0)
+        self.assertEqual(result["metrics"]["high_52w"], 120.0)
+
     def test_completed_final_week_is_kept_but_incomplete_week_is_dropped(self):
         completed = self.rising_history(end="2026-12-11", periods=80)
         incomplete = self.rising_history(end="2026-12-10", periods=80)
