@@ -20,7 +20,7 @@ minervini_v2/analysis/stage2.py is the only qualification gate. It evaluates sev
 6. Price at least 30% above the lowest low in the 252-session lookback.
 7. Price no more than 25% below the highest high in the 252-session lookback.
 
-All seven must pass. The relative-strength ranking is not calculated and is not a gate. Earnings growth is not calculated and is not a gate.
+All seven must pass. The relative-strength ranking is not calculated and is not a gate. Earnings growth is not calculated and is not a gate. The weighted overall score is a project ranking aid only; its absolute-advance component measures price versus the stock's own 52-week low, not relative strength versus an index or other stocks.
 
 Live calculations use the current quote in the moving averages. During regular trading, the current session's live high/low can update the 52-week range. Outside regular trading, the quote updates price-dependent tests and moving averages but does not contaminate regular-session 52-week extremes. If today's completed candle is already present in history, its close is replaced by the live quote rather than counting the session twice.
 

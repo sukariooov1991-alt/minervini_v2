@@ -35,7 +35,7 @@ class Stage2Config:
     core_weight: float = 65.0
     weekly_structure_weight: float = 10.0
     volume_evidence_weight: float = 10.0
-    price_strength_weight: float = 5.0
+    absolute_advance_weight: float = 5.0
     moving_average_weight: float = 5.0
     trend_quality_weight: float = 5.0
 
@@ -67,7 +67,7 @@ def _validate_config(config: Stage2Config) -> None:
         "maximum_distance_from_52w_high_pct", "price_tolerance",
         "ohlc_validation_tolerance", "core_weight",
         "weekly_structure_weight", "volume_evidence_weight",
-        "price_strength_weight", "moving_average_weight",
+        "absolute_advance_weight", "moving_average_weight",
         "trend_quality_weight",
     )
     for name in numeric_fields:
@@ -84,7 +84,7 @@ def _validate_config(config: Stage2Config) -> None:
         raise ValueError("Tolerances cannot be negative")
     weight_names = (
         "core_weight", "weekly_structure_weight", "volume_evidence_weight",
-        "price_strength_weight", "moving_average_weight", "trend_quality_weight",
+        "absolute_advance_weight", "moving_average_weight", "trend_quality_weight",
     )
     if any(getattr(config, name) < 0 for name in weight_names):
         raise ValueError("Score weights cannot be negative")
@@ -394,7 +394,7 @@ def analyze_stage2(
         "core_seven_conditions": 100.0 if passed else 0.0,
         "weekly_structure": weekly.get("score"),
         "volume_evidence": volume.get("score"),
-        "price_strength": min(100.0, max(0.0, percent_above_low)),
+        "absolute_advance_from_52w_low": min(100.0, max(0.0, percent_above_low)),
         "moving_average_alignment": 100.0 if criteria["2_ma150_above_ma200"] and criteria["4_ma50_above_ma150_and_ma200"] else 0.0,
         "ma200_trend_quality": min(100.0, max(0.0, ma200_slope_pct * 10.0)),
     }
@@ -402,7 +402,7 @@ def analyze_stage2(
         "core_seven_conditions": config.core_weight,
         "weekly_structure": config.weekly_structure_weight,
         "volume_evidence": config.volume_evidence_weight,
-        "price_strength": config.price_strength_weight,
+        "absolute_advance_from_52w_low": config.absolute_advance_weight,
         "moving_average_alignment": config.moving_average_weight,
         "ma200_trend_quality": config.trend_quality_weight,
     }
@@ -416,6 +416,7 @@ def analyze_stage2(
         "MA200 must rise strictly versus 21 trading sessions earlier; a flat or falling MA200 fails.",
         "A 100-session MA200 slope is reported as preferred 4–5 month context only and is not a qualification condition.",
         "Weekly structure and volume are supporting evidence only and never change passed.",
+        "The weighted overall score is a project ranking aid, not a gate; absolute_advance_from_52w_low is an absolute price change, not relative strength.",
         "The weekly higher-high/higher-low comparison uses four-week ranges, not confirmed swing pivots.",
         "When drop_last_week is true, only an incomplete final weekly bucket is excluded; completed Friday and holiday-shortened weeks remain included.",
         "Live SMAs replace the oldest observation in each rolling window with the current quote; extended-hours quotes do not redefine regular-session 52-week extremes.",

@@ -221,6 +221,8 @@ class Stage2SourceAlignmentTests(unittest.TestCase):
         self.assertEqual(at_25["total_criteria"], 7)
         self.assertEqual(len(at_25["criteria"]), 7)
         self.assertFalse(any("relative_strength" in key for key in at_25["criteria"]))
+        self.assertIn("absolute_advance_from_52w_low", at_30["components"])
+        self.assertNotIn("price_strength", at_30["components"])
 
     def test_live_moving_averages_include_current_price(self):
         frame = self.rising_history(periods=252)
