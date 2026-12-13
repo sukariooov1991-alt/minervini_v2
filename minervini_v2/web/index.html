@@ -1823,6 +1823,29 @@
           stage2Details.push(`ميل MA200 خلال ${stage2Metrics.ma200_slope_lookback_sessions} جلسة: ${stage2Metrics.ma200_slope_pct}%`);
           stage2Details.push(`الابتعاد عن قاع / قمة 52 أسبوعاً: +${stage2Metrics.percent_above_52w_low}% / -${stage2Metrics.percent_below_52w_high}%`);
         }
+        const accumulation = item.stage1_accumulation || {};
+        const dailyAccumulation = accumulation.daily_evidence || {};
+        if (accumulation.weeks_analyzed != null || dailyAccumulation.sessions_analyzed != null) {
+          stage2Details.push("دليل التجميع من حركة السعر والحجم (استدلالي وليس إثباتاً لهوية المشترين)");
+          if (dailyAccumulation.up_days != null && dailyAccumulation.down_days != null) {
+            stage2Details.push(`الأيام الصاعدة / الهابطة: ${dailyAccumulation.up_days} / ${dailyAccumulation.down_days}`);
+          }
+          if (dailyAccumulation.up_days_on_above_prior_50_session_volume != null) {
+            stage2Details.push(`أيام الصعود بحجم أعلى من متوسط آخر 50 جلسة: ${dailyAccumulation.up_days_on_above_prior_50_session_volume}؛ أيام الهبوط بالحجم الأعلى: ${dailyAccumulation.down_days_on_above_prior_50_session_volume}`);
+          }
+          if (dailyAccumulation.largest_up_day_volume_multiple_of_prior_50_session_average != null) {
+            stage2Details.push(`أكبر حجم في يوم صاعد مقارنة بمتوسط 50 جلسة: ${dailyAccumulation.largest_up_day_volume_multiple_of_prior_50_session_average}×`);
+          }
+          if (dailyAccumulation.demand_days_followed_by_heavier_down_volume_within_5_sessions != null) {
+            stage2Details.push(`أيام طلب أعقبها هبوط بحجم أكبر خلال 5 جلسات: ${dailyAccumulation.demand_days_followed_by_heavier_down_volume_within_5_sessions}`);
+          }
+          if (accumulation.up_weeks != null && accumulation.down_weeks != null) {
+            stage2Details.push(`الأسابيع الصاعدة / الهابطة: ${accumulation.up_weeks} / ${accumulation.down_weeks}`);
+          }
+          if (accumulation.up_to_down_average_volume_ratio != null) {
+            stage2Details.push(`نسبة متوسط حجم الأسابيع الصاعدة إلى الهابطة: ${accumulation.up_to_down_average_volume_ratio}`);
+          }
+        }
         setDetails(refs.stage2Details, stage2Details);
 
         const vcpDetails = [];
