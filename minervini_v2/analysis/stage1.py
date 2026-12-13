@@ -380,11 +380,19 @@ def analyze_stage1(
 
     # C) ATR% contraction, recent N weeks versus preceding comparison window.
     # Wilder ATR (RMA), rather than a simple rolling mean.
-    daily["ATR"] = _true_range(daily).ewm(
-        alpha=1.0 / config.atr_period,
-        adjust=False,
-        min_periods=config.atr_period,
-    ).mean()
+    true_range = _true_range(daily)
+    # Wilder's RMA starts from an SMA seed; pandas EWM with
+    # adjust=False/min_periods does not reproduce that initialization.
+    atr = pd.Series(float("nan"), index=true_range.index, dtype="float64")
+    if len(true_range) >= config.atr_period:
+        seed_index = config.atr_period - 1
+        atr.iloc[seed_index] = float(true_range.iloc[:config.atr_period].mean())
+        for index in range(config.atr_period, len(true_range)):
+            atr.iloc[index] = (
+                atr.iloc[index - 1] * (config.atr_period - 1)
+                + float(true_range.iloc[index])
+            ) / config.atr_period
+    daily["ATR"] = atr
     daily["ATR_pct"] = daily["ATR"] / daily["Close"] * 100.0
     # Match daily observations to the exact W-FRI buckets used by the weekly
     # resample. This avoids hand-built date offsets and remains correct when
