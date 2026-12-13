@@ -1,5 +1,5 @@
 import unittest
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -108,6 +108,53 @@ class LongbridgeSubscriptionTests(unittest.TestCase):
         provider.unsubscribe("AAPL")
         self.assertNotIn("AAPL.US", context.active)
         provider.close()
+
+
+class LongbridgeLiveQuoteDispatchTests(unittest.TestCase):
+    def test_price_and_sparse_volume_pushes_recalculate_the_monitor(self):
+        class FakeMonitor:
+            def __init__(self):
+                self.calls = []
+
+            def update_live(self, **kwargs):
+                self.calls.append(kwargs)
+                return {"stage": "WAITING"}
+
+        provider = LongbridgeLiveProvider()
+        monitor = FakeMonitor()
+        provider.register_monitor("AAPL", monitor)
+        price_events = []
+        provider.on_price = lambda symbol, payload: price_events.append((symbol, payload))
+        current = datetime(2026, 12, 14, 10, 0, tzinfo=ET)
+        first_timestamp = datetime(2026, 12, 14, 15, 0, tzinfo=timezone.utc)
+
+        try:
+            with patch("minervini_v2.data.longbridge_provider.now_et", return_value=current):
+                provider.dispatch_quote(
+                    "AAPL.US",
+                    SimpleNamespace(
+                        last_done=100.0, open=99.0, high=101.0, low=98.0,
+                        volume=1000, timestamp=first_timestamp, sequence=1,
+                    ),
+                )
+                provider.dispatch_quote(
+                    "AAPL.US",
+                    SimpleNamespace(
+                        volume=1100, timestamp=first_timestamp + timedelta(minutes=1),
+                        sequence=2,
+                    ),
+                )
+
+            self.assertEqual(len(monitor.calls), 2)
+            self.assertEqual(monitor.calls[0]["price"], 100.0)
+            self.assertEqual(monitor.calls[0]["volume"], 1000.0)
+            self.assertEqual(monitor.calls[1]["price"], 100.0)
+            self.assertEqual(monitor.calls[1]["volume"], 1100.0)
+            self.assertTrue(monitor.calls[1]["volume_available"])
+            self.assertEqual(len(price_events), 1)
+            self.assertEqual(price_events[0][0], "AAPL")
+        finally:
+            provider.close()
 
 
 class ScannerCardMappingTests(unittest.TestCase):
