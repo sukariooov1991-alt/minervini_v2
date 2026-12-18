@@ -140,15 +140,20 @@ def _merge_live_bar(
         historical = base.loc[session_date]
         if isinstance(historical, pd.DataFrame):
             historical = historical.iloc[-1]
-        open_price = float(historical["open"])
+        open_price = (
+            float(open_price)
+            if open_price is not None
+            else float(historical["open"])
+        )
         high = max(high, float(historical["high"]), price, open_price)
         low = min(low, float(historical["low"]), price, open_price)
         volume = max(volume, float(historical["volume"]))
         base = base.drop(index=session_date)
 
+    open_value = float(open_price) if open_price is not None else float(price)
     live_row = pd.DataFrame(
         {
-            "open": [float(open_price)],
+            "open": [open_value],
             "high": [float(high)],
             "low": [float(low)],
             "close": [float(price)],
@@ -443,7 +448,7 @@ class LiveEntryAlertMonitor:
         self.current_session_date = ts
         self.current_session = session
 
-        open_value = float(open_price) if open_price is not None else float(price)
+        open_value = float(open_price) if open_price is not None else None
         combined = _merge_live_bar(
             self.base_df,
             ts,

@@ -60,6 +60,21 @@ class LongbridgeSparseQuoteTests(unittest.TestCase):
             "2026-12-17",
         )
 
+    def test_missing_open_is_not_mistaken_for_the_first_quote_price(self):
+        first = SimpleNamespace(
+            last_done="100.00", open=None, high="101.00", low="99.00",
+            volume=1000, timestamp=self.stale_price_time, sequence=1, tag=0,
+        )
+        open_update = SimpleNamespace(
+            last_done=None, open="98.50", high=None, low=None,
+            volume=None, timestamp=self.stale_price_time, sequence=2, tag=0,
+        )
+        with patch("minervini_v2.data.longbridge_provider.now_et", return_value=self.receive_time):
+            self.provider.dispatch_quote("AAPL.US", first)
+            self.provider.dispatch_quote("AAPL.US", open_update)
+        self.assertEqual(self.monitor.calls[0]["open_price"], None)
+        self.assertEqual(self.monitor.calls[1]["open_price"], 98.5)
+
     def test_older_price_is_ignored_without_dropping_the_session_volume_cache(self):
         first = SimpleNamespace(
             last_done="100.00", open="99.00", high="101.00", low="98.00",

@@ -569,7 +569,9 @@ class LongbridgeLiveProvider:
                 fields["low"] = low
             volume = float(fields.get("volume", 0) or 0)
             volume_available = "volume" in fields
-            open_price = float(fields.get("open", price or 0)) if fields.get("open", price) is not None else None
+            open_price = (
+            float(fields["open"]) if fields.get("open") is not None else None
+        )
 
         callbacks = {
             "price": self.on_price,

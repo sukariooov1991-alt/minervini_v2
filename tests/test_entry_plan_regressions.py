@@ -22,6 +22,29 @@ def make_history(periods=70):
     )
 
 
+    def test_later_exchange_open_replaces_initial_price_fallback(self):
+        dates = pd.bdate_range("2026-01-02", periods=60)
+        close = np.linspace(40.0, 60.0, len(dates))
+        history = pd.DataFrame({
+            "open": close * 0.99,
+            "high": close * 1.01,
+            "low": close * 0.98,
+            "close": close,
+            "volume": np.full(len(close), 100_000.0),
+        }, index=dates)
+        monitor = LiveEntryAlertMonitor(history, "TEST", setup_type="PULLBACK")
+        timestamp = pd.Timestamp("2026-12-18 15:00:00", tz="UTC")
+        first = monitor._build_live_df(
+            timestamp, price=100.0, high=101.0, low=99.0,
+            volume=1000.0, open_price=None,
+        )
+        self.assertEqual(float(first.iloc[-1]["open"]), 100.0)
+        second = monitor._build_live_df(
+            timestamp + pd.Timedelta(minutes=1), price=100.5, high=101.0,
+            low=98.5, volume=1100.0, open_price=98.5,
+        )
+        self.assertEqual(float(second.iloc[-1]["open"]), 98.5)
+
 class EntryPlanRegressionTests(unittest.TestCase):
     def test_confirmed_pullback_entry_and_stop_do_not_drift_with_new_daily_bar(self):
         history = make_history()
