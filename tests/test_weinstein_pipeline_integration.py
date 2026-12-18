@@ -26,7 +26,7 @@ class WeinsteinPipelineIntegrationTests(unittest.TestCase):
             "passed": False,
             "score": 3,
             "total_criteria": 7,
-            "status": "STAGE2_FAILED",
+            "status": "TREND_TEMPLATE_FAILED",
             "criteria": {},
         }
         weinstein = {

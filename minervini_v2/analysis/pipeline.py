@@ -89,7 +89,7 @@ def evaluate_stock(
     quarterly_fundamentals: Optional[pd.DataFrame] = None,
     allow_fundamentals_fetch: bool = True,
 ) -> Dict[str, Any]:
-    """Route Weinstein Trend Template -> seven-rule Trend Template -> SEPA -> VCP or Pullback."""
+    """Route Weinstein Stage 2 -> seven-rule Trend Template -> SEPA -> VCP or Pullback."""
 
     result = {
         "symbol": symbol,
@@ -111,7 +111,7 @@ def evaluate_stock(
     logger.info("بدء تحليل السهم | الرمز: %s | عدد الشموع: %d", symbol, len(stock_df))
     # Weinstein Stage 1-4 is the first routing layer. The four reports are
     # always computed so the card can explain the stock's actual market stage.
-    # Only a uniquely confirmed Weinstein Trend Template advances to Minervini TT.
+    # Only a uniquely confirmed Weinstein Stage 2 advances to Minervini TT.
     try:
         weinstein = analyze_weinstein_stages(
             completed_history_df if completed_history_df is not None else stock_df,
@@ -135,28 +135,28 @@ def evaluate_stock(
         symbol, weinstein.get("stage"), weinstein.get("is_confirmed"),
         weinstein.get("completed_weekly_bars"),
     )
-    weinstein_trend_template_passed = (
+    weinstein_stage2_passed = (
         weinstein.get("stage") == "STAGE_2"
         and weinstein.get("is_confirmed") is True
     )
-    result["weinstein_gate_passed"] = bool(weinstein_trend_template_passed)
+    result["weinstein_gate_passed"] = bool(weinstein_stage2_passed)
 
-    # Trend Template is evaluated only after Weinstein Trend Template. Its seven
+    # Trend Template is evaluated only after Weinstein Stage 2. Its seven
     # conditions are unchanged; relative strength remains deliberately absent.
     stage_started = time.perf_counter()
-    if weinstein_trend_template_passed:
+    if weinstein_stage2_passed:
         trend_template = dict(trend_template_override) if trend_template_override is not None else check_trend_template(stock_df)
     else:
         trend_template = {
             "passed": False, "score": None, "total_criteria": 7,
             "status": "SKIPPED_WEINSTEIN_GATE",
             "criteria": {}, "conditions": {}, "metrics": {},
-            "reason": "لم يتأكد Weinstein Trend Template؛ لم يتم تشغيل Trend Template.",
+            "reason": "لم يتأكد Weinstein Stage 2؛ لم يتم تشغيل Trend Template.",
             "qualification_role": "not_reached",
         }
     result["trend_template"] = trend_template
     logger.info(
-        "STAGE2_RESULT | symbol=%s | passed=%s | score=%s/7 | elapsed_seconds=%.3f",
+        "TREND_TEMPLATE_RESULT | symbol=%s | passed=%s | score=%s/7 | elapsed_seconds=%.3f",
         symbol, trend_template.get("passed"), trend_template.get("score"),
         time.perf_counter() - stage_started,
     )
@@ -176,12 +176,12 @@ def evaluate_stock(
     result["institutional_accumulation"] = accumulation
     result["trend_template"]["institutional_accumulation"] = accumulation
 
-    trend_template_passed = bool(trend_template.get("passed", False)) and weinstein_trend_template_passed
-    if not weinstein_trend_template_passed:
+    trend_template_passed = bool(trend_template.get("passed", False)) and weinstein_stage2_passed
+    if not weinstein_stage2_passed:
         result["stage"] = "WEINSTEIN_NOT_STAGE2"
         result["reason"] = (
             weinstein.get("reason")
-            or "السهم لم يتأكد ضمن Weinstein Trend Template؛ لم ينتقل إلى Trend Template."
+            or "السهم لم يتأكد ضمن Weinstein Stage 2؛ لم ينتقل إلى Trend Template."
         )
         result["diagnostic_only"] = True
     elif not trend_template_passed:

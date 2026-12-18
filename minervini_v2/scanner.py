@@ -84,7 +84,7 @@ def _card_status_label(
     if is_ready:
         return "جاهز للمراقبة — دون سعر حي"
     if stage == "WEINSTEIN_NOT_STAGE2":
-        return "لم يجتز Weinstein Trend Template"
+        return "لم يجتز Weinstein Stage 2"
     if stage == "TREND_TEMPLATE_FAILED":
         return "لم يجتز Trend Template"
     if stage == "FUNDAMENTALS_UNAVAILABLE":
@@ -472,7 +472,7 @@ class _WaitingCandidateMonitor:
             )
         except Exception:
             logger.exception(
-                "LIVE_STAGE2_RECALCULATION_FAILED | symbol=%s",
+                "LIVE_TREND_TEMPLATE_RECALCULATION_FAILED | symbol=%s",
                 self.symbol,
             )
 
@@ -1282,8 +1282,8 @@ class MinerviniScanner:
             "trend_template_ok": trend_template.get("passed") is True,
             "trend_template_evaluated": (trend_template.get("score") is not None or trend_template.get("status") == "INSUFFICIENT_DATA"),
             "trend_template_label": (
-                "مرحلة الصعود مؤكدة ✓" if trend_template.get("passed") is True
-                else "لم يتم التشغيل — Weinstein Trend Template غير مؤكد" if trend_template.get("status") == "SKIPPED_WEINSTEIN_GATE"
+                "اجتاز Trend Template ✓" if trend_template.get("passed") is True
+                else "لم يتم التشغيل — Weinstein Stage 2 غير مؤكد" if trend_template.get("status") == "SKIPPED_WEINSTEIN_GATE"
                 else "بيانات غير كافية لتصنيف Trend Template" if trend_template.get("status") == "INSUFFICIENT_DATA"
                 else "شروط Trend Template السبعة غير مكتملة"
             ),
