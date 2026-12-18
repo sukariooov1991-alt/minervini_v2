@@ -612,14 +612,14 @@ class DashboardStage2LabelTests(unittest.TestCase):
 
 class VCPVolumeContractionTests(unittest.TestCase):
     def test_intermediate_volume_rebound_is_diagnostic_not_a_hard_gate(self):
-        dates = pd.bdate_range(end="2026-12-11", periods=60)
+        dates = pd.bdate_range(end="2026-12-11", periods=90)
         frame = pd.DataFrame(
             {
-                "open": np.full(60, 50.0),
-                "high": np.full(60, 51.0),
-                "low": np.full(60, 49.0),
-                "close": np.full(60, 50.0),
-                "volume": np.full(60, 1_000_000.0),
+                "open": np.full(90, 50.0),
+                "high": np.full(90, 51.0),
+                "low": np.full(90, 49.0),
+                "close": np.full(90, 50.0),
+                "volume": np.full(90, 1_000_000.0),
             },
             index=dates,
         )
@@ -642,14 +642,14 @@ class VCPVolumeContractionTests(unittest.TestCase):
         self.assertTrue(result["volume_contraction"]["final_contraction_below_first"])
 
     def test_final_contraction_above_50_session_average_fails_dry_up(self):
-        dates = pd.bdate_range(end="2026-12-11", periods=60)
+        dates = pd.bdate_range(end="2026-12-11", periods=90)
         frame = pd.DataFrame(
             {
-                "open": np.full(60, 50.0),
-                "high": np.full(60, 51.0),
-                "low": np.full(60, 49.0),
-                "close": np.full(60, 50.0),
-                "volume": np.full(60, 1_000_000.0),
+                "open": np.full(90, 50.0),
+                "high": np.full(90, 51.0),
+                "low": np.full(90, 49.0),
+                "close": np.full(90, 50.0),
+                "volume": np.full(90, 1_000_000.0),
             },
             index=dates,
         )
@@ -671,14 +671,14 @@ class VCPVolumeContractionTests(unittest.TestCase):
 
 
     def test_monotonically_declining_contraction_volume_passes_volume_test(self):
-        dates = pd.bdate_range(end="2026-12-11", periods=60)
+        dates = pd.bdate_range(end="2026-12-11", periods=90)
         frame = pd.DataFrame(
             {
-                "open": np.full(60, 50.0),
-                "high": np.full(60, 51.0),
-                "low": np.full(60, 49.0),
-                "close": np.full(60, 50.0),
-                "volume": np.full(60, 1_000_000.0),
+                "open": np.full(90, 50.0),
+                "high": np.full(90, 51.0),
+                "low": np.full(90, 49.0),
+                "close": np.full(90, 50.0),
+                "volume": np.full(90, 1_000_000.0),
             },
             index=dates,
         )
@@ -697,6 +697,42 @@ class VCPVolumeContractionTests(unittest.TestCase):
             result = analyze_vcp(frame)
         self.assertTrue(result["conditions"]["contract"])
         self.assertTrue(result["conditions"]["dry"])
+
+
+    def test_vcp_breakout_requires_configured_volume_expansion_multiple(self):
+        dates = pd.bdate_range(end="2026-12-11", periods=90)
+        frame = pd.DataFrame(
+            {
+                "open": np.full(90, 50.0),
+                "high": np.full(90, 51.0),
+                "low": np.full(90, 49.0),
+                "close": np.full(90, 50.0),
+                "volume": np.full(90, 1_000_000.0),
+            },
+            index=dates,
+        )
+        frame.iloc[-1, frame.columns.get_loc("open")] = 51.0
+        frame.iloc[-1, frame.columns.get_loc("high")] = 53.0
+        frame.iloc[-1, frame.columns.get_loc("low")] = 50.0
+        frame.iloc[-1, frame.columns.get_loc("close")] = 52.0
+        frame.iloc[-1, frame.columns.get_loc("volume")] = 1_200_000.0
+        contractions = [
+            {"high_index": 5, "low_index": 10, "high_date": str(dates[5]),
+             "low_date": str(dates[10]), "high_price": 60.0, "low_price": 48.0,
+             "depth_pct": 20.0, "average_volume": 900_000.0, "volume": 4_500_000.0},
+            {"high_index": 15, "low_index": 20, "high_date": str(dates[15]),
+             "low_date": str(dates[20]), "high_price": 55.0, "low_price": 49.5,
+             "depth_pct": 10.0, "average_volume": 700_000.0, "volume": 3_500_000.0},
+            {"high_index": 25, "low_index": 30, "high_date": str(dates[25]),
+             "low_date": str(dates[30]), "high_price": 53.0, "low_price": 50.35,
+             "depth_pct": 5.0, "average_volume": 600_000.0, "volume": 3_000_000.0},
+        ]
+        with patch("minervini_v2.analysis.vcp._contraction_sequence", return_value=contractions):
+            default_result = analyze_vcp(frame)
+            lower_threshold_result = analyze_vcp(frame, breakout_volume_multiple=1.1)
+        self.assertFalse(default_result["breakout"]["confirmed"])
+        self.assertFalse(default_result["breakout"]["volume_expanding_vs_reference"])
+        self.assertTrue(lower_threshold_result["breakout"]["confirmed"])
 
 
 
