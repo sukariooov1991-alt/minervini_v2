@@ -30,6 +30,7 @@ Weekly evidence retains a completed Friday or holiday-shortened week and exclude
 
 | Area | Current code | Strategy/source status |
 |---|---|---|
+| Stage 1 base | analysis/stage1.py | Diagnostic only. The numeric base-width, drift, moving-average proximity, and volume thresholds are operational proxies, not universal numeric rules quoted from the book. They do not gate Stage 2. |
 | Weinstein Stage 1–4 | analysis/weinstein.py | Four weekly-stage classifiers using the 30-week average. Only a uniquely confirmed Stage 2 advances to Minervini Trend Template. Stage 2 entry/transition volume accepts either a single-week spike or the 1.4.0 four-week buildup alternative. All four stage reports remain visible on every card, including non-Stage-2 and unavailable results. Numeric thresholds are screening conventions, not universal book rules. |
 | SEPA fundamentals | analysis/fundamentals.py and data/yahoo_provider.py | Uses reported quarterly diluted/basic EPS and revenue, compares the latest quarter with the same fiscal quarter one year earlier, checks report freshness, and reports growth acceleration where enough quarters exist. Default 20% growth cut-offs are configurable screening defaults, not fixed Minervini rules; acceleration is reported but not required by default. Missing/ambiguous release dates cause an unavailable result rather than a fabricated pass. |
 | Institutional accumulation clues | analysis/accumulation.py::analyze_institutional_accumulation | Diagnostic only. It reads price/volume behavior (up/down days and weeks, above-average volume, and subsequent selling pressure). It does not infer fund ownership and does not impose fund-count or ownership-percentage thresholds. |
@@ -58,6 +59,7 @@ The current application calculates a technical stop preview, risk per share, rew
 - `POST /api/scan/stop` requests a stop after the currently downloading/analyzing symbol finishes.
 - `GET /api/status` includes the current scan state; WebSocket clients receive `scan_progress` updates.
 - The dashboard stores the pasted symbol list locally and shows current symbol, completed/total count, success/error totals, progress, and final/stopped messages.
+- Longbridge allows up to 500 simultaneous quote subscriptions. If the active subscription capacity is exhausted, cards remain visible and show the subscription error instead of disappearing.
 - The repository does not currently contain the earlier 493-symbol universe file; the dashboard accepts a pasted symbol list until that source is restored.
 
 ## Code paths
