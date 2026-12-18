@@ -38,7 +38,6 @@ class WeinsteinPipelineIntegrationTests(unittest.TestCase):
             "stage_results": {"STAGE_3": {"is_stage": True, "score": 70}},
         }
         with (
-            patch("minervini_v2.analysis.pipeline.evaluate_stage1_accumulation", return_value={"available": True}),
             patch("minervini_v2.analysis.pipeline.check_stage2", return_value=stage2) as trend_template,
             patch("minervini_v2.analysis.pipeline.analyze_weinstein_stages", return_value=weinstein),
             patch("minervini_v2.analysis.pipeline.analyze_institutional_accumulation", return_value={"qualification_role": "diagnostic_only"}),

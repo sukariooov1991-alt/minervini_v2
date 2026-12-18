@@ -33,7 +33,7 @@ Weekly evidence retains a completed Friday or holiday-shortened week and exclude
 | Stage 1 base | analysis/stage1.py | Diagnostic only. The numeric base-width, drift, moving-average proximity, and volume thresholds are operational proxies, not universal numeric rules quoted from the book. They do not gate Stage 2. |
 | Weinstein Stage 1–4 | analysis/weinstein.py | Four weekly-stage classifiers using the 30-week average. Only a uniquely confirmed Stage 2 advances to Minervini Trend Template. Stage 2 entry/transition volume accepts either a single-week spike or the 1.4.0 four-week buildup alternative. All four stage reports remain visible on every card, including non-Stage-2 and unavailable results. Numeric thresholds are screening conventions, not universal book rules. |
 | SEPA fundamentals | analysis/fundamentals.py and data/yahoo_provider.py | Uses reported quarterly diluted/basic EPS and revenue, compares the latest quarter with the same fiscal quarter one year earlier, checks report freshness, and reports growth acceleration where enough quarters exist. Default 20% growth cut-offs are configurable screening defaults, not fixed Minervini rules; acceleration is reported but not required by default. Missing/ambiguous release dates cause an unavailable result rather than a fabricated pass. |
-| Institutional accumulation clues | analysis/stage1.py::analyze_institutional_accumulation | Diagnostic only. It reads price/volume behavior (up/down days and weeks, above-average volume, and subsequent selling pressure). It does not infer fund ownership and does not impose fund-count or ownership-percentage thresholds. |
+| Institutional accumulation clues | analysis/accumulation.py::analyze_institutional_accumulation | Diagnostic only. It reads price/volume behavior (up/down days and weeks, above-average volume, and subsequent selling pressure). It does not infer fund ownership and does not impose fund-count or ownership-percentage thresholds. |
 | VCP | analysis/vcp.py | Implements the source's central pattern idea: 2–6 contractions, progressively smaller volatility, volume drying in the base, a pivot, and breakout demand. The 2-bar swing confirmation, 300-bar scan window, 50-bar volume baseline, and numeric volume comparisons are detector approximations, not exact universal thresholds from the source. |
 | Pullback | analysis/pullback.py | Separate project/user-defined five-condition reference filter. Its exact numeric tolerances are not presented as quotations or mandatory rules from Minervini's books. |
 | Market context | analysis/market_filter.py | Distribution-day and follow-through-day diagnostics are context only. They are not part of the seven-condition Trend Template gate and must not be represented as Minervini-specific mandatory filters. |
@@ -49,7 +49,7 @@ The current application calculates a technical stop preview, risk per share, rew
 
 - No relative-strength ranking or RS-line condition.
 - No institutional fund-count or institutional-ownership percentage gate.
-- The legacy daily Stage 1 base/accumulation evidence is diagnostic only; it is not a qualification gate.
+- The legacy Minervini daily base classifier has been removed from the active pipeline; institutional demand/supply evidence remains diagnostic in analysis/accumulation.py.
 - VCP and Pullback are independent setup paths after Weinstein Stage 2, the seven-condition Trend Template, and SEPA fundamentals; either path is sufficient.
 - Do not add a threshold merely because it appears in a secondary screener or a third-party implementation. Distinguish source rules from application approximations.
 
@@ -64,7 +64,7 @@ The current application calculates a technical stop preview, risk per share, rew
 ## Code paths
 
 - Qualification and orchestration: minervini_v2/analysis/weinstein.py, minervini_v2/analysis/stage2.py, minervini_v2/analysis/fundamentals.py, minervini_v2/analysis/pipeline.py
-- Base and volume diagnostics: minervini_v2/analysis/stage1.py
+- Base and volume diagnostics: minervini_v2/analysis/accumulation.py
 - VCP and Pullback: minervini_v2/analysis/vcp.py, minervini_v2/analysis/pullback.py
 - Trade plan and live recalculation: minervini_v2/analysis/trade_plan.py, minervini_v2/analysis/entry_alerts.py
 - Yahoo history and cache: minervini_v2/data/yahoo_provider.py, minervini_v2/data/candle_store.py

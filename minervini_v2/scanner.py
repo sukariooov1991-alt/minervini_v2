@@ -203,7 +203,6 @@ class _WaitingCandidateMonitor:
         self.data_quality = _data_quality_from_frame(self.base_df)
         initial_result = scanner.results.get(self.symbol) or {}
         self.confirmed_setup = self._confirmed_setup_snapshot(initial_result)
-        self.stage1 = dict(initial_result.get("stage1") or {})
         initial_trend = initial_result.get("stage2")
         self.stage2 = dict(initial_trend) if initial_trend is not None else None
         if self.stage2 is None:
@@ -226,16 +225,14 @@ class _WaitingCandidateMonitor:
                 allow_completed_signal_confirmation=True,
             )
             self.confirmed_setup = self._confirmed_setup_snapshot(daily_result)
-            self.stage1 = dict(daily_result.get("stage1") or {})
             daily_trend = daily_result.get("stage2")
             if daily_trend is None:
                 daily_trend = check_stage2(self.base_df)
             self.stage2 = dict(daily_trend) if daily_trend is not None else None
             self.data_quality = _data_quality_from_frame(self.base_df)
             logger.info(
-                "LIVE_MONITOR_DAILY_FILTERS_REFRESHED | symbol=%s | stage1=%s | stage2=%s",
+                "LIVE_MONITOR_DAILY_FILTERS_REFRESHED | symbol=%s | stage2=%s",
                 self.symbol,
-                self.stage1.get("available"),
                 (self.stage2 or {}).get("score_text"),
             )
         except Exception:
@@ -404,7 +401,6 @@ class _WaitingCandidateMonitor:
             stock_df=combined,
             index_df=self.scanner.index_df,
             breadth_pct=self.scanner.breadth_pct,
-            stage1_override=self.stage1,
             stage2_override=self.stage2,
             market_session=market_session,
             completed_history_df=self.base_df,
@@ -1055,11 +1051,9 @@ class MinerviniScanner:
                 "status_label": "خطأ في البيانات",
                 "ready_title": "تعذر إكمال التحليل",
                 "ready_subtitle": item.get("reason") or "تعذر جلب البيانات أو تحليلها.",
-                "stage1_ok": False,
                 "stage2_ok": False,
                 "vcp_ok": False,
                 "pullback_ok": False,
-                "stage1_label": "غير متاح",
                 "weinstein_evaluated": False,
                 "weinstein_stage": "UNAVAILABLE",
                 "weinstein_label": "بيانات Weinstein غير متاحة",
@@ -1090,7 +1084,6 @@ class MinerviniScanner:
         latest_alert_price_is_live = bool(
             latest_alert.get("price_is_live", latest_alert.get("last_price") is not None)
         )
-        stage1 = item.get("stage1") or {}
         stage2 = item.get("stage2") or {}
         weinstein = item.get("weinstein") or {}
         vcp = item.get("vcp") or {}
@@ -1251,20 +1244,7 @@ class MinerviniScanner:
             "live_monitor_created": live_monitor_created,
             "live_monitor_subscribed": live_monitor_active,
             "live_monitor_error": item.get("live_monitor_error"),
-            "stage1_ok": stage1.get("passed") is True,
-            "stage1_evaluated": stage1.get("passed") is not None,
-            "stage1_status": stage1.get("status"),
-            "stage1_label": (
-                "مرشح تماسك Stage 1 وفق المؤشرات الداخلية ✓" if stage1.get("passed") is True
-                else "مرشح تماسك قيد المراقبة" if stage1.get("status") == "STAGE1_WATCH"
-                else "لم تجتز مؤشرات التماسك الداخلية" if stage1.get("passed") is False
-                else "بيانات غير كافية لتقييم التماسك"
-            ),
-            "stage1_reason": stage1.get("reason"),
-            "stage1_conditions": stage1.get("conditions") or {},
-            "stage1_metrics": stage1.get("metrics") or {},
-            "stage1_proxy_thresholds": stage1.get("proxy_thresholds") or {},
-            "stage1_accumulation": (
+            "institutional_accumulation": (
                 item.get("institutional_accumulation")
                 or stage2.get("institutional_accumulation")
                 or {}

@@ -7,7 +7,7 @@ import logging
 import time
 import pandas as pd
 
-from .stage1 import evaluate_stage1_accumulation, analyze_institutional_accumulation
+from .accumulation import analyze_institutional_accumulation
 from .stage2 import check_stage2
 from .vcp import analyze_vcp, vcp_path_passed
 from .pullback import detect_pullback, pullback_path_passed
@@ -83,7 +83,6 @@ def evaluate_stock(
     index_df: pd.DataFrame,
     breadth_pct: float = None,
     stage2_override: Optional[Dict[str, Any]] = None,
-    stage1_override: Optional[Dict[str, Any]] = None,
     market_session: Optional[str] = None,
     completed_history_df: Optional[pd.DataFrame] = None,
     allow_completed_signal_confirmation: Optional[bool] = None,
@@ -94,7 +93,6 @@ def evaluate_stock(
     result = {
         "symbol": symbol,
         "stage": "UNKNOWN",
-        "stage1": None,
         "stage2": None,
         "weinstein": None,
         "institutional_accumulation": None,
@@ -110,32 +108,6 @@ def evaluate_stock(
 
     started_at = time.perf_counter()
     logger.info("بدء تحليل السهم | الرمز: %s | عدد الشموع: %d", symbol, len(stock_df))
-    # Stage 1 is numerically classified using documented operational proxies;
-    # its result is diagnostic and never gates Stage 2 or card visibility.
-    stage_started = time.perf_counter()
-    try:
-        stage1 = (
-            dict(stage1_override)
-            if stage1_override is not None
-            else evaluate_stage1_accumulation(stock_df)
-        )
-    except Exception as exc:
-        # Stage 1 is diagnostic context only. Its failure must never suppress
-        # the mandatory Stage 2 evaluation or hide the requested stock card.
-        logger.exception("STAGE1_DIAGNOSTIC_FAILED | symbol=%s", symbol)
-        stage1 = {
-            "available": False,
-            "passed": None,
-            "status": "DIAGNOSTIC_ERROR",
-            "qualification_role": "diagnostic_only",
-            "reason": str(exc),
-        }
-    result["stage1"] = stage1
-    logger.info(
-        "STAGE1_MINERVINI_CONTEXT | symbol=%s | available=%s | status=%s | elapsed_seconds=%.3f",
-        symbol, stage1.get("available"), stage1.get("status"),
-        time.perf_counter() - stage_started,
-    )
     # Weinstein Stage 1-4 is the first routing layer. The four reports are
     # always computed so the card can explain the stock's actual market stage.
     # Only a uniquely confirmed Weinstein Stage 2 advances to Minervini TT.

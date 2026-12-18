@@ -1432,7 +1432,7 @@
         const box = document.createElement("div");
         box.className = "criterion-box";
         if (kind) box.dataset.kind = kind;
-        const stageNumbers = { stage1: "D", weinstein: "1", trend: "2", fundamentals: "3", vcp: "4", pullback: "5", market: "6" };
+        const stageNumbers = { weinstein: "1", trend: "2", fundamentals: "3", vcp: "4", pullback: "5", market: "6" };
         box.setAttribute("role", "button");
         box.setAttribute("tabindex", "0");
         box.setAttribute("aria-expanded", "false");
@@ -1602,7 +1602,6 @@
         const criteriaRow = document.createElement("div");
         criteriaRow.className = "criteria-row";
 
-        const cStage1 = createCriterionBox("تشخيص القاعدة", "معلومات تجميع/تماسك — لا يعمل كبوابة", "stage1");
         const cWeinstein = createCriterionBox("Weinstein Stage 1–4", "بوابة المرحلة الأولى — متوسط 30 أسبوعاً", "weinstein");
         const cTrend = createCriterionBox("Minervini Trend Template", "سبعة شروط إلزامية 7/7 — دون RS", "trend");
         const cFundamentals = createCriterionBox("SEPA Fundamentals", "نمو EPS والمبيعات الفصلية", "fundamentals");
@@ -1611,7 +1610,6 @@
         const cMarket = createCriterionBox("السوق العام", "اتجاه السوق والمؤشرات العامة", "market");
 
         criteriaRow.setAttribute("aria-label", "مراحل التحليل المستمر");
-        criteriaRow.appendChild(cStage1.box);
         criteriaRow.appendChild(cWeinstein.box);
         criteriaRow.appendChild(cTrend.box);
         criteriaRow.appendChild(cFundamentals.box);
@@ -1642,21 +1640,18 @@
           vVal,
           vLbl,
           statusPill,
-          cStage1Box: cStage1.box,
           cTrendBox: cTrend.box,
           cWeinsteinBox: cWeinstein.box,
           cFundamentalsBox: cFundamentals.box,
           cVcpBox: cVcp.box,
           cPullbackBox: cPullback.box,
           cMarketBox: cMarket.box,
-          cStage1Badge: cStage1.badge,
           cTrendBadge: cTrend.badge,
           cWeinsteinBadge: cWeinstein.badge,
           cFundamentalsBadge: cFundamentals.badge,
           cVcpBadge: cVcp.badge,
           cPullbackBadge: cPullback.badge,
           cMarketBadge: cMarket.badge,
-          stage1Details: cStage1.detailList,
           stage2Details: cTrend.detailList,
           weinsteinDetails: cWeinstein.detailList,
           fundamentalsDetails: cFundamentals.detailList,
@@ -1800,15 +1795,6 @@
         if (refs.statusPill.className !== nextPillClass) refs.statusPill.className = nextPillClass;
         if (refs.statusPill.textContent !== nextPillText) refs.statusPill.textContent = nextPillText;
 
-        const stage1Ok = item.stage1_ok === true;
-        const stage1Evaluated = item.stage1_evaluated === true;
-        const stage1Watch = item.stage1_status === "STAGE1_WATCH";
-        const stage1BadgeCls = `mini-badge ${stage1Ok ? "ok" : stage1Watch ? "wait" : stage1Evaluated ? "no" : "wait"}`;
-        const stage1BadgeTxt = stage1Ok ? "مرشح تماسك Stage 1 ✓" : stage1Watch ? "مرشح تماسك قيد المراقبة" : stage1Evaluated ? (item.stage1_label ? translateDiagnosticText(item.stage1_label) : "لم تجتز") : "بيانات Stage 1 غير كافية";
-        if (refs.cStage1Badge.className !== stage1BadgeCls) refs.cStage1Badge.className = stage1BadgeCls;
-        if (refs.cStage1Badge.textContent !== stage1BadgeTxt) refs.cStage1Badge.textContent = stage1BadgeTxt;
-        refs.cStage1Box.dataset.result = stage1Ok ? "passed" : stage1Watch ? "pending" : stage1Evaluated ? "failed" : "unknown";
-
         const stage2Ok = item.stage2_ok === true;
         const stage2Checks = Object.values(item.stage2_conditions || {});
         const trendPassedCount = stage2Checks.filter(value => value === true).length;
@@ -1901,24 +1887,6 @@
           });
         };
         const formatReason = (reason) => translateDiagnosticText(reason) || reason || "";
-        const stage1Details = [];
-        if (item.stage1_reason) stage1Details.push(formatReason(item.stage1_reason));
-        Object.entries(item.stage1_conditions || {}).forEach(([key, passed]) => {
-          stage1Details.push(`${translateDiagnosticText(key)}: ${passed === true ? "اجتاز" : passed === false ? "لم يجتز" : (translateDiagnosticText(passed) || "غير متاح")}`);
-        });
-        const stage1Metrics = item.stage1_metrics || {};
-        if (stage1Metrics.base_range_pct != null) {
-          stage1Details.push(`نطاق القاعدة: ${stage1Metrics.base_range_pct}%؛ صافي الانحراف: ${stage1Metrics.absolute_net_drift_pct}%`);
-          stage1Details.push(`الأسابيع قرب MA200 أو MA40: ${stage1Metrics.weeks_near_flat_ma200_or_ma40_pct}%`);
-          stage1Details.push(`نسبة حجم آخر 4 أسابيع إلى 13 أسبوعاً: ${stage1Metrics.recent_to_comparison_volume_ratio}`);
-        }
-        const stage1Thresholds = item.stage1_proxy_thresholds || {};
-        if (stage1Thresholds.base_lookback_weeks != null) {
-          stage1Details.push(`العتبات التشغيلية: ${stage1Thresholds.base_lookback_weeks} أسبوعاً؛ نطاق ≤${stage1Thresholds.maximum_base_range_pct}%؛ انحراف ≤${stage1Thresholds.maximum_net_drift_pct}%؛ قرب المتوسطات ${stage1Thresholds.minimum_weeks_near_either_ma_pct}%؛ نسبة الحجم ≤${stage1Thresholds.maximum_non_expanding_volume_ratio}`);
-        }
-        if (item.data_stale && item.data_freshness_message) stage1Details.push(`تنبيه جودة البيانات: ${formatReason(item.data_freshness_message)}`);
-        setDetails(refs.stage1Details, stage1Details);
-
         const stage2Details = [];
         if (item.stage2_reason) stage2Details.push(formatReason(item.stage2_reason));
         Object.entries(item.stage2_conditions || {}).forEach(([key, passed]) => {
@@ -1933,7 +1901,7 @@
           }
           stage2Details.push(`الابتعاد عن قاع / قمة 52 أسبوعاً: +${stage2Metrics.percent_above_52w_low}% / -${stage2Metrics.percent_below_52w_high}%`);
         }
-        const accumulation = item.stage1_accumulation || {};
+        const accumulation = item.institutional_accumulation || {};
         const dailyAccumulation = accumulation.daily_evidence || {};
         if (accumulation.weeks_analyzed != null || dailyAccumulation.sessions_analyzed != null) {
           stage2Details.push("دليل التجميع من حركة السعر والحجم (استدلالي وليس إثباتاً لهوية المشترين)");
@@ -1963,6 +1931,7 @@
         if (item.weinstein_reason) weinsteinDetails.push(item.weinstein_reason);
         if (item.weinstein_weekly_bars != null) weinsteinDetails.push(`الشموع الأسبوعية المكتملة: ${item.weinstein_weekly_bars}`);
         if (item.weinstein_as_of_week) weinsteinDetails.push(`آخر أسبوع مكتمل: ${item.weinstein_as_of_week}`);
+        if (item.data_stale && item.data_freshness_message) weinsteinDetails.push(`تنبيه جودة البيانات: ${formatReason(item.data_freshness_message)}`);
         const weinsteinResults = item.weinstein_results || {};
         const weinsteinConditionLabels = {
           preceding_price_decline: "هبوط سابق قبل القاعدة",
