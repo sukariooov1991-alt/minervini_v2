@@ -61,7 +61,7 @@ class WeinsteinStageFilterTests(unittest.TestCase):
         market_now = datetime.combine(
             frame.index[-1].date(), datetime.min.time()
         ).replace(tzinfo=ZoneInfo("America/New_York"))
-        with patch("minervini_v2.analysis.weinstein.now_et", return_value=market_now):
+        with patch("minervini_v2.analysis.weinstein._core.now_et", return_value=market_now):
             result = analyze_weinstein_stages(frame, market_session="REGULAR")
         self.assertEqual(result["completed_weekly_bars"], 69)
 
