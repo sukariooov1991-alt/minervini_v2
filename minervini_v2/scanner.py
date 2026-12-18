@@ -1150,15 +1150,18 @@ class MinerviniScanner:
 
         alert_data = latest_alert or alert_preview or {}
         retained_setup_path = item.get("retained_setup_path")
-        vcp_ok = (
-            item.get("setup_path") == "VCP_PATH"
-            or retained_setup_path == "VCP_PATH"
-            or bool(vcp.get("is_vcp"))
+        setup_gates_passed = bool(
+            item.get("weinstein_gate_passed")
+            and stage2.get("passed") is True
+            and (item.get("fundamentals") or {}).get("passed") is True
         )
-        pullback_confirmed = (
-            item.get("setup_path") == "PULLBACK_PATH"
-            or retained_setup_path == "PULLBACK_PATH"
-            or bool(pullback.get("resume_signal"))
+        vcp_ok = bool(
+            setup_gates_passed
+            and (item.get("setup_path") == "VCP_PATH" or retained_setup_path == "VCP_PATH")
+        )
+        pullback_confirmed = bool(
+            setup_gates_passed
+            and (item.get("setup_path") == "PULLBACK_PATH" or retained_setup_path == "PULLBACK_PATH")
         )
         pullback_ok = pullback_confirmed
         is_ready = stage == "READY_FOR_LIVE_MONITORING"
@@ -1252,6 +1255,7 @@ class MinerviniScanner:
                 or stage2.get("institutional_accumulation")
                 or {}
             ),
+            "stage2_status": stage2.get("status"),
             "stage2_ok": stage2.get("passed") is True,
             "stage2_evaluated": (stage2.get("score") is not None or stage2.get("status") == "INSUFFICIENT_DATA"),
             "stage2_label": (
