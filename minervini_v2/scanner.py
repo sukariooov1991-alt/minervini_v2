@@ -23,6 +23,10 @@ from minervini_v2.data import (
     LongbridgeLiveProvider,
 )
 from minervini_v2.data.market_time import session_for_time, next_trading_day
+from minervini_v2.data.yahoo_provider import (
+    fetch_yahoo_quarterly_fundamentals,
+    get_cached_yahoo_quarterly_fundamentals,
+)
 
 logger = logging.getLogger("minervini_v2.scanner")
 if not logger.handlers:
@@ -250,6 +254,14 @@ class _WaitingCandidateMonitor:
         self.data_quality = _data_quality_from_frame(self.base_df)
         initial_result = scanner.results.get(self.symbol) or {}
         self.confirmed_setup = self._confirmed_setup_snapshot(initial_result)
+        try:
+            self.quarterly_fundamentals = get_cached_yahoo_quarterly_fundamentals(self.symbol)
+        except Exception:
+            logger.exception("LIVE_FUNDAMENTALS_CACHE_LOOKUP_FAILED | symbol=%s", self.symbol)
+            self.quarterly_fundamentals = None
+        self.fundamentals_future = None
+        self.fundamentals_retry_after = 0.0
+        self.fundamentals_error = None
         initial_trend = initial_result.get("stage2")
         self.stage2 = dict(initial_trend) if initial_trend is not None else None
         if self.stage2 is None:
@@ -259,6 +271,37 @@ class _WaitingCandidateMonitor:
         self.daily_refresh_future = None
         self.daily_refresh_session_date = None
         self.current_df = self.base_df
+
+    def _collect_fundamentals_refresh(self) -> None:
+        future = self.fundamentals_future
+        if future is None or not future.done():
+            return
+        self.fundamentals_future = None
+        try:
+            self.quarterly_fundamentals = future.result()
+            self.fundamentals_error = None
+            self.fundamentals_retry_after = 0.0
+            logger.info("LIVE_FUNDAMENTALS_REFRESH_SUCCEEDED | symbol=%s", self.symbol)
+        except Exception as exc:
+            self.fundamentals_error = str(exc)
+            self.fundamentals_retry_after = time.monotonic() + 3600.0
+            logger.warning(
+                "LIVE_FUNDAMENTALS_REFRESH_FAILED | symbol=%s | retry_after_seconds=3600 | error=%s",
+                self.symbol,
+                exc,
+            )
+
+    def _schedule_fundamentals_refresh(self) -> bool:
+        if self.quarterly_fundamentals is not None or self.fundamentals_future is not None:
+            return self.fundamentals_future is not None
+        if time.monotonic() < self.fundamentals_retry_after:
+            return False
+        self.fundamentals_future = self.scanner._fundamentals_refresh_executor.submit(
+            fetch_yahoo_quarterly_fundamentals,
+            self.symbol,
+        )
+        logger.info("LIVE_FUNDAMENTALS_REFRESH_SCHEDULED | symbol=%s", self.symbol)
+        return True
 
     def _refresh_daily_qualification(self) -> None:
         """Refresh daily stages only when a new completed daily base is available."""
@@ -270,6 +313,8 @@ class _WaitingCandidateMonitor:
                 breadth_pct=self.scanner.breadth_pct,
                 market_session="CLOSED",
                 allow_completed_signal_confirmation=True,
+                quarterly_fundamentals=self.quarterly_fundamentals,
+                allow_fundamentals_fetch=False,
             )
             self.confirmed_setup = self._confirmed_setup_snapshot(daily_result)
             daily_trend = daily_result.get("stage2")
@@ -443,6 +488,7 @@ class _WaitingCandidateMonitor:
         self.current_df = combined
         logger.info("LIVE_MONITOR_REEVALUATION_START | symbol=%s | price=%.6f | high=%.6f | low=%.6f | volume=%.0f | quote_time=%s | bars=%d", self.symbol, float(price), float(high), float(low), float(volume), timestamp, len(combined))
         previous_result = self.scanner.results.get(self.symbol) or {}
+        self._collect_fundamentals_refresh()
         result = evaluate_stock(
             symbol=self.symbol,
             stock_df=combined,
@@ -452,7 +498,13 @@ class _WaitingCandidateMonitor:
             market_session=market_session,
             completed_history_df=self.base_df,
             allow_completed_signal_confirmation=False,
+            quarterly_fundamentals=self.quarterly_fundamentals,
+            allow_fundamentals_fetch=False,
         )
+        if result.get("stage") == "FUNDAMENTALS_UNAVAILABLE" and self.quarterly_fundamentals is None:
+            result["fundamentals_fetch_pending"] = self._schedule_fundamentals_refresh()
+            if self.fundamentals_error:
+                result["fundamentals_fetch_error"] = self.fundamentals_error
         # Live re-evaluation replaces the strategy result, so carry forward
         # asynchronous metadata that is not produced by the strategy pipeline.
         if "gemini_audit" in previous_result:
@@ -616,6 +668,9 @@ class MinerviniScanner:
         self.longbridge = LongbridgeLiveProvider(on_alert=self._handle_live_alert)
         self._daily_refresh_executor = ThreadPoolExecutor(
             max_workers=2, thread_name_prefix="daily-candle-refresh"
+        )
+        self._fundamentals_refresh_executor = ThreadPoolExecutor(
+            max_workers=2, thread_name_prefix="quarterly-fundamentals-refresh"
         )
     @staticmethod
     def _canonical_symbol(symbol: str) -> str:
@@ -1356,3 +1411,4 @@ class MinerviniScanner:
         self.longbridge.close()
         self.live_monitors.clear()
         self._daily_refresh_executor.shutdown(wait=False, cancel_futures=True)
+        self._fundamentals_refresh_executor.shutdown(wait=False, cancel_futures=True)
