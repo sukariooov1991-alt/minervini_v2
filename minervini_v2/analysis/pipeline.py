@@ -13,6 +13,7 @@ from .vcp import analyze_vcp, vcp_path_passed
 from .pullback import detect_pullback, pullback_path_passed
 from .market_filter import check_market_regime
 from .entry_alerts import LiveEntryAlertMonitor, calculate_entry_alert
+from .weinstein import analyze_weinstein_stages
 
 logger = logging.getLogger("minervini_v2.scanner")
 
@@ -91,6 +92,7 @@ def evaluate_stock(
         "stage": "UNKNOWN",
         "stage1": None,
         "stage2": None,
+        "weinstein": None,
         "institutional_accumulation": None,
         "vcp": None,
         "pullback": None,
@@ -138,6 +140,34 @@ def evaluate_stock(
         else check_stage2(stock_df)
     )
     result["stage2"] = stage2
+
+    # Weinstein's four weekly stages are independent diagnostic filters.
+    # They are evaluated for every symbol and never gate Minervini, VCP,
+    # Pullback, entry planning, card visibility or live monitoring.
+    try:
+        weinstein = analyze_weinstein_stages(
+            completed_history_df if completed_history_df is not None else stock_df,
+            market_session=market_session,
+        )
+    except Exception as exc:
+        logger.exception("WEINSTEIN_DIAGNOSTIC_FAILED | symbol=%s", symbol)
+        weinstein = {
+            "stage": "UNAVAILABLE",
+            "label": "بيانات Weinstein غير متاحة",
+            "available": False,
+            "is_confirmed": False,
+            "qualification_role": "diagnostic_only",
+            "stage_results": {},
+            "reason": str(exc),
+            "error": str(exc),
+        }
+    result["weinstein"] = weinstein
+    logger.info(
+        "WEINSTEIN_STAGE_RESULT | symbol=%s | stage=%s | confirmed=%s | weekly_bars=%s",
+        symbol, weinstein.get("stage"), weinstein.get("is_confirmed"),
+        weinstein.get("completed_weekly_bars"),
+    )
+
     logger.info(
         "STAGE2_RESULT | symbol=%s | passed=%s | score=%s/7 | elapsed_seconds=%.3f",
         symbol, stage2.get("passed"), stage2.get("score"),
