@@ -87,6 +87,43 @@ class FundamentalsGrowthTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "release date is unavailable"):
             evaluate_fundamentals(data, as_of_date="2026-12-18")
 
+    def test_two_quarter_growth_and_analyst_revisions_are_diagnostics(self):
+        periods = pd.date_range("2023-03-31", periods=16, freq="QE")
+        data = pd.DataFrame({
+            "period": periods,
+            "reported_at": periods + pd.Timedelta(days=35),
+            "eps": [0.5, 0.6, 0.7, 0.8, 0.7, 0.8, 0.9, 1.0, 0.9, 1.0, 1.1, 1.2, 1.1, 1.2, 1.4, 1.6],
+            "revenue": [50, 55, 60, 65, 60, 65, 70, 75, 70, 75, 80, 85, 80, 85, 95, 105],
+        })
+        data.attrs["analyst_estimates"] = {
+            "get_eps_revisions": pd.DataFrame({
+                "upLast30days": [4, 3], "downLast30days": [1, 1],
+            }, index=["0q", "+1q"]),
+            "get_eps_trend": pd.DataFrame({
+                "current": [1.8, 1.9], "30daysAgo": [1.7, 1.8],
+            }, index=["0q", "+1q"]),
+            "get_earnings_estimate": pd.DataFrame({
+                "growth": [0.25], "numberOfAnalysts": [12],
+            }, index=["0q"]),
+            "get_revenue_estimate": pd.DataFrame({
+                "growth": [0.18], "numberOfAnalysts": [10],
+            }, index=["0q"]),
+        }
+        result = evaluate_fundamentals(
+            data, as_of_date="2026-12-18",
+            min_eps_yoy_growth_pct=10, min_sales_yoy_growth_pct=10,
+        )
+        metrics = result["metrics"]
+        self.assertIsNotNone(metrics["eps_2q_yoy_growth_pct"])
+        self.assertIsNotNone(metrics["eps_2q_growth_trend_4obs_pp"])
+        self.assertEqual(metrics["eps_revisions_up_last_30d"], 7.0)
+        self.assertEqual(metrics["eps_revisions_down_last_30d"], 2.0)
+        self.assertAlmostEqual(metrics["eps_revision_balance_last_30d_pct"], 55.5555555556)
+        self.assertAlmostEqual(metrics["eps_estimate_revision_30d_0q_pct"], (1.8 / 1.7 - 1) * 100)
+        self.assertEqual(metrics["eps_analyst_count_0q"], 12.0)
+        self.assertEqual(result["total_criteria"], 2)
+        self.assertNotIn("eps_revision_balance_last_30d_pct", result["conditions"])
+
     def test_acceleration_is_reported_but_not_required_by_default(self):
         result = evaluate_fundamentals(
             self.data, as_of_date="2026-12-18",

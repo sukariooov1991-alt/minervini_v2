@@ -1,7 +1,8 @@
 """SEPA quarterly growth gate with supporting reported-financial diagnostics.
 
 Only the latest-quarter EPS and revenue growth checks affect qualification.
-TTM/three-year growth, margins and earnings surprises are diagnostic metrics.
+Rolling two-quarter growth, estimate revisions, TTM/three-year growth,
+margins and earnings surprises are diagnostic metrics.
 Thresholds are configurable screening defaults, not universal numeric rules.
 """
 from __future__ import annotations
@@ -9,6 +10,24 @@ from __future__ import annotations
 from typing import Any
 import numpy as np
 import pandas as pd
+
+
+def _two_quarter_yoy_growth_series(frame: pd.DataFrame, column: str) -> list[float]:
+    """Return rolling two-quarter YoY growth observations where the base is positive."""
+    values: list[float] = []
+    for end_index in range(5, len(frame)):
+        base = float(frame[column].iloc[end_index - 5:end_index - 3].sum())
+        current = float(frame[column].iloc[end_index - 1:end_index + 1].sum())
+        if base > 0:
+            values.append((current / base - 1.0) * 100.0)
+    return values
+
+
+def _series_trend_pp(values: list[float], observations: int) -> float | None:
+    if len(values) < observations:
+        return None
+    window = values[-observations:]
+    return float((window[-1] - window[0]) / (observations - 1))
 
 
 def evaluate_fundamentals(
@@ -164,6 +183,78 @@ def evaluate_fundamentals(
             positive_surprises = int((recent_surprises["surprise_pct"] > 0).sum())
             average_surprise = float(recent_surprises["surprise_pct"].mean())
 
+    eps_quarterly_growths: list[float | None] = []
+    sales_quarterly_growths: list[float | None] = []
+    for end_index in range(max(4, len(q) - 3), len(q)):
+        eps_base_value = float(q["eps"].iloc[end_index - 4])
+        sales_base_value = float(q["revenue"].iloc[end_index - 4])
+        eps_quarterly_growths.append(
+            (float(q["eps"].iloc[end_index]) / eps_base_value - 1.0) * 100.0
+            if eps_base_value > 0 else None
+        )
+        sales_quarterly_growths.append(
+            (float(q["revenue"].iloc[end_index]) / sales_base_value - 1.0) * 100.0
+            if sales_base_value > 0 else None
+        )
+
+    eps_two_q_growths = _two_quarter_yoy_growth_series(q, "eps")
+    sales_two_q_growths = _two_quarter_yoy_growth_series(q, "revenue")
+    eps_two_q_growth = eps_two_q_growths[-1] if eps_two_q_growths else None
+    sales_two_q_growth = sales_two_q_growths[-1] if sales_two_q_growths else None
+    eps_two_q_acceleration = (
+        eps_two_q_growths[-1] - eps_two_q_growths[-2]
+        if len(eps_two_q_growths) >= 2 else None
+    )
+    sales_two_q_acceleration = (
+        sales_two_q_growths[-1] - sales_two_q_growths[-2]
+        if len(sales_two_q_growths) >= 2 else None
+    )
+
+    analyst_tables = quarterly_data.attrs.get("analyst_estimates") or {}
+
+    def analyst_value(table_name: str, row_name: str, column_name: str) -> float | None:
+        table = analyst_tables.get(table_name)
+        if not isinstance(table, pd.DataFrame) or table.empty:
+            return None
+        row_key = next((idx for idx in table.index if str(idx).casefold() == row_name.casefold()), None)
+        column_key = next((col for col in table.columns if str(col).casefold() == column_name.casefold()), None)
+        if row_key is None or column_key is None:
+            return None
+        value = pd.to_numeric(pd.Series([table.loc[row_key, column_key]]), errors="coerce").iloc[0]
+        return float(value) if pd.notna(value) and np.isfinite(float(value)) else None
+
+    eps_revisions_up_30d = sum(
+        value or 0.0 for value in (
+            analyst_value("get_eps_revisions", "0q", "upLast30days"),
+            analyst_value("get_eps_revisions", "+1q", "upLast30days"),
+        )
+    )
+    eps_revisions_down_30d = sum(
+        value or 0.0 for value in (
+            analyst_value("get_eps_revisions", "0q", "downLast30days"),
+            analyst_value("get_eps_revisions", "+1q", "downLast30days"),
+        )
+    )
+    eps_revision_total_30d = eps_revisions_up_30d + eps_revisions_down_30d
+    eps_revision_balance_pct = (
+        (eps_revisions_up_30d - eps_revisions_down_30d) / eps_revision_total_30d * 100.0
+        if eps_revision_total_30d > 0 else None
+    )
+
+    def estimate_revision_pct(row_name: str) -> float | None:
+        current = analyst_value("get_eps_trend", row_name, "current")
+        prior = analyst_value("get_eps_trend", row_name, "30daysAgo")
+        if current is None or prior is None or prior <= 0:
+            return None
+        return (current / prior - 1.0) * 100.0
+
+    eps_estimate_revision_30d_0q = estimate_revision_pct("0q")
+    eps_estimate_revision_30d_1q = estimate_revision_pct("+1q")
+    eps_estimate_growth_0q = analyst_value("get_earnings_estimate", "0q", "growth")
+    revenue_estimate_growth_0q = analyst_value("get_revenue_estimate", "0q", "growth")
+    eps_analyst_count_0q = analyst_value("get_earnings_estimate", "0q", "numberOfAnalysts")
+    revenue_analyst_count_0q = analyst_value("get_revenue_estimate", "0q", "numberOfAnalysts")
+
     conditions = {
         "quarterly_eps_yoy_growth_meets_threshold": eps_growth is not None and eps_growth >= float(min_eps_yoy_growth_pct),
         "quarterly_sales_yoy_growth_meets_threshold": sales_growth >= float(min_sales_yoy_growth_pct),
@@ -187,6 +278,27 @@ def evaluate_fundamentals(
             "sales_yoy_growth_pct": sales_growth,
             "eps_growth_acceleration_pp": eps_accel,
             "sales_growth_acceleration_pp": sales_accel,
+            "eps_yoy_growth_last_3q_pct": eps_quarterly_growths[-3:],
+            "sales_yoy_growth_last_3q_pct": sales_quarterly_growths[-3:],
+            "eps_2q_yoy_growth_pct": eps_two_q_growth,
+            "sales_2q_yoy_growth_pct": sales_two_q_growth,
+            "eps_2q_growth_acceleration_pp": eps_two_q_acceleration,
+            "sales_2q_growth_acceleration_pp": sales_two_q_acceleration,
+            "eps_2q_growth_trend_4obs_pp": _series_trend_pp(eps_two_q_growths, 4),
+            "eps_2q_growth_trend_6obs_pp": _series_trend_pp(eps_two_q_growths, 6),
+            "eps_2q_growth_trend_8obs_pp": _series_trend_pp(eps_two_q_growths, 8),
+            "sales_2q_growth_trend_4obs_pp": _series_trend_pp(sales_two_q_growths, 4),
+            "sales_2q_growth_trend_6obs_pp": _series_trend_pp(sales_two_q_growths, 6),
+            "sales_2q_growth_trend_8obs_pp": _series_trend_pp(sales_two_q_growths, 8),
+            "eps_revisions_up_last_30d": eps_revisions_up_30d,
+            "eps_revisions_down_last_30d": eps_revisions_down_30d,
+            "eps_revision_balance_last_30d_pct": eps_revision_balance_pct,
+            "eps_estimate_revision_30d_0q_pct": eps_estimate_revision_30d_0q,
+            "eps_estimate_revision_30d_1q_pct": eps_estimate_revision_30d_1q,
+            "eps_estimate_growth_0q_pct": eps_estimate_growth_0q,
+            "revenue_estimate_growth_0q_pct": revenue_estimate_growth_0q,
+            "eps_analyst_count_0q": eps_analyst_count_0q,
+            "revenue_analyst_count_0q": revenue_analyst_count_0q,
             "ttm_eps_yoy_growth_pct": ttm_eps_growth,
             "ttm_sales_yoy_growth_pct": ttm_sales_growth,
             "three_year_eps_cagr_pct": three_year_eps_cagr,

@@ -293,8 +293,15 @@ def fetch_yahoo_quarterly_fundamentals(symbol: str) -> pd.DataFrame:
                                          {"epsestimate", "eps estimate", "estimated eps"}), None)
                     if estimate_col is not None:
                         estimate = pd.to_numeric(earnings[estimate_col], errors="coerce")
-                        surprise_pct = ((actual / estimate) - 1.0) * 100.0
-                        surprise_pct = surprise_pct.where(estimate > 0)
+                        yahoo_surprise_col = next(
+                            (c for c in earnings.columns if str(c).casefold() == "surprisepercent"),
+                            None,
+                        )
+                        if yahoo_surprise_col is not None:
+                            surprise_pct = pd.to_numeric(earnings[yahoo_surprise_col], errors="coerce")
+                        else:
+                            surprise_pct = ((actual / estimate) - 1.0) * 100.0
+                            surprise_pct = surprise_pct.where(estimate > 0)
                         surprise_data = pd.DataFrame({
                             "reported_at": dates,
                             "actual": actual.to_numpy(),
@@ -324,7 +331,37 @@ def fetch_yahoo_quarterly_fundamentals(symbol: str) -> pd.DataFrame:
             else:
                 _time.sleep(RETRY_DELAY_SECONDS)
 
+    analyst_estimates: dict[str, pd.DataFrame] = {}
+    for method_name in (
+        "get_eps_revisions",
+        "get_eps_trend",
+        "get_earnings_estimate",
+        "get_revenue_estimate",
+        "get_growth_estimates",
+    ):
+        method = getattr(ticker, method_name, None)
+        if not callable(method):
+            continue
+        try:
+            with _YAHOO_DOWNLOAD_SEMAPHORE:
+                _wait_for_yahoo_cooldown()
+                table = method()
+            if isinstance(table, pd.DataFrame) and not table.empty:
+                analyst_estimates[method_name] = table.copy()
+        except Exception as exc:
+            error_text = str(exc).lower()
+            if "429" in error_text or "too many requests" in error_text or "rate limited" in error_text:
+                _extend_yahoo_cooldown(60)
+                break
+            logger.debug(
+                "Yahoo optional analyst table unavailable | symbol=%s | table=%s | error=%s",
+                symbol,
+                method_name,
+                exc,
+            )
+
     out.attrs["earnings_surprises"] = surprise_data.sort_values("reported_at").reset_index(drop=True)
+    out.attrs["analyst_estimates"] = analyst_estimates
     with _FUNDAMENTALS_CACHE_LOCK:
         _FUNDAMENTALS_CACHE[canonical] = (now, out.copy())
     return out.copy()
