@@ -83,6 +83,15 @@ class EntryPlanRegressionTests(unittest.TestCase):
         )
         self.assertEqual(alert.last_price, 101.0)
 
+    def test_boolean_risk_and_atr_parameters_are_rejected(self):
+        history = make_history()
+        risk = generate_trade_plan(history, setup_type="VCP", max_risk_pct=True)
+        atr = generate_trade_plan(history, setup_type="VCP", atr_period=True)
+        self.assertFalse(risk["valid_plan"])
+        self.assertIn("booleans", risk["reason"])
+        self.assertFalse(atr["valid_plan"])
+        self.assertIn("atr_period", atr["reason"])
+
     def test_invalid_risk_plan_is_not_mislabeled_as_stop_loss_hit(self):
         data = make_history()
         data.iloc[-1, data.columns.get_loc("open")] = 90.0
