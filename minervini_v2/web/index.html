@@ -1173,7 +1173,7 @@
       border-radius: 8px;
       padding: 9px;
       background: var(--bg-card);
-      color: var(--text-primary);
+      color: var(--text-main);
       font: inherit;
       font-size: .82rem;
     }
@@ -1194,7 +1194,7 @@
       border-radius: inherit; background: var(--btn-scan-bg);
       transition: width .2s ease;
     }
-    #bulkScanMessage { color: var(--text-secondary); font-size: .78rem; }
+    #bulkScanMessage { color: var(--text-muted); font-size: .78rem; }
     .criterion-box[data-result="passed"] .criterion-number {
       background: var(--accent-green-text);
       color: #fff;
@@ -1961,18 +1961,6 @@
         if (fundamentals.sales_yoy_growth_pct != null) fundamentalsDetails.push(`نمو المبيعات سنوياً: ${Number(fundamentals.sales_yoy_growth_pct).toFixed(1)}%`);
         if (fundamentals.latest_report_date) fundamentalsDetails.push(`تاريخ آخر تقرير: ${fundamentals.latest_report_date}`);
         if (fundamentals.latest_report_age_days != null) fundamentalsDetails.push(`عمر التقرير: ${fundamentals.latest_report_age_days} يوم`);
-        if (fundamentals.ttm_eps_yoy_growth_pct != null) fundamentalsDetails.push(`نمو EPS لآخر 4 أرباع مقابل الأرباع الأربعة السابقة: ${Number(fundamentals.ttm_eps_yoy_growth_pct).toFixed(1)}% (تشخيص)`);
-        if (fundamentals.ttm_sales_yoy_growth_pct != null) fundamentalsDetails.push(`نمو المبيعات لآخر 4 أرباع: ${Number(fundamentals.ttm_sales_yoy_growth_pct).toFixed(1)}% (تشخيص)`);
-        if (fundamentals.three_year_eps_cagr_pct != null) fundamentalsDetails.push(`معدل نمو EPS السنوي المركب لثلاث سنوات: ${Number(fundamentals.three_year_eps_cagr_pct).toFixed(1)}% (تشخيص)`);
-        if (fundamentals.three_year_sales_cagr_pct != null) fundamentalsDetails.push(`معدل نمو المبيعات السنوي المركب لثلاث سنوات: ${Number(fundamentals.three_year_sales_cagr_pct).toFixed(1)}% (تشخيص)`);
-        if (fundamentals.gross_margin_pct != null) fundamentalsDetails.push(`هامش الربح الإجمالي: ${Number(fundamentals.gross_margin_pct).toFixed(1)}%`);
-        if (fundamentals.operating_margin_pct != null) fundamentalsDetails.push(`هامش التشغيل: ${Number(fundamentals.operating_margin_pct).toFixed(1)}%`);
-        if (fundamentals.net_margin_pct != null) fundamentalsDetails.push(`هامش صافي الربح: ${Number(fundamentals.net_margin_pct).toFixed(1)}%`);
-        if (fundamentals.gross_margin_yoy_change_pp != null) fundamentalsDetails.push(`تغير الهامش الإجمالي سنوياً: ${Number(fundamentals.gross_margin_yoy_change_pp).toFixed(1)} نقطة مئوية`);
-        if (fundamentals.operating_margin_yoy_change_pp != null) fundamentalsDetails.push(`تغير هامش التشغيل سنوياً: ${Number(fundamentals.operating_margin_yoy_change_pp).toFixed(1)} نقطة مئوية`);
-        if (fundamentals.net_margin_yoy_change_pp != null) fundamentalsDetails.push(`تغير هامش صافي الربح سنوياً: ${Number(fundamentals.net_margin_yoy_change_pp).toFixed(1)} نقطة مئوية`);
-        if (fundamentals.positive_eps_surprises_last_4q != null) fundamentalsDetails.push(`مفاجآت EPS الإيجابية في آخر 4 تقارير: ${fundamentals.positive_eps_surprises_last_4q}/${fundamentals.eps_surprises_available_last_4q}`);
-        if (fundamentals.average_eps_surprise_pct_last_4q != null) fundamentalsDetails.push(`متوسط مفاجأة EPS في آخر 4 تقارير: ${Number(fundamentals.average_eps_surprise_pct_last_4q).toFixed(1)}%`);
         setDetails(refs.fundamentalsDetails, fundamentalsDetails);
 
         const accumulation = item.institutional_accumulation || {};
