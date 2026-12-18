@@ -189,7 +189,6 @@ _FUNDAMENTALS_CACHE_TTL_SECONDS = 6 * 60 * 60
 def fetch_yahoo_quarterly_fundamentals(symbol: str) -> pd.DataFrame:
     """Fetch reported quarterly EPS/revenue; never substitute analyst estimates."""
     import time as _time
-    import numpy as np
 
     canonical = _yahoo_symbol(symbol)
     now = _time.monotonic()

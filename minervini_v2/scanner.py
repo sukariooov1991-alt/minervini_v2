@@ -1155,13 +1155,26 @@ class MinerviniScanner:
             and stage2.get("passed") is True
             and (item.get("fundamentals") or {}).get("passed") is True
         )
+        candidate_paths = {
+            candidate.get("path")
+            for candidate in (item.get("setup_candidates") or [])
+            if isinstance(candidate, dict)
+        }
         vcp_ok = bool(
             setup_gates_passed
-            and (item.get("setup_path") == "VCP_PATH" or retained_setup_path == "VCP_PATH")
+            and (
+                item.get("setup_path") == "VCP_PATH"
+                or retained_setup_path == "VCP_PATH"
+                or "VCP_PATH" in candidate_paths
+            )
         )
         pullback_confirmed = bool(
             setup_gates_passed
-            and (item.get("setup_path") == "PULLBACK_PATH" or retained_setup_path == "PULLBACK_PATH")
+            and (
+                item.get("setup_path") == "PULLBACK_PATH"
+                or retained_setup_path == "PULLBACK_PATH"
+                or "PULLBACK_PATH" in candidate_paths
+            )
         )
         pullback_ok = pullback_confirmed
         is_ready = stage == "READY_FOR_LIVE_MONITORING"
@@ -1273,6 +1286,7 @@ class MinerviniScanner:
             "vcp_evaluated": item.get("vcp") is not None,
             "vcp_label": (
                 "اختراق مؤكد ✓" if vcp_ok else
+                "نموذج VCP مرصود — بانتظار اجتياز المراحل السابقة" if vcp.get("is_vcp") else
                 (
                     "السعر تجاوز Pivot — بانتظار الجلسة النظامية"
                     if not (vcp.get("breakout") or {}).get("evaluated")
@@ -1295,6 +1309,7 @@ class MinerviniScanner:
             "pullback_evaluated": item.get("pullback") is not None,
             "pullback_label": (
                 "إشارة ارتداد مؤكدة ✓" if pullback_ok
+                else "إشارة Pullback مرصودة — بانتظار اجتياز المراحل السابقة" if pullback.get("resume_signal")
                 else "تراجع نشط" if pullback.get("pullback_active")
                 else "تعذر التقييم" if pullback.get("diagnostic_error")
                 else "لم يتحقق"
