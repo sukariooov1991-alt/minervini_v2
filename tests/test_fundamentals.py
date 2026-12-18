@@ -88,7 +88,7 @@ class FundamentalsGrowthTests(unittest.TestCase):
             evaluate_fundamentals(data, as_of_date="2026-12-18")
 
     def test_two_quarter_growth_and_analyst_revisions_are_diagnostics(self):
-        periods = pd.date_range("2023-03-31", periods=16, freq="QE")
+        periods = pd.date_range("2022-09-30", periods=16, freq="QE")
         data = pd.DataFrame({
             "period": periods,
             "reported_at": periods + pd.Timedelta(days=35),

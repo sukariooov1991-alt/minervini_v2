@@ -252,6 +252,10 @@ def evaluate_fundamentals(
     eps_estimate_revision_30d_1q = estimate_revision_pct("+1q")
     eps_estimate_growth_0q = analyst_value("get_earnings_estimate", "0q", "growth")
     revenue_estimate_growth_0q = analyst_value("get_revenue_estimate", "0q", "growth")
+    analyst_eps_growth_0q = analyst_value("get_growth_estimates", "0q", "stock")
+    industry_eps_growth_0q = analyst_value("get_growth_estimates", "0q", "industry")
+    sector_eps_growth_0q = analyst_value("get_growth_estimates", "0q", "sector")
+    index_eps_growth_0q = analyst_value("get_growth_estimates", "0q", "index")
     eps_analyst_count_0q = analyst_value("get_earnings_estimate", "0q", "numberOfAnalysts")
     revenue_analyst_count_0q = analyst_value("get_revenue_estimate", "0q", "numberOfAnalysts")
 
@@ -297,6 +301,10 @@ def evaluate_fundamentals(
             "eps_estimate_revision_30d_1q_pct": eps_estimate_revision_30d_1q,
             "eps_estimate_growth_0q_pct": eps_estimate_growth_0q,
             "revenue_estimate_growth_0q_pct": revenue_estimate_growth_0q,
+            "analyst_eps_growth_estimate_0q_pct": analyst_eps_growth_0q,
+            "industry_eps_growth_estimate_0q_pct": industry_eps_growth_0q,
+            "sector_eps_growth_estimate_0q_pct": sector_eps_growth_0q,
+            "index_eps_growth_estimate_0q_pct": index_eps_growth_0q,
             "eps_analyst_count_0q": eps_analyst_count_0q,
             "revenue_analyst_count_0q": revenue_analyst_count_0q,
             "ttm_eps_yoy_growth_pct": ttm_eps_growth,
