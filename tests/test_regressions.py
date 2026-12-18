@@ -625,7 +625,7 @@ class DashboardStage2LabelTests(unittest.TestCase):
             "volume": np.full(len(close), 100_000.0),
         }, index=intraday_index)
         with self.assertRaisesRegex(ValueError, "multiple bars"):
-            check_trend_template(frame)
+            analyze_trend_template(frame)
 
 class VCPVolumeContractionTests(unittest.TestCase):
     def test_intermediate_volume_rebound_is_diagnostic_not_a_hard_gate(self):
