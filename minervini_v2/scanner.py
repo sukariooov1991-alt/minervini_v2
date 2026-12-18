@@ -316,7 +316,20 @@ class _WaitingCandidateMonitor:
                 quarterly_fundamentals=self.quarterly_fundamentals,
                 allow_fundamentals_fetch=False,
             )
-            self.confirmed_setup = self._confirmed_setup_snapshot(daily_result)
+            refreshed_setup = self._confirmed_setup_snapshot(daily_result)
+            previous_setup = self.confirmed_setup
+            if (
+                refreshed_setup is None
+                and daily_result.get("stage") == "FUNDAMENTALS_UNAVAILABLE"
+                and previous_setup is not None
+                and (previous_setup.get("fundamentals") or {}).get("available") is True
+                and (previous_setup.get("fundamentals") or {}).get("passed") is True
+            ):
+                # A transient Yahoo outage must not erase an already-confirmed
+                # setup when the technical gates still passed. Keep the
+                # previously verified entry levels until fundamentals refresh.
+                refreshed_setup = previous_setup
+            self.confirmed_setup = refreshed_setup
             daily_trend = daily_result.get("trend_template")
             if daily_trend is None:
                 daily_trend = check_trend_template(self.base_df)
