@@ -44,6 +44,63 @@ class YahooRepairRegressionTests(unittest.TestCase):
         self.assertFalse(calls[0]["auto_adjust"])
         self.assertFalse(calls[0]["actions"])
 
+    def _run_retry_case(self, error_text, failures_before_success, expected_calls):
+        calls = []
+        cooldowns = []
+
+        class FakeTicker:
+            def history(inner_self, **kwargs):
+                calls.append(kwargs)
+                if len(calls) <= failures_before_success:
+                    raise ValueError(error_text)
+                return self.history
+
+        fake_yf = types.ModuleType("yfinance")
+        fake_yf.__path__ = []
+        fake_yf.Ticker = lambda symbol: FakeTicker()
+        fake_exceptions = types.ModuleType("yfinance.exceptions")
+        fake_exceptions.YFRateLimitError = type("YFRateLimitError", (Exception,), {})
+        with (
+            patch.dict(sys.modules, {"yfinance": fake_yf, "yfinance.exceptions": fake_exceptions}),
+            patch("minervini_v2.data.yahoo_provider._extend_yahoo_cooldown", side_effect=lambda seconds: cooldowns.append(seconds)),
+            patch("minervini_v2.data.yahoo_provider._wait_for_yahoo_cooldown"),
+        ):
+            result = fetch_yahoo("TEST", auto_adjust=False)
+
+        self.assertEqual(len(result), 2)
+        self.assertEqual(len(calls), expected_calls)
+        return cooldowns
+
+    def test_401_invalid_crumb_retries_with_exponential_cooldown(self):
+        cooldowns = self._run_retry_case("401 Unauthorized: Invalid Crumb", 2, 3)
+        self.assertEqual(cooldowns, [30, 60])
+
+    def test_429_rate_limit_retries_with_exponential_cooldown(self):
+        cooldowns = self._run_retry_case("Too Many Requests: 429 rate limited", 3, 4)
+        self.assertEqual(cooldowns, [30, 60, 120])
+
+    def test_permanent_no_data_error_is_not_retried(self):
+        calls = []
+
+        class EmptyTicker:
+            def history(inner_self, **kwargs):
+                calls.append(kwargs)
+                raise ValueError("No data found, symbol may be delisted")
+
+        fake_yf = types.ModuleType("yfinance")
+        fake_yf.__path__ = []
+        fake_yf.Ticker = lambda symbol: EmptyTicker()
+        fake_exceptions = types.ModuleType("yfinance.exceptions")
+        fake_exceptions.YFRateLimitError = type("YFRateLimitError", (Exception,), {})
+        with (
+            patch.dict(sys.modules, {"yfinance": fake_yf, "yfinance.exceptions": fake_exceptions}),
+            patch("minervini_v2.data.yahoo_provider._extend_yahoo_cooldown"),
+            patch("minervini_v2.data.yahoo_provider._wait_for_yahoo_cooldown"),
+        ):
+            with self.assertRaisesRegex(ValueError, "after 1 attempts"):
+                fetch_yahoo("TEST", auto_adjust=False)
+        self.assertEqual(len(calls), 1)
+
     def test_old_yfinance_without_repair_parameter_uses_compatible_fallback(self):
         calls = []
 
@@ -57,6 +114,7 @@ class YahooRepairRegressionTests(unittest.TestCase):
             history_frame = self.history
 
         fake_yf = types.ModuleType("yfinance")
+        fake_yf.__path__ = []
         fake_yf.Ticker = lambda symbol: OldTicker()
         fake_exceptions = types.ModuleType("yfinance.exceptions")
         fake_exceptions.YFRateLimitError = type("YFRateLimitError", (Exception,), {})
