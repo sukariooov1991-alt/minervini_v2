@@ -347,6 +347,20 @@ class LongbridgeLiveQuoteDispatchTests(unittest.TestCase):
             provider.close()
 
 
+    def test_received_live_quote_confirms_subscription_state_on_card(self):
+        scanner = object.__new__(MinerviniScanner)
+        scanner.results = {"AAPL": {"stage": "WAITING", "live_monitor_subscribed": False}}
+        scanner.live_monitors = {}
+        scanner._stock_data = {}
+        scanner.on_live_alert = None
+        scanner._handle_live_alert("AAPL", {
+            "latest_alert": {"last_price": 100.0, "price_is_live": True}
+        })
+        result = scanner.results["AAPL"]
+        self.assertTrue(result["live_monitor_created"])
+        self.assertTrue(result["live_monitor_subscribed"])
+        self.assertNotIn("live_monitor_error", result)
+
 class CardStatusLabelTests(unittest.TestCase):
     def test_failed_qualification_is_not_hidden_by_live_subscription(self):
         label = _card_status_label(

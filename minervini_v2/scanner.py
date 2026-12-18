@@ -696,6 +696,12 @@ class MinerviniScanner:
             logger.warning("LIVE_ALERT_DROPPED_NO_SCAN_RESULT | symbol=%s | alert_type=%s", canonical, type(alert_or_result).__name__)
             return
         logger.info("LIVE_ALERT_RECEIVED_BY_SCANNER | symbol=%s | alert_type=%s", canonical, type(alert_or_result).__name__)
+        # Reaching this callback proves that a subscribed Longbridge quote
+        # reached the registered monitor; do not leave the card marked pending
+        # merely because the SDK's subscription list lagged the first push.
+        result["live_monitor_created"] = True
+        result["live_monitor_subscribed"] = True
+        result.pop("live_monitor_error", None)
         if hasattr(alert_or_result, "to_dict"):
             result["latest_alert"] = alert_or_result.to_dict()
             result["latest_alert"]["price_is_live"] = True
