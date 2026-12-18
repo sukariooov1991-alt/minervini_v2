@@ -30,7 +30,7 @@ from .market_time import (
 logger = logging.getLogger("minervini_v2.data.candle_store")
 
 WINDOW_SIZE = 600
-CACHE_VERSION = "2-split-adjusted-raw-prices"
+CACHE_VERSION = "3-split-event-aware-raw-prices"
 _CACHE_VERSION_LOCK = threading.Lock()
 _CACHE_VERSION_CHECKED: set[str] = set()
 _SYMBOL_SYNC_LOCKS: dict[tuple[str, str], threading.Lock] = {}
@@ -50,7 +50,7 @@ def _symbol_path(symbol: str, store_dir: str) -> str:
 
 
 def _ensure_cache_version(store_dir: str) -> None:
-    """Invalidate legacy dividend-adjusted caches after switching price basis."""
+    """Invalidate old caches once split-event-aware history refresh is enabled."""
     os.makedirs(store_dir, exist_ok=True)
     cache_key = os.path.abspath(store_dir)
     with _CACHE_VERSION_LOCK:
