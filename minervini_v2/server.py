@@ -766,6 +766,11 @@ class ScannerAppState:
             logger.exception("تعذر إكمال مراجعة السهم %s أو إرسال تنبيهه: %s", symbol, exc)
 
     def close(self) -> None:
+        self.stop_bulk_scan()
+        with self._scan_lock:
+            scan_thread = self._scan_thread
+        if scan_thread is not None and scan_thread.is_alive():
+            scan_thread.join(timeout=2.0)
         self._emitter_stop.set()
         with self._lock:
             emitter = self._emitter_thread
