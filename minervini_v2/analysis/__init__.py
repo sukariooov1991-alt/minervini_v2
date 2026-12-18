@@ -40,6 +40,14 @@ from .pipeline import (
 
 from .trade_plan import generate_trade_plan
 
+from .weinstein import (
+    analyze_weinstein_stages,
+    detect_weinstein_stage1,
+    detect_weinstein_stage2,
+    detect_weinstein_stage3,
+    detect_weinstein_stage4,
+)
+
 
 __all__ = [
     "find_prior_stage1_base",
@@ -60,4 +68,9 @@ __all__ = [
     "evaluate_stock",
     "create_live_monitor",
     "generate_trade_plan",
+    "analyze_weinstein_stages",
+    "detect_weinstein_stage1",
+    "detect_weinstein_stage2",
+    "detect_weinstein_stage3",
+    "detect_weinstein_stage4",
 ]
