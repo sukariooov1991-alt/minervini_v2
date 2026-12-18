@@ -37,7 +37,7 @@ def build_candidate_message(symbol: str, result: dict, audit: dict | None = None
         "اجتاز"
         if trend_template.get("passed")
         else "لم يُشغّل لأن Weinstein لم يؤكد المرحلة الثانية"
-        if trend_template.get("status") in {"NOT_REACHED", "SKIPPED"} or not stage2
+        if trend_template.get("status") in {"NOT_REACHED", "SKIPPED"} or not trend_template
         else "بيانات غير كافية"
         if trend_template.get("status") == "INSUFFICIENT_DATA"
         else "لم يجتز"
@@ -55,7 +55,7 @@ def build_candidate_message(symbol: str, result: dict, audit: dict | None = None
     )
     trend_template_score = trend_template.get("score_text")
     if not trend_template_score:
-        trend_template_score = f"{stage2['score']}/7" if trend_template.get("score") is not None else "غير متاح"
+        trend_template_score = f"{trend_template['score']}/7" if trend_template.get("score") is not None else "غير متاح"
     lines = [
         headline,
         f"الرمز: {symbol}",
