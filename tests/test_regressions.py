@@ -415,15 +415,7 @@ class PipelineSetupConfirmationTests(unittest.TestCase):
         }
         with (
             patch("minervini_v2.analysis.pipeline.evaluate_stage1_accumulation", return_value={"available": True}),
-            patch("minervini_v2.analysis.pipeline.analyze_weinstein_stages", return_value={
-                "stage": "STAGE_2", "label": "Stage 2", "available": True,
-                "is_confirmed": True, "stage_results": {},
-            }),
             patch("minervini_v2.analysis.pipeline.check_stage2", return_value=stage2),
-            patch("minervini_v2.analysis.pipeline.evaluate_fundamentals", return_value={
-                "available": True, "passed": True, "score": 100,
-                "conditions": {"eps": True, "sales": True}, "metrics": {},
-            }),
             patch("minervini_v2.analysis.pipeline.analyze_institutional_accumulation", return_value={"qualification_role": "diagnostic_only"}),
             patch("minervini_v2.analysis.pipeline.analyze_vcp", return_value={"is_vcp": True, "pattern_state": "VCP_BREAKOUT"}),
             patch("minervini_v2.analysis.pipeline.detect_pullback", return_value=SimpleNamespace(to_dict=lambda: {"pullback_active": False, "resume_signal": False})),

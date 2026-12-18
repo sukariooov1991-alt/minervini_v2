@@ -62,11 +62,16 @@ def evaluate_fundamentals(
         reference = reference.tz_convert(None)
     reference = reference.normalize()
     latest_period = q["period"].iloc[-1].normalize()
-    if "reported_at" in q and q["reported_at"].notna().all():
+    if "reported_at" in q:
         reports = q["reported_at"].dt.normalize()
-        if (reports < q["period"].dt.normalize()).any() or (reports > reference).any():
+        invalid = reports.notna() & (
+            (reports < q["period"].dt.normalize()) | (reports > reference)
+        )
+        if invalid.any():
             raise ValueError("reported_at contains an invalid report date")
         latest_report = reports.iloc[-1]
+        if pd.isna(latest_report):
+            raise ValueError("actual latest earnings release date is unavailable; report freshness cannot be verified")
     else:
         # A fiscal period end is not proof that results were publicly reported.
         raise ValueError("actual earnings release date is unavailable; report freshness cannot be verified")

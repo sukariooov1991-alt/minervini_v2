@@ -59,6 +59,7 @@ class WeinsteinPipelineIntegrationTests(unittest.TestCase):
         self.assertEqual(result["stage2"]["status"], "SKIPPED_WEINSTEIN_GATE")
         self.assertEqual(result["fundamentals"]["status"], "NOT_REACHED")
         trend_template.assert_not_called()
+        self.assertTrue(result["diagnostic_only"])
 
 
 if __name__ == "__main__":

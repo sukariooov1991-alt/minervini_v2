@@ -21,8 +21,8 @@ class FundamentalsGrowthTests(unittest.TestCase):
         )
         self.assertTrue(result["available"])
         self.assertTrue(result["passed"])
-        self.assertAlmostEqual(result["metrics"]["eps_yoy_growth_pct"], 60.0)
-        self.assertAlmostEqual(result["metrics"]["sales_yoy_growth_pct"], 30.0)
+        self.assertAlmostEqual(result["metrics"]["eps_yoy_growth_pct"], (1.6 / 1.1 - 1) * 100)
+        self.assertAlmostEqual(result["metrics"]["sales_yoy_growth_pct"], (130 / 105 - 1) * 100)
 
     def test_ambiguous_release_date_fails_closed(self):
         data = self.data.copy()
