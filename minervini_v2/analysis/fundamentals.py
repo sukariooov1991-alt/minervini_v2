@@ -123,10 +123,10 @@ def evaluate_fundamentals(
 
     ttm_eps_growth = ttm_sales_growth = None
     three_year_eps_cagr = three_year_sales_cagr = None
-    if len(q) >= 12:
-        first_ttm_eps = float(q["eps"].iloc[-12:-8].sum())
+    if len(q) >= 16:
+        first_ttm_eps = float(q["eps"].iloc[-16:-12].sum())
         last_ttm_eps = float(q["eps"].iloc[-4:].sum())
-        first_ttm_sales = float(q["revenue"].iloc[-12:-8].sum())
+        first_ttm_sales = float(q["revenue"].iloc[-16:-12].sum())
         last_ttm_sales = float(q["revenue"].iloc[-4:].sum())
         if first_ttm_eps > 0 and last_ttm_eps > 0:
             three_year_eps_cagr = ((last_ttm_eps / first_ttm_eps) ** (1.0 / 3.0) - 1.0) * 100.0
