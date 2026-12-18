@@ -250,12 +250,31 @@ def evaluate_fundamentals(
 
     eps_estimate_revision_30d_0q = estimate_revision_pct("0q")
     eps_estimate_revision_30d_1q = estimate_revision_pct("+1q")
-    eps_estimate_growth_0q = analyst_value("get_earnings_estimate", "0q", "growth")
-    revenue_estimate_growth_0q = analyst_value("get_revenue_estimate", "0q", "growth")
-    analyst_eps_growth_0q = analyst_value("get_growth_estimates", "0q", "stock")
-    industry_eps_growth_0q = analyst_value("get_growth_estimates", "0q", "industry")
-    sector_eps_growth_0q = analyst_value("get_growth_estimates", "0q", "sector")
-    index_eps_growth_0q = analyst_value("get_growth_estimates", "0q", "index")
+    # Yahoo returns forecast growth ratios as decimals (e.g. 0.25 = 25%).
+    eps_estimate_growth_0q = (
+        analyst_value("get_earnings_estimate", "0q", "growth") * 100.0
+        if analyst_value("get_earnings_estimate", "0q", "growth") is not None else None
+    )
+    revenue_estimate_growth_0q = (
+        analyst_value("get_revenue_estimate", "0q", "growth") * 100.0
+        if analyst_value("get_revenue_estimate", "0q", "growth") is not None else None
+    )
+    analyst_eps_growth_0q = (
+        analyst_value("get_growth_estimates", "0q", "stock") * 100.0
+        if analyst_value("get_growth_estimates", "0q", "stock") is not None else None
+    )
+    industry_eps_growth_0q = (
+        analyst_value("get_growth_estimates", "0q", "industry") * 100.0
+        if analyst_value("get_growth_estimates", "0q", "industry") is not None else None
+    )
+    sector_eps_growth_0q = (
+        analyst_value("get_growth_estimates", "0q", "sector") * 100.0
+        if analyst_value("get_growth_estimates", "0q", "sector") is not None else None
+    )
+    index_eps_growth_0q = (
+        analyst_value("get_growth_estimates", "0q", "index") * 100.0
+        if analyst_value("get_growth_estimates", "0q", "index") is not None else None
+    )
     eps_analyst_count_0q = analyst_value("get_earnings_estimate", "0q", "numberOfAnalysts")
     revenue_analyst_count_0q = analyst_value("get_revenue_estimate", "0q", "numberOfAnalysts")
 

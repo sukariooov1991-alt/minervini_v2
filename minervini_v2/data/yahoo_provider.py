@@ -301,7 +301,7 @@ def fetch_yahoo_quarterly_fundamentals(symbol: str) -> pd.DataFrame:
                             None,
                         )
                         if yahoo_surprise_col is not None:
-                            surprise_pct = pd.to_numeric(earnings[yahoo_surprise_col], errors="coerce")
+                            surprise_pct = pd.to_numeric(earnings[yahoo_surprise_col], errors="coerce") * 100.0
                         else:
                             surprise_pct = ((actual / estimate) - 1.0) * 100.0
                             surprise_pct = surprise_pct.where(estimate > 0)

@@ -108,6 +108,9 @@ class FundamentalsGrowthTests(unittest.TestCase):
             "get_revenue_estimate": pd.DataFrame({
                 "growth": [0.18], "numberOfAnalysts": [10],
             }, index=["0q"]),
+            "get_growth_estimates": pd.DataFrame({
+                "stock": [0.20], "industry": [0.10], "sector": [0.12], "index": [0.08],
+            }, index=["0q"]),
         }
         result = evaluate_fundamentals(
             data, as_of_date="2026-12-18",
@@ -121,6 +124,10 @@ class FundamentalsGrowthTests(unittest.TestCase):
         self.assertAlmostEqual(metrics["eps_revision_balance_last_30d_pct"], 55.5555555556)
         self.assertAlmostEqual(metrics["eps_estimate_revision_30d_0q_pct"], (1.8 / 1.7 - 1) * 100)
         self.assertEqual(metrics["eps_analyst_count_0q"], 12.0)
+        self.assertAlmostEqual(metrics["eps_estimate_growth_0q_pct"], 25.0)
+        self.assertAlmostEqual(metrics["revenue_estimate_growth_0q_pct"], 18.0)
+        self.assertAlmostEqual(metrics["analyst_eps_growth_estimate_0q_pct"], 20.0)
+        self.assertAlmostEqual(metrics["industry_eps_growth_estimate_0q_pct"], 10.0)
         self.assertEqual(result["total_criteria"], 2)
         self.assertNotIn("eps_revision_balance_last_30d_pct", result["conditions"])
 
