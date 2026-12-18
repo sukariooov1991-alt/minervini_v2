@@ -287,9 +287,12 @@ def analyze_weinstein_stages(daily_data: pd.DataFrame, *,
                 "score": None, "threshold": None, "conditions": {},
                 "metrics": {}, "reason": str(exc), "error": str(exc),
             }
+    available = any(report.get("available") for report in reports.values())
     candidates = [name for name, report in reports.items() if report.get("is_stage")]
     if len(candidates) == 1:
         label, confirmed = candidates[0], True
+    elif not available:
+        label, confirmed = "UNAVAILABLE", False
     else:
         label, confirmed = "TRANSITION_OR_UNCONFIRMED", False
     return {
@@ -300,8 +303,9 @@ def analyze_weinstein_stages(daily_data: pd.DataFrame, *,
             "STAGE_3": "Stage 3 — التوزيع",
             "STAGE_4": "Stage 4 — الاتجاه الهابط",
             "TRANSITION_OR_UNCONFIRMED": "مرحلة انتقالية / غير مؤكدة",
+            "UNAVAILABLE": "بيانات أسبوعية غير كافية",
         }.get(label, label),
-        "available": len(weekly) > 0,
+        "available": available,
         "is_confirmed": confirmed,
         "confirmed_candidate_count": len(candidates),
         "completed_weekly_bars": int(len(weekly)),
