@@ -1,9 +1,11 @@
-"""Independent Weinstein Stage 1-4 diagnostics for the Minervini V2 scanner.
+"""Independent Weinstein Stage 1-4 analysis for the Minervini V2 scanner.
 
-All stages are evaluated independently and are informational filters only.
-They never gate Minervini qualification, setup detection, card visibility or
-Longbridge monitoring. Thresholds are configurable project screening proxies,
-not numeric rules attributed to Stan Weinstein.
+All four weekly stage reports are evaluated independently. A uniquely
+confirmed Weinstein Stage 2 is the first qualification gate before the
+separate Minervini daily Trend Template. Stage 1, 3 and 4 remain visible
+diagnostic classifications and never remove a stock card. Thresholds are
+configurable project screening proxies, not numeric rules attributed to
+Stan Weinstein.
 """
 from __future__ import annotations
 
