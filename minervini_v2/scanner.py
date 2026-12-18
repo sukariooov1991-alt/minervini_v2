@@ -463,9 +463,9 @@ class _WaitingCandidateMonitor:
                 )
                 self.entry_monitor_kwargs = dict(entry_kwargs)
             result["live_monitor_created"] = True
-            # Keep this waiting-candidate monitor registered with Longbridge.
-            # It must continue rechecking Stage 1/2, Trend Template, VCP and
-            # Pullback on every push; the entry monitor is only its calculator.
+            # Keep every visible card registered with Longbridge.
+            # Recheck price-dependent qualification and setup logic on every
+            # quote; the entry monitor is only the trade-plan calculator.
             try:
                 alert = self.entry_monitor.update_live(
                     timestamp=timestamp,

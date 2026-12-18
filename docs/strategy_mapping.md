@@ -48,7 +48,6 @@ The current application calculates a technical stop preview, risk per share, rew
 ## Explicit exclusions and guardrails
 
 - No relative-strength ranking or RS-line condition.
-- No earnings-growth filter.
 - No institutional fund-count or institutional-ownership percentage gate.
 - The legacy daily Stage 1 base/accumulation evidence is diagnostic only; it is not a qualification gate.
 - VCP and Pullback are independent setup paths after Weinstein Stage 2, the seven-condition Trend Template, and SEPA fundamentals; either path is sufficient.

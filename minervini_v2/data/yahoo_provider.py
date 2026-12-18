@@ -187,7 +187,7 @@ _FUNDAMENTALS_CACHE_TTL_SECONDS = 6 * 60 * 60
 
 
 def fetch_yahoo_quarterly_fundamentals(symbol: str) -> pd.DataFrame:
-    """Fetch reported quarterly EPS/revenue; never substitute analyst estimates."""
+    """Fetch reported quarterly EPS/revenue with shared Yahoo throttling and retries."""
     import time as _time
 
     canonical = _yahoo_symbol(symbol)
@@ -197,14 +197,40 @@ def fetch_yahoo_quarterly_fundamentals(symbol: str) -> pd.DataFrame:
         if cached and now - cached[0] < _FUNDAMENTALS_CACHE_TTL_SECONDS:
             return cached[1].copy()
 
-    import yfinance as yf
-    ticker = yf.Ticker(canonical)
     try:
-        statement = ticker.get_income_stmt(freq="quarterly")
-    except (AttributeError, TypeError):
-        statement = getattr(ticker, "quarterly_income_stmt", None)
+        import yfinance as yf
+    except ImportError as exc:
+        raise ImportError("yfinance is required for Yahoo quarterly fundamentals") from exc
+
+    ticker = None
+    statement = None
+    last_error = None
+    for attempt in range(1, MAX_RETRIES + 1):
+        try:
+            with _YAHOO_DOWNLOAD_SEMAPHORE:
+                _wait_for_yahoo_cooldown()
+                ticker = yf.Ticker(canonical)
+                try:
+                    statement = ticker.get_income_stmt(freq="quarterly")
+                except (AttributeError, TypeError):
+                    statement = getattr(ticker, "quarterly_income_stmt", None)
+            if isinstance(statement, pd.DataFrame) and not statement.empty:
+                break
+            raise ValueError(f"Yahoo has no quarterly income statement for {symbol}")
+        except Exception as exc:
+            last_error = exc
+            error_text = str(exc).lower()
+            is_auth = "401" in error_text or "unauthorized" in error_text or "invalid crumb" in error_text
+            is_rate = "429" in error_text or "too many requests" in error_text or "rate limited" in error_text
+            if attempt >= MAX_RETRIES or (is_auth and attempt >= 3):
+                break
+            delay = 30 * (2 ** (attempt - 1)) if is_auth or is_rate else RETRY_DELAY_SECONDS * (2 ** (attempt - 1))
+            if is_auth or is_rate:
+                _extend_yahoo_cooldown(delay)
+            else:
+                _time.sleep(delay)
     if not isinstance(statement, pd.DataFrame) or statement.empty:
-        raise ValueError(f"Yahoo has no quarterly income statement for {symbol}")
+        raise ValueError(f"Yahoo quarterly financials failed for {symbol} after retries: {last_error}")
 
     rows = {str(label).strip().casefold(): label for label in statement.index}
     def find_row(candidates):
@@ -226,24 +252,42 @@ def fetch_yahoo_quarterly_fundamentals(symbol: str) -> pd.DataFrame:
 
     # Only map unambiguous actual release dates; do not guess from fiscal period ends.
     out["reported_at"] = pd.NaT
-    try:
-        earnings = ticker.get_earnings_history()
-        if isinstance(earnings, pd.DataFrame) and not earnings.empty:
-            actual_col = next((c for c in earnings.columns if str(c).casefold() in
-                               {"epsactual", "reported eps", "eps actual"}), None)
-            if actual_col is not None:
-                dates = pd.DatetimeIndex(pd.to_datetime(earnings.index, errors="coerce", utc=True)).tz_convert(None).normalize()
-                actual = pd.to_numeric(earnings[actual_col], errors="coerce")
-                release_dates = sorted(set(dates[actual.notna() & ~dates.isna()]))
-                used = set()
-                for i, period_end in enumerate(out["period"]):
-                    upper = out["period"].iloc[i + 1] if i + 1 < len(out) else period_end + pd.Timedelta(days=120)
-                    matches = [d for d in release_dates if period_end.normalize() < d <= upper.normalize() and d not in used]
-                    if len(matches) == 1:
-                        out.loc[i, "reported_at"] = matches[0]
-                        used.add(matches[0])
-    except Exception:
-        pass
+    for attempt in range(1, 3):
+        try:
+            with _YAHOO_DOWNLOAD_SEMAPHORE:
+                _wait_for_yahoo_cooldown()
+                earnings = ticker.get_earnings_history()
+            if isinstance(earnings, pd.DataFrame) and not earnings.empty:
+                actual_col = next((c for c in earnings.columns if str(c).casefold() in
+                                   {"epsactual", "reported eps", "eps actual"}), None)
+                if actual_col is not None:
+                    dates = pd.DatetimeIndex(
+                        pd.to_datetime(earnings.index, errors="coerce", utc=True)
+                    ).tz_convert(None).normalize()
+                    actual = pd.to_numeric(earnings[actual_col], errors="coerce")
+                    release_dates = sorted(set(dates[actual.notna() & ~dates.isna()]))
+                    used = set()
+                    for i, period_end in enumerate(out["period"]):
+                        upper = out["period"].iloc[i + 1] if i + 1 < len(out) else period_end + pd.Timedelta(days=120)
+                        matches = [
+                            d for d in release_dates
+                            if period_end.normalize() < d <= upper.normalize() and d not in used
+                        ]
+                        if len(matches) == 1:
+                            out.loc[i, "reported_at"] = matches[0]
+                            used.add(matches[0])
+            break
+        except Exception as exc:
+            error_text = str(exc).lower()
+            is_auth = "401" in error_text or "unauthorized" in error_text or "invalid crumb" in error_text
+            is_rate = "429" in error_text or "too many requests" in error_text or "rate limited" in error_text
+            if attempt >= 2:
+                break
+            if is_auth or is_rate:
+                _extend_yahoo_cooldown(30)
+            else:
+                _time.sleep(RETRY_DELAY_SECONDS)
+
     with _FUNDAMENTALS_CACHE_LOCK:
         _FUNDAMENTALS_CACHE[canonical] = (now, out.copy())
     return out.copy()

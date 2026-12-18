@@ -89,7 +89,8 @@ def evaluate_stock(
     allow_completed_signal_confirmation: Optional[bool] = None,
     quarterly_fundamentals: Optional[pd.DataFrame] = None,
 ) -> Dict[str, Any]:
-    """Evaluate Stage 1, Stage 2, VCP, Pullback and market context independently."""
+    """Route Weinstein Stage 2 -> seven-rule Trend Template -> SEPA -> VCP or Pullback."""
+
     result = {
         "symbol": symbol,
         "stage": "UNKNOWN",
@@ -258,8 +259,8 @@ def evaluate_stock(
         result["stage"] = "WAITING"
 
     # Evaluate VCP and Pullback independently for every visible stock.
-    # Stage 2 remains the qualification prerequisite for activating an entry
-    # path, but a failed Stage 2 result must never suppress the diagnostics.
+    # They are separate entry paths; either one is sufficient after all
+    # upstream gates. Their diagnostics are still shown when an earlier gate fails.
     # Historical manual scans use completed daily candles, even when the
     # search is made after the exchange closes. Live monitors pass the actual
     # exchange session and therefore cannot confirm from a partial extended-
