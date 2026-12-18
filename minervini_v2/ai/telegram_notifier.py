@@ -37,7 +37,7 @@ def build_candidate_message(symbol: str, result: dict, audit: dict | None = None
         "اجتاز"
         if stage2.get("passed")
         else "لم يُشغّل لأن Weinstein لم يؤكد المرحلة الثانية"
-        if stage2.get("status") in {"NOT_REACHED", "SKIPPED"}
+        if stage2.get("status") in {"NOT_REACHED", "SKIPPED"} or not stage2
         else "بيانات غير كافية"
         if stage2.get("status") == "INSUFFICIENT_DATA"
         else "لم يجتز"

@@ -321,11 +321,14 @@ def audit_symbol(symbol: str, stock_df, scanner_result: dict) -> dict:
         audit["model"] = model
         audit["checked_at"] = datetime.now(timezone.utc).isoformat()
         audit["scope"] = [
-            "Stage 2",
+            "Minervini Trend Template",
             "VCP",
             "Pullback",
         ]
-        audit["not_independently_verified"] = ["Stage 1"]
+        audit["not_independently_verified"] = [
+            "Weinstein four-stage classification",
+            "SEPA quarterly fundamentals",
+        ]
         audit["status"] = audit.get("status", "UNABLE_TO_VERIFY")
 
         # Deterministic guardrails: flag a direct 7/7 mismatch even if the
@@ -346,8 +349,8 @@ def audit_symbol(symbol: str, stock_df, scanner_result: dict) -> dict:
                 audit.setdefault("discrepancies", []).append(
                     f"Trend Template score differs: scanner={expected_score}/7, Gemini={actual_score}/7."
                 )
-        # The pipeline still evaluates VCP and Pullback diagnostics when Stage 2
-        # fails; only activation of an entry candidate is gated by Stage 2.
+        # The pipeline evaluates VCP and Pullback diagnostics for every visible
+        # card; only activation of an entry candidate is gated by upstream stages.
         # Compare any diagnostic outputs that are actually present.
         expected_pass = bool(expected_trend_template.get("passed"))
         actual_pass = gemini_trend_template.get("passed")
@@ -379,7 +382,7 @@ def audit_symbol(symbol: str, stock_df, scanner_result: dict) -> dict:
         if mismatched_criteria:
             audit["status"] = "DISCREPANCY"
             audit.setdefault("discrepancies", []).append(
-                "Stage 2 criteria differ: " + ", ".join(mismatched_criteria)
+                "Trend Template criteria differ: " + ", ".join(mismatched_criteria)
             )
         elif (missing_criteria or invalid_criteria) and audit.get("status") == "MATCH":
             audit["status"] = "UNABLE_TO_VERIFY"
@@ -389,7 +392,7 @@ def audit_symbol(symbol: str, stock_df, scanner_result: dict) -> dict:
             if invalid_criteria:
                 details.append("non-boolean: " + ", ".join(invalid_criteria))
             audit.setdefault("discrepancies", []).append(
-                "Gemini did not return valid boolean values for every Stage 2 criterion (" 
+                "Gemini did not return valid boolean values for every Trend Template criterion (" 
                 + "; ".join(details) + ")."
             )
 
@@ -401,7 +404,8 @@ def audit_symbol(symbol: str, stock_df, scanner_result: dict) -> dict:
         )
         if actual_pullback.get("review_status") != "UNABLE_TO_VERIFY":
             for field in ("pullback_active", "resume_signal"):
-                # Pullback is evaluated only after the seven Stage 2 rules pass.
+                # Pullback diagnostics are evaluated for every visible card; an
+                # eligible setup still requires all upstream gates to pass.
                 if field not in expected_pullback:
                     continue
                 actual_value = actual_pullback.get(field)
