@@ -131,6 +131,33 @@ class FundamentalsGrowthTests(unittest.TestCase):
         self.assertEqual(result["total_criteria"], 2)
         self.assertNotIn("eps_revision_balance_last_30d_pct", result["conditions"])
 
+    def test_loss_to_profit_turnaround_uses_absolute_base_and_requires_100_percent(self):
+        data = self.data.copy()
+        data["eps"] = [-0.20, -0.15, -0.10, -0.08, -0.05, 0.02]
+        result = evaluate_fundamentals(
+            data,
+            as_of_date="2026-12-18",
+            min_eps_yoy_growth_pct=20,
+            min_sales_yoy_growth_pct=20,
+        )
+        metrics = result["metrics"]
+        self.assertTrue(metrics["eps_growth_is_turnaround"])
+        self.assertAlmostEqual(metrics["eps_yoy_growth_pct"], 140.0)
+        self.assertEqual(metrics["eps_growth_required_pct"], 100.0)
+        self.assertTrue(result["conditions"]["quarterly_eps_yoy_growth_meets_threshold"])
+
+    def test_negative_eps_without_a_profitable_turnaround_does_not_pass(self):
+        data = self.data.copy()
+        data["eps"] = [-0.20, -0.15, -0.10, -0.08, -0.05, -0.01]
+        result = evaluate_fundamentals(
+            data,
+            as_of_date="2026-12-18",
+            min_eps_yoy_growth_pct=20,
+            min_sales_yoy_growth_pct=20,
+        )
+        self.assertIsNone(result["metrics"]["eps_yoy_growth_pct"])
+        self.assertFalse(result["conditions"]["quarterly_eps_yoy_growth_meets_threshold"])
+
     def test_acceleration_is_reported_but_not_required_by_default(self):
         result = evaluate_fundamentals(
             self.data, as_of_date="2026-12-18",

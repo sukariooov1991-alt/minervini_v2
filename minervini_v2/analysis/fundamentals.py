@@ -30,6 +30,17 @@ def _series_trend_pp(values: list[float], observations: int) -> float | None:
     return float((window[-1] - window[0]) / (observations - 1))
 
 
+def _eps_yoy_growth(current: float, prior_year: float) -> float | None:
+    """Calculate EPS improvement without misreading a negative comparison base."""
+    if prior_year > 0:
+        return (current / prior_year - 1.0) * 100.0
+    if prior_year < 0 and current > 0:
+        return (current - prior_year) / abs(prior_year) * 100.0
+    # A zero base has no meaningful percentage growth; a still-negative
+    # current EPS is not a profitable turnaround for this screening gate.
+    return None
+
+
 def evaluate_fundamentals(
     quarterly_data: pd.DataFrame,
     *,
@@ -106,15 +117,21 @@ def evaluate_fundamentals(
         raise ValueError(f"latest quarterly report is stale or future-dated: {age} days")
     eps_base, sales_base = float(q["eps"].iloc[-5]), float(q["revenue"].iloc[-5])
     eps_now, sales_now = float(q["eps"].iloc[-1]), float(q["revenue"].iloc[-1])
-    eps_growth = (eps_now / eps_base - 1) * 100 if eps_base > 0 else None
+    eps_growth = _eps_yoy_growth(eps_now, eps_base)
+    eps_growth_is_turnaround = eps_base < 0 and eps_now > 0
+    eps_growth_required = (
+        max(float(min_eps_yoy_growth_pct), 100.0)
+        if eps_growth_is_turnaround else float(min_eps_yoy_growth_pct)
+    )
     sales_growth = (sales_now / sales_base - 1) * 100
     eps_accel = sales_accel = None
     if len(q) >= 6:
         prior_eps_base, prior_sales_base = float(q["eps"].iloc[-6]), float(q["revenue"].iloc[-6])
         prior_eps = float(q["eps"].iloc[-2])
         prior_sales = float(q["revenue"].iloc[-2])
-        if prior_eps_base > 0:
-            eps_accel = eps_growth - (prior_eps / prior_eps_base - 1) * 100 if eps_growth is not None else None
+        prior_eps_growth = _eps_yoy_growth(prior_eps, prior_eps_base)
+        if eps_growth is not None and prior_eps_growth is not None:
+            eps_accel = eps_growth - prior_eps_growth
         sales_accel = sales_growth - (prior_sales / prior_sales_base - 1) * 100
     def margin_pct(column: str, row_index: int) -> float | None:
         if column not in q.columns:
@@ -279,7 +296,11 @@ def evaluate_fundamentals(
     revenue_analyst_count_0q = analyst_value("get_revenue_estimate", "0q", "numberOfAnalysts")
 
     conditions = {
-        "quarterly_eps_yoy_growth_meets_threshold": eps_growth is not None and eps_growth >= float(min_eps_yoy_growth_pct),
+        "quarterly_eps_yoy_growth_meets_threshold": (
+            eps_growth is not None
+            and eps_now > 0
+            and eps_growth >= eps_growth_required
+        ),
         "quarterly_sales_yoy_growth_meets_threshold": sales_growth >= float(min_sales_yoy_growth_pct),
     }
     if require_acceleration:
@@ -298,6 +319,8 @@ def evaluate_fundamentals(
             "latest_report_date": latest_report.date().isoformat(),
             "latest_report_age_days": age,
             "eps_yoy_growth_pct": eps_growth,
+            "eps_growth_is_turnaround": eps_growth_is_turnaround,
+            "eps_growth_required_pct": eps_growth_required,
             "sales_yoy_growth_pct": sales_growth,
             "eps_growth_acceleration_pp": eps_accel,
             "sales_growth_acceleration_pp": sales_accel,
