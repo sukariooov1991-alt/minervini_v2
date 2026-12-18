@@ -1976,8 +1976,8 @@
         if (dailyAccumulation.largest_up_day_volume_multiple_of_prior_50_session_average != null) accumulationDetails.push(`أكبر حجم في يوم صاعد مقارنة بمتوسط 50 جلسة: ${dailyAccumulation.largest_up_day_volume_multiple_of_prior_50_session_average}×`);
         if (dailyAccumulation.demand_days_followed_by_heavier_down_volume_within_5_sessions != null) accumulationDetails.push(`أيام طلب أعقبها هبوط بحجم أكبر خلال 5 جلسات: ${dailyAccumulation.demand_days_followed_by_heavier_down_volume_within_5_sessions}`);
         setDetails(refs.accumulationDetails, accumulationDetails);
-        const accumulationAvailable = accumulation.weeks_analyzed != null || dailyAccumulation.sessions_analyzed != null;
-        const accumulationBadgeCls = `mini-badge ${accumulationAvailable ? "wait" : "wait"}`;
+        const accumulationAvailable = Number(accumulation.weeks_analyzed || 0) > 0 || Number(dailyAccumulation.sessions_analyzed || 0) > 0;
+        const accumulationBadgeCls = "mini-badge wait";
         const accumulationBadgeTxt = accumulationAvailable ? "دليل تشخيصي متاح" : "بيانات غير كافية";
         if (refs.cAccumulationBadge.className !== accumulationBadgeCls) refs.cAccumulationBadge.className = accumulationBadgeCls;
         if (refs.cAccumulationBadge.textContent !== accumulationBadgeTxt) refs.cAccumulationBadge.textContent = accumulationBadgeTxt;
