@@ -10,7 +10,7 @@ This document records what the current application implements, what is an operat
 
 ## Implemented technical qualification
 
-Qualification is routed in this order: (1) Weinstein weekly Stage 1–4 classification; only a uniquely confirmed Stage 2 advances, (2) the seven-condition Minervini Trend Template in minervini_v2/analysis/stage2.py, (3) quarterly SEPA EPS/revenue growth, then (4) either VCP or Pullback. Cards remain visible for every requested symbol, including failed and unavailable filters.
+Qualification is routed in this order: (1) Weinstein weekly Stage 1–4 classification; only a uniquely confirmed Stage 2 advances, (2) the seven-condition Minervini Trend Template in minervini_v2/analysis/trend_template.py, (3) quarterly SEPA EPS/revenue growth, then (4) either VCP or Pullback. Cards remain visible for every requested symbol, including failed and unavailable filters.
 
 1. Price above the 150-day and 200-day simple moving averages.
 2. 150-day SMA above 200-day SMA.
@@ -55,7 +55,7 @@ The current application calculates a technical stop preview, risk per share, rew
 
 ## Code paths
 
-- Qualification and orchestration: minervini_v2/analysis/weinstein.py, minervini_v2/analysis/stage2.py, minervini_v2/analysis/fundamentals.py, minervini_v2/analysis/pipeline.py
+- Qualification and orchestration: minervini_v2/analysis/weinstein.py, minervini_v2/analysis/trend_template.py, minervini_v2/analysis/fundamentals.py, minervini_v2/analysis/pipeline.py
 - Institutional accumulation diagnostics: minervini_v2/analysis/accumulation.py
 - VCP and Pullback: minervini_v2/analysis/vcp.py, minervini_v2/analysis/pullback.py
 - Trade plan and live recalculation: minervini_v2/analysis/trade_plan.py, minervini_v2/analysis/entry_alerts.py

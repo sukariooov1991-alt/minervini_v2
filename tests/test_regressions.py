@@ -15,7 +15,7 @@ from minervini_v2.analysis.accumulation import (
     analyze_institutional_accumulation,
     _completed_weekly_bars,
 )
-from minervini_v2.analysis.stage2 import analyze_stage2, _weekly_bars
+from minervini_v2.analysis.trend_template import analyze_trend_template, _weekly_bars
 from minervini_v2.data.longbridge_provider import LongbridgeLiveProvider
 from minervini_v2.data.yahoo_provider import _yahoo_symbol, fetch_yahoo, fetch_yahoo_quarterly_fundamentals
 from minervini_v2.scanner import MinerviniScanner, _card_status_label
@@ -413,11 +413,11 @@ class Stage2SourceAlignmentTests(unittest.TestCase):
 
     def test_trend_template_uses_30_percent_advance_not_25(self):
         frame = self.rising_history(periods=252)
-        at_25 = analyze_stage2(
+        at_25 = analyze_trend_template(
             frame, current_price=125.0, current_high=125.0,
             current_low=125.0, include_current_range=False,
         )
-        at_30 = analyze_stage2(
+        at_30 = analyze_trend_template(
             frame, current_price=130.0, current_high=130.0,
             current_low=130.0, include_current_range=False,
         )
@@ -433,7 +433,7 @@ class Stage2SourceAlignmentTests(unittest.TestCase):
     def test_live_moving_averages_include_current_price(self):
         frame = self.rising_history(periods=252)
         live_price = 200.0
-        result = analyze_stage2(
+        result = analyze_trend_template(
             frame, current_price=live_price, current_high=live_price,
             current_low=live_price, include_current_range=False,
         )
@@ -458,7 +458,7 @@ class Stage2SourceAlignmentTests(unittest.TestCase):
         frame = self.rising_history(periods=252)
         frame.iloc[0, frame.columns.get_loc("low")] = 90.0
         live_price = 200.0
-        result = analyze_stage2(
+        result = analyze_trend_template(
             frame, current_price=live_price, current_high=live_price,
             current_low=live_price, include_current_range=False,
         )
@@ -468,7 +468,7 @@ class Stage2SourceAlignmentTests(unittest.TestCase):
     def test_live_price_replaces_existing_completed_session_close(self):
         frame = self.rising_history(periods=252)
         live_price = 200.0
-        result = analyze_stage2(
+        result = analyze_trend_template(
             frame, current_price=live_price, current_high=live_price,
             current_low=live_price, include_current_range=False,
             live_bar_in_frame=True,
@@ -481,7 +481,7 @@ class Stage2SourceAlignmentTests(unittest.TestCase):
         self.assertTrue(result["metrics"]["live_bar_in_frame"])
 
     def test_four_to_five_month_ma200_rise_is_reported_as_non_gating_context(self):
-        result = analyze_stage2(self.rising_history(periods=350))
+        result = analyze_trend_template(self.rising_history(periods=350))
         self.assertEqual(result["metrics"]["ma200_preferred_slope_lookback_sessions"], 100)
         self.assertGreater(result["metrics"]["ma200_preferred_slope_pct"], 0)
         self.assertTrue(result["metrics"]["ma200_preferred_uptrend"])

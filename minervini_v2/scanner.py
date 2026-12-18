@@ -15,7 +15,7 @@ from minervini_v2.analysis import (
     evaluate_stock,
     create_live_monitor,
     calculate_entry_alert,
-    check_stage2,
+    check_trend_template,
 )
 from minervini_v2.analysis.entry_alerts import _merge_live_bar
 from minervini_v2.data import (
@@ -241,7 +241,7 @@ class _WaitingCandidateMonitor:
         initial_trend = initial_result.get("stage2")
         self.stage2 = dict(initial_trend) if initial_trend is not None else None
         if self.stage2 is None:
-            self.stage2 = check_stage2(self.base_df)
+            self.stage2 = check_trend_template(self.base_df)
         self.entry_monitor = None
         self.entry_monitor_kwargs = None
         self.daily_refresh_future = None
@@ -262,7 +262,7 @@ class _WaitingCandidateMonitor:
             self.confirmed_setup = self._confirmed_setup_snapshot(daily_result)
             daily_trend = daily_result.get("stage2")
             if daily_trend is None:
-                daily_trend = check_stage2(self.base_df)
+                daily_trend = check_trend_template(self.base_df)
             self.stage2 = dict(daily_trend) if daily_trend is not None else None
             self.data_quality = _data_quality_from_frame(self.base_df)
             logger.info(
@@ -405,7 +405,7 @@ class _WaitingCandidateMonitor:
             stage2_low = float(price)
             include_current_range = False
         try:
-            self.stage2 = check_stage2(
+            self.stage2 = check_trend_template(
                 stage2_history,
                 current_price=float(price),
                 current_high=stage2_high,

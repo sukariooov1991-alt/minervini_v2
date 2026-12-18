@@ -1,4 +1,4 @@
-"""Stage 2 qualification using the user-selected seven-rule Trend Template subset.
+"""Minervini Trend Template qualification using the user-selected seven-rule subset.
 
 The original book lists eight Trend Template rules; relative strength is
 intentionally excluded here at the user's request. Only the remaining seven
@@ -18,7 +18,7 @@ from minervini_v2.data.market_time import last_trading_day_of_week
 
 
 @dataclass(frozen=True)
-class Stage2Config:
+class TrendTemplateConfig:
     ma_short: int = 50
     ma_intermediate: int = 150
     ma_long: int = 200
@@ -40,12 +40,12 @@ class Stage2Config:
     trend_quality_weight: float = 5.0
 
 
-DEFAULT_CONFIG = Stage2Config()
+DEFAULT_CONFIG = TrendTemplateConfig()
 
 
-def _validate_config(config: Stage2Config) -> None:
-    if not isinstance(config, Stage2Config):
-        raise TypeError("config must be a Stage2Config")
+def _validate_config(config: TrendTemplateConfig) -> None:
+    if not isinstance(config, TrendTemplateConfig):
+        raise TypeError("config must be a TrendTemplateConfig")
     integer_fields = (
         "ma_short", "ma_intermediate", "ma_long", "minimum_daily_bars",
         "lookback_52w_days", "ma200_slope_lookback",
@@ -176,7 +176,7 @@ def _weekly_bars(data: pd.DataFrame, drop_last_week: bool = True) -> pd.DataFram
     return weekly
 
 
-def _weekly_structure(data: pd.DataFrame, config: Stage2Config) -> dict[str, Any]:
+def _weekly_structure(data: pd.DataFrame, config: TrendTemplateConfig) -> dict[str, Any]:
     if not config.weekly_structure_enabled:
         return {"available": False, "score": None, "passed": None, "reason": "disabled"}
     weekly = _weekly_bars(data, config.drop_last_week)
@@ -200,7 +200,7 @@ def _weekly_structure(data: pd.DataFrame, config: Stage2Config) -> dict[str, Any
     }
 
 
-def _volume_evidence(data: pd.DataFrame, config: Stage2Config) -> dict[str, Any]:
+def _volume_evidence(data: pd.DataFrame, config: TrendTemplateConfig) -> dict[str, Any]:
     weekly = _weekly_bars(data, config.drop_last_week)
     if len(weekly) < 3:
         return {"available": False, "score": None, "passed": None,
@@ -237,7 +237,7 @@ def _build_result(
     *, status: str, passed: bool, criteria: dict[str, bool | None],
     score: int | None, overall_score: float | None, metrics: dict[str, Any],
     component_scores: dict[str, float | None], score_details: dict[str, Any],
-    config: Stage2Config, reason: str, errors: list[str] | None = None,
+    config: TrendTemplateConfig, reason: str, errors: list[str] | None = None,
     methodology_notes: list[str] | None = None,
 ) -> dict[str, Any]:
     return {
@@ -253,8 +253,8 @@ def _build_result(
     }
 
 
-def analyze_stage2(
-    data: pd.DataFrame, config: Stage2Config = DEFAULT_CONFIG, *,
+def analyze_trend_template(
+    data: pd.DataFrame, config: TrendTemplateConfig = DEFAULT_CONFIG, *,
     current_price: float | None = None, current_high: float | None = None,
     current_low: float | None = None, include_current_range: bool = True,
     live_bar_in_frame: bool = False,
@@ -457,17 +457,17 @@ def analyze_stage2(
     )
 
 
-def check_stage2(
+def check_trend_template(
     df: pd.DataFrame, *,
     current_price: float | None = None,
     current_high: float | None = None,
     current_low: float | None = None,
     include_current_range: bool = True,
     live_bar_in_frame: bool = False,
-    config: Stage2Config = DEFAULT_CONFIG,
+    config: TrendTemplateConfig = DEFAULT_CONFIG,
 ) -> dict[str, Any]:
     """Evaluate Stage 2 using completed candles and optional live price inputs."""
-    return analyze_stage2(
+    return analyze_trend_template(
         df,
         config,
         current_price=current_price,
@@ -478,4 +478,4 @@ def check_stage2(
     )
 
 
-__all__ = ["Stage2Config", "DEFAULT_CONFIG", "analyze_stage2", "check_stage2"]
+__all__ = ["TrendTemplateConfig", "DEFAULT_CONFIG", "analyze_trend_template", "check_trend_template"]

@@ -2,8 +2,8 @@
 Minervini SEPA Analysis Package
 """
 
-from .stage2 import (
-    Stage2Config, DEFAULT_CONFIG, analyze_stage2, check_stage2,
+from .trend_template import (
+    TrendTemplateConfig, DEFAULT_CONFIG, analyze_trend_template, check_trend_template,
 )
 
 from .accumulation import analyze_institutional_accumulation
@@ -47,10 +47,10 @@ from .weinstein import (
 
 __all__ = [
     "analyze_institutional_accumulation",
-    "Stage2Config",
+    "TrendTemplateConfig",
     "DEFAULT_CONFIG",
-    "analyze_stage2",
-    "check_stage2",
+    "analyze_trend_template",
+    "check_trend_template",
     "analyze_vcp",
     "vcp_path_passed",
     "detect_pullback",

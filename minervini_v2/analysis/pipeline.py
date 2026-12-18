@@ -8,7 +8,7 @@ import time
 import pandas as pd
 
 from .accumulation import analyze_institutional_accumulation
-from .stage2 import check_stage2
+from .trend_template import check_trend_template
 from .vcp import analyze_vcp, vcp_path_passed
 from .pullback import detect_pullback, pullback_path_passed
 from .market_filter import check_market_regime
@@ -144,7 +144,7 @@ def evaluate_stock(
     # conditions are unchanged; relative strength remains deliberately absent.
     stage_started = time.perf_counter()
     if weinstein_stage2_passed:
-        stage2 = dict(stage2_override) if stage2_override is not None else check_stage2(stock_df)
+        stage2 = dict(stage2_override) if stage2_override is not None else check_trend_template(stock_df)
     else:
         stage2 = {
             "passed": False, "score": None, "total_criteria": 7,
