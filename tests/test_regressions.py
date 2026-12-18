@@ -67,6 +67,23 @@ class MarketSessionTests(unittest.TestCase):
 
 
 class MarketDiagnosticTests(unittest.TestCase):
+    def test_market_regime_rejects_invalid_index_ohlc_instead_of_scoring_it(self):
+        dates = pd.bdate_range("2025-01-02", periods=260)
+        close = np.linspace(100.0, 150.0, len(dates))
+        index_data = pd.DataFrame({
+            "open": close * 0.999,
+            "high": close * 1.01,
+            "low": close * 0.99,
+            "close": close,
+            "volume": np.full(len(close), 100_000.0),
+        }, index=dates)
+        index_data.iloc[100, index_data.columns.get_loc("high")] = 1.0
+        result = check_market_regime(index_data)
+        self.assertEqual(result["regime"], "UNKNOWN")
+        self.assertIsNone(result["market_favorable"])
+        self.assertIn("failed validation", result["reasons"][0])
+
+
     def test_insufficient_index_data_is_unknown_not_bearish(self):
         empty = pd.DataFrame(columns=["open", "high", "low", "close", "volume"])
         result = check_market_regime(empty)

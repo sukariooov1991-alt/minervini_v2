@@ -16,6 +16,8 @@ Implements the user's supplied reference:
 import numpy as np
 import pandas as pd
 
+from .ohlcv_validation import validate_daily_ohlcv
+
 
 def _prepare_df(df: pd.DataFrame) -> pd.DataFrame:
     out = df.copy()
