@@ -1,7 +1,8 @@
-"""SEPA quarterly earnings and sales growth evaluation.
+"""SEPA quarterly growth gate with supporting reported-financial diagnostics.
 
-Uses reported quarterly figures only. Thresholds are configurable screening
-defaults; they are not presented as universal numerical rules from Minervini.
+Only the latest-quarter EPS and revenue growth checks affect qualification.
+TTM/three-year growth, margins and earnings surprises are diagnostic metrics.
+Thresholds are configurable screening defaults, not universal numeric rules.
 """
 from __future__ import annotations
 
