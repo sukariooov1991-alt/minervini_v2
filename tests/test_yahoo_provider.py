@@ -32,6 +32,7 @@ class YahooRepairRegressionTests(unittest.TestCase):
             history_frame = self.history
 
         fake_yf = types.ModuleType("yfinance")
+        fake_yf.__path__ = []
         fake_yf.Ticker = lambda symbol: FakeTicker()
         fake_exceptions = types.ModuleType("yfinance.exceptions")
         fake_exceptions.YFRateLimitError = type("YFRateLimitError", (Exception,), {})
