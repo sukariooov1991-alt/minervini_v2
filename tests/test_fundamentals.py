@@ -59,7 +59,7 @@ class FundamentalsGrowthTests(unittest.TestCase):
         self.assertNotIn("ttm_eps_yoy_growth_pct", result["conditions"])
         self.assertNotIn("gross_margin_pct", result["conditions"])
 
-    def test_three_year_eps_and_sales_cagr_requires_twelve_quarters(self):
+    def test_three_year_eps_and_sales_cagr_requires_sixteen_quarters(self):
         periods = pd.to_datetime([
             "2022-09-30", "2022-12-31", "2023-03-31", "2023-06-30",
             "2023-09-30", "2023-12-31", "2024-03-31", "2024-06-30",
