@@ -17,7 +17,7 @@ from minervini_v2.analysis.accumulation import (
 )
 from minervini_v2.analysis.stage2 import analyze_stage2, _weekly_bars
 from minervini_v2.data.longbridge_provider import LongbridgeLiveProvider
-from minervini_v2.data.yahoo_provider import _yahoo_symbol, fetch_yahoo
+from minervini_v2.data.yahoo_provider import _yahoo_symbol, fetch_yahoo, fetch_yahoo_quarterly_fundamentals
 from minervini_v2.scanner import MinerviniScanner
 from minervini_v2.data.market_time import ET, session_for_time
 
@@ -154,6 +154,59 @@ class ProviderIntegrationContractTests(unittest.TestCase):
         self.assertEqual(attempts["count"], 3)
         self.assertEqual(ticker_factory.call_args_list[-1].args[0], "BRK-B")
         self.assertEqual(float(result["Close"].iloc[-1]), 100.5)
+
+    def test_quarterly_fundamentals_401_retries_with_normalized_share_class(self):
+        periods = pd.to_datetime([
+            "2025-06-30", "2025-09-30", "2025-12-31",
+            "2026-03-31", "2026-06-30",
+        ])
+        statement = pd.DataFrame(
+            {
+                periods[0]: [100.0, 1.0],
+                periods[1]: [105.0, 1.1],
+                periods[2]: [110.0, 1.2],
+                periods[3]: [115.0, 1.3],
+                periods[4]: [120.0, 1.4],
+            },
+            index=["Total Revenue", "Diluted EPS"],
+        )
+        earnings = pd.DataFrame(
+            {"epsActual": [1.0, 1.1, 1.2, 1.3, 1.4]},
+            index=pd.to_datetime([
+                "2025-08-05", "2025-11-05", "2026-02-05",
+                "2026-05-05", "2026-08-05",
+            ]),
+        )
+        attempts = {"count": 0}
+
+        class FakeTicker:
+            def __init__(self, symbol):
+                self.symbol = symbol
+
+            def get_income_stmt(self, freq="quarterly"):
+                attempts["count"] += 1
+                if attempts["count"] == 1:
+                    raise ValueError("HTTP 401 Invalid Crumb")
+                return statement
+
+            def get_earnings_history(self):
+                return earnings
+
+        from minervini_v2.data import yahoo_provider
+
+        with yahoo_provider._FUNDAMENTALS_CACHE_LOCK:
+            yahoo_provider._FUNDAMENTALS_CACHE.pop("BRK-B", None)
+        with (
+            patch("yfinance.Ticker", side_effect=FakeTicker) as ticker_factory,
+            patch("minervini_v2.data.yahoo_provider._wait_for_yahoo_cooldown"),
+            patch("minervini_v2.data.yahoo_provider._extend_yahoo_cooldown"),
+            patch("minervini_v2.data.yahoo_provider.time.sleep"),
+        ):
+            result = fetch_yahoo_quarterly_fundamentals("BRK.B")
+
+        self.assertEqual(attempts["count"], 2)
+        self.assertEqual(ticker_factory.call_args_list[-1].args[0], "BRK-B")
+        self.assertEqual(result["reported_at"].iloc[-1], pd.Timestamp("2026-08-05"))
 
     def test_yahoo_429_uses_shared_cooldown_before_retry(self):
         sample = pd.DataFrame(
