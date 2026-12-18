@@ -871,8 +871,8 @@ def create_handler(state: ScannerAppState) -> Callable[..., SimpleHTTPRequestHan
                             "SERVER_LONGBRIDGE_AUTO_MONITOR_BEGIN | symbol=%s | stage=%s | weinstein_stage=%s | trend_template_passed=%s | trend_template_score=%s/7",
                             canonical, result.get("stage"),
                             (result.get("weinstein") or {}).get("stage"),
-                            (result.get("stage2") or {}).get("passed"),
-                            (result.get("stage2") or {}).get("score"),
+                            (result.get("trend_template") or {}).get("passed"),
+                            (result.get("trend_template") or {}).get("score"),
                         )
                         try:
                             subscribed = state.scanner.start_live_monitoring(canonical, subscribe=True)

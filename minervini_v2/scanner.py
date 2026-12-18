@@ -84,8 +84,8 @@ def _card_status_label(
     if is_ready:
         return "جاهز للمراقبة — دون سعر حي"
     if stage == "WEINSTEIN_NOT_STAGE2":
-        return "لم يجتز Weinstein Stage 2"
-    if stage == "STAGE2_FAILED":
+        return "لم يجتز Weinstein Trend Template"
+    if stage == "TREND_TEMPLATE_FAILED":
         return "لم يجتز Trend Template"
     if stage == "FUNDAMENTALS_UNAVAILABLE":
         return "تعذر التحقق من بيانات الأساسيات"
@@ -195,7 +195,7 @@ def _restore_confirmed_setup_for_monitoring(
             result["stage"] = "WAITING"
             current_stage = "WAITING"
 
-    if current_stage not in {"WAITING", "STAGE2_FAILED"}:
+    if current_stage not in {"WAITING", "TREND_TEMPLATE_FAILED"}:
         return False
 
     path = confirmed_setup.get("setup_path")
@@ -262,10 +262,10 @@ class _WaitingCandidateMonitor:
         self.fundamentals_future = None
         self.fundamentals_retry_after = 0.0
         self.fundamentals_error = None
-        initial_trend = initial_result.get("stage2")
-        self.stage2 = dict(initial_trend) if initial_trend is not None else None
-        if self.stage2 is None:
-            self.stage2 = check_trend_template(self.base_df)
+        initial_trend = initial_result.get("trend_template")
+        self.trend_template = dict(initial_trend) if initial_trend is not None else None
+        if self.trend_template is None:
+            self.trend_template = check_trend_template(self.base_df)
         self.entry_monitor = None
         self.entry_monitor_kwargs = None
         self.daily_refresh_future = None
@@ -317,15 +317,15 @@ class _WaitingCandidateMonitor:
                 allow_fundamentals_fetch=False,
             )
             self.confirmed_setup = self._confirmed_setup_snapshot(daily_result)
-            daily_trend = daily_result.get("stage2")
+            daily_trend = daily_result.get("trend_template")
             if daily_trend is None:
                 daily_trend = check_trend_template(self.base_df)
-            self.stage2 = dict(daily_trend) if daily_trend is not None else None
+            self.trend_template = dict(daily_trend) if daily_trend is not None else None
             self.data_quality = _data_quality_from_frame(self.base_df)
             logger.info(
-                "LIVE_MONITOR_DAILY_FILTERS_REFRESHED | symbol=%s | stage2=%s",
+                "LIVE_MONITOR_DAILY_FILTERS_REFRESHED | symbol=%s | trend_template=%s",
                 self.symbol,
-                (self.stage2 or {}).get("score_text"),
+                (self.trend_template or {}).get("score_text"),
             )
         except Exception:
             logger.exception(
@@ -431,42 +431,42 @@ class _WaitingCandidateMonitor:
         high_value = max(float(high), float(price), open_value)
         low_value = min(float(low), float(price), open_value)
 
-        # Stage 2 price-dependent rules follow every live price update, but
+        # Trend Template price-dependent rules follow every live price update, but
         # its 52-week high/low must remain based on regular-session daily
         # candles. Longbridge extended-session ranges are not interchangeable
         # with a completed daily candle. Keep today's completed Yahoo bar in
         # history outside regular hours; only use live high/low during REGULAR.
-        stage2_history = self.base_df
+        trend_template_history = self.base_df
         live_bar_in_frame = False
         if (
-            not stage2_history.empty
-            and stage2_history.index[-1].date() == session_date.date()
+            not trend_template_history.empty
+            and trend_template_history.index[-1].date() == session_date.date()
         ):
             if market_session == "REGULAR":
                 # A current regular-session Yahoo row is partial; replace it
                 # with the live bar and its live range.
-                stage2_history = stage2_history.iloc[:-1]
+                trend_template_history = trend_template_history.iloc[:-1]
             else:
                 # After-hours Yahoo history may already contain today's
                 # completed regular candle. Replace its close with the live
                 # quote without counting the session twice.
                 live_bar_in_frame = True
         if market_session == "REGULAR":
-            stage2_high = high_value
-            stage2_low = low_value
+            trend_template_high = high_value
+            trend_template_low = low_value
             include_current_range = True
         else:
             # Extended-hours prices update the live price/SMA tests, while
             # the completed regular-session high/low remain the 52-week range.
-            stage2_high = float(price)
-            stage2_low = float(price)
+            trend_template_high = float(price)
+            trend_template_low = float(price)
             include_current_range = False
         try:
-            self.stage2 = check_trend_template(
-                stage2_history,
+            self.trend_template = check_trend_template(
+                trend_template_history,
                 current_price=float(price),
-                current_high=stage2_high,
-                current_low=stage2_low,
+                current_high=trend_template_high,
+                current_low=trend_template_low,
                 include_current_range=include_current_range,
                 live_bar_in_frame=live_bar_in_frame,
             )
@@ -494,7 +494,7 @@ class _WaitingCandidateMonitor:
             stock_df=combined,
             index_df=self.scanner.index_df,
             breadth_pct=self.scanner.breadth_pct,
-            stage2_override=self.stage2,
+            trend_template_override=self.trend_template,
             market_session=market_session,
             completed_history_df=self.base_df,
             allow_completed_signal_confirmation=False,
@@ -689,7 +689,7 @@ class MinerviniScanner:
         elif isinstance(alert_or_result, dict):
             if "stage" in alert_or_result:
                 # The waiting monitor returns the complete re-evaluated
-                # pipeline result on every quote. Merge it so live Stage 2,
+                # pipeline result on every quote. Merge it so live Trend Template,
                 # Trend Template, VCP/Pullback, and setup-path changes reach
                 # the card instead of updating only the quote fields.
                 result.update(alert_or_result)
@@ -821,7 +821,7 @@ class MinerviniScanner:
                 "symbol": canonical,
                 "stage": "ANALYSIS_ERROR",
                 "setup_path": None,
-                "stage2": None,
+                "trend_template": None,
                 "vcp": None,
                 "pullback": None,
                 "market_filter": dict(self.market_status),
@@ -832,16 +832,16 @@ class MinerviniScanner:
         result["data_quality"] = _data_quality_from_frame(stock_df)
         self.results[canonical] = result
         self._record_card_order(canonical)
-        stage2_result = result.get("stage2") or {}
+        trend_template_result = result.get("trend_template") or {}
         vcp = result.get("vcp") or {}
         pullback = result.get("pullback") or {}
         logger.info(
-            "SCAN_SYMBOL_ANALYSIS_RESULT | symbol=%s | stage=%s | setup_path=%s | stage2_passed=%s | stage2_score=%s | vcp_state=%s | vcp_passed=%s | pullback_active=%s | reason=%s | price=%s | bars=%d | elapsed_seconds=%.3f",
-            canonical, result.get("stage"), result.get("setup_path"), stage2_result.get("passed"), stage2_result.get("score", stage2_result.get("score_text")),
+            "SCAN_SYMBOL_ANALYSIS_RESULT | symbol=%s | stage=%s | setup_path=%s | trend_template_passed=%s | trend_template_score=%s | vcp_state=%s | vcp_passed=%s | pullback_active=%s | reason=%s | price=%s | bars=%d | elapsed_seconds=%.3f",
+            canonical, result.get("stage"), result.get("setup_path"), trend_template_result.get("passed"), trend_template_result.get("score", trend_template_result.get("score_text")),
             vcp.get("pattern_state"), vcp.get("passed"), pullback.get("pullback_active"), result.get("reason"),
-            (stage2_result.get("metrics") or {}).get("price"), len(stock_df), time.perf_counter() - started_at,
+            (trend_template_result.get("metrics") or {}).get("price"), len(stock_df), time.perf_counter() - started_at,
         )
-        logger.info("SCAN_SYMBOL_ANALYSIS_DETAILS | symbol=%s | stage2=%s | vcp=%s | pullback=%s | market_filter=%s", canonical, repr(stage2_result)[:1800], repr(vcp)[:1800], repr(pullback)[:1800], repr(result.get("market_filter"))[:800])
+        logger.info("SCAN_SYMBOL_ANALYSIS_DETAILS | symbol=%s | trend_template=%s | vcp=%s | pullback=%s | market_filter=%s", canonical, repr(trend_template_result)[:1800], repr(vcp)[:1800], repr(pullback)[:1800], repr(result.get("market_filter"))[:800])
         if self.on_result is not None:
             try:
                 self.on_result(canonical, result)
@@ -892,7 +892,7 @@ class MinerviniScanner:
                 "symbol": canonical,
                 "stage": "DATA_ERROR",
                 "setup_path": None,
-                "stage2": None,
+                "trend_template": None,
                 "vcp": None,
                 "pullback": None,
                 "market_filter": dict(self.market_status),
@@ -1091,7 +1091,7 @@ class MinerviniScanner:
                 "status_label": "خطأ في البيانات",
                 "ready_title": "تعذر إكمال التحليل",
                 "ready_subtitle": item.get("reason") or "تعذر جلب البيانات أو تحليلها.",
-                "stage2_ok": False,
+                "trend_template_ok": False,
                 "vcp_ok": False,
                 "pullback_ok": False,
                 "weinstein_evaluated": False,
@@ -1111,7 +1111,7 @@ class MinerviniScanner:
             }
         # Card visibility is independent of qualification. A manually searched
         # symbol remains visible for diagnostics and receives live quote updates
-        # even when Stage 1, Stage 2, or Trend Template conditions fail.
+        # even when Stage 1, Trend Template, or Trend Template conditions fail.
         if not include_waiting and stage != "READY_FOR_LIVE_MONITORING":
             return None
 
@@ -1124,7 +1124,7 @@ class MinerviniScanner:
         latest_alert_price_is_live = bool(
             latest_alert.get("price_is_live", latest_alert.get("last_price") is not None)
         )
-        stage2 = item.get("stage2") or {}
+        trend_template = item.get("trend_template") or {}
         weinstein = item.get("weinstein") or {}
         vcp = item.get("vcp") or {}
         pullback = item.get("pullback") or {}
@@ -1154,8 +1154,8 @@ class MinerviniScanner:
                     if volume is None:
                         volume = reference_volume
 
-        if price is None and not latest_alert and (stage2.get("metrics") or {}).get("price") is not None:
-            price = float((stage2.get("metrics") or {})["price"])
+        if price is None and not latest_alert and (trend_template.get("metrics") or {}).get("price") is not None:
+            price = float((trend_template.get("metrics") or {})["price"])
 
         alert_preview = item.get("entry_preview")
         entry_kwargs = _build_entry_kwargs(item)
@@ -1184,7 +1184,7 @@ class MinerviniScanner:
         retained_setup_path = item.get("retained_setup_path")
         setup_gates_passed = bool(
             item.get("weinstein_gate_passed")
-            and stage2.get("passed") is True
+            and trend_template.get("passed") is True
             and (item.get("fundamentals") or {}).get("passed") is True
         )
         candidate_paths = {
@@ -1259,7 +1259,7 @@ class MinerviniScanner:
             "confirmed": bool(is_ready),
             "diagnostic_only": bool(
                 item.get("diagnostic_only")
-                or stage in {"WEINSTEIN_NOT_STAGE2", "STAGE2_FAILED", "FUNDAMENTALS_FAILED", "FUNDAMENTALS_UNAVAILABLE"}
+                or stage in {"WEINSTEIN_NOT_STAGE2", "TREND_TEMPLATE_FAILED", "FUNDAMENTALS_FAILED", "FUNDAMENTALS_UNAVAILABLE"}
             ),
             "status_label": _card_status_label(
                 stage, is_ready, live_monitor_created,
@@ -1275,23 +1275,23 @@ class MinerviniScanner:
             "live_monitor_error": item.get("live_monitor_error"),
             "institutional_accumulation": (
                 item.get("institutional_accumulation")
-                or stage2.get("institutional_accumulation")
+                or trend_template.get("institutional_accumulation")
                 or {}
             ),
-            "stage2_status": stage2.get("status"),
-            "stage2_ok": stage2.get("passed") is True,
-            "stage2_evaluated": (stage2.get("score") is not None or stage2.get("status") == "INSUFFICIENT_DATA"),
-            "stage2_label": (
-                "مرحلة الصعود مؤكدة ✓" if stage2.get("passed") is True
-                else "لم يتم التشغيل — Weinstein Stage 2 غير مؤكد" if stage2.get("status") == "SKIPPED_WEINSTEIN_GATE"
-                else "بيانات غير كافية لتصنيف Trend Template" if stage2.get("status") == "INSUFFICIENT_DATA"
+            "trend_template_status": trend_template.get("status"),
+            "trend_template_ok": trend_template.get("passed") is True,
+            "trend_template_evaluated": (trend_template.get("score") is not None or trend_template.get("status") == "INSUFFICIENT_DATA"),
+            "trend_template_label": (
+                "مرحلة الصعود مؤكدة ✓" if trend_template.get("passed") is True
+                else "لم يتم التشغيل — Weinstein Trend Template غير مؤكد" if trend_template.get("status") == "SKIPPED_WEINSTEIN_GATE"
+                else "بيانات غير كافية لتصنيف Trend Template" if trend_template.get("status") == "INSUFFICIENT_DATA"
                 else "شروط Trend Template السبعة غير مكتملة"
             ),
-            "stage2_reason": stage2.get("reason"),
-            "stage2_conditions": stage2.get("conditions") or {},
-            "stage2_metrics": stage2.get("metrics") or {},
-            "stage2_proxy_thresholds": stage2.get("proxy_thresholds") or {},
-            "stage2_transition_evidence": stage2.get("metrics") or {},
+            "trend_template_reason": trend_template.get("reason"),
+            "trend_template_conditions": trend_template.get("conditions") or {},
+            "trend_template_metrics": trend_template.get("metrics") or {},
+            "trend_template_proxy_thresholds": trend_template.get("proxy_thresholds") or {},
+            "trend_template_transition_evidence": trend_template.get("metrics") or {},
             "vcp_ok": vcp_ok,
             "vcp_evaluated": item.get("vcp") is not None,
             "vcp_label": (
@@ -1342,7 +1342,7 @@ class MinerviniScanner:
             "ready_title": (
                 "جاهز للمراقبة اللحظية" if is_ready
                 else "نتيجة تشخيصية — غير مؤهل حالياً"
-                if stage == "STAGE2_FAILED"
+                if stage == "TREND_TEMPLATE_FAILED"
                 else "التحليل مستمر"
             ),
             "ready_subtitle": (

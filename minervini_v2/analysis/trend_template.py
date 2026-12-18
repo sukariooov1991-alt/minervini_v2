@@ -259,7 +259,7 @@ def analyze_trend_template(
     current_low: float | None = None, include_current_range: bool = True,
     live_bar_in_frame: bool = False,
 ) -> dict[str, Any]:
-    """Evaluate the seven mandatory Stage 2 conditions and optional evidence."""
+    """Evaluate the seven mandatory Trend Template conditions and optional evidence."""
     _validate_config(config)
     if not isinstance(include_current_range, bool) or not isinstance(live_bar_in_frame, bool):
         raise ValueError("include_current_range and live_bar_in_frame must be booleans")
@@ -409,9 +409,9 @@ def analyze_trend_template(
     available = [(key, value, weights[key]) for key, value in components.items() if value is not None and weights[key] > 0]
     denominator = sum(weight for _, _, weight in available)
     overall_score = sum(value * weight for _, value, weight in available) / denominator if denominator else None
-    reason = "All seven mandatory Stage 2 conditions passed." if passed else f"Stage 2 failed: {7 - passed_count} of the seven mandatory conditions did not pass."
+    reason = "All seven mandatory Trend Template conditions passed." if passed else f"Trend Template failed: {7 - passed_count} of the seven mandatory conditions did not pass."
     notes = [
-        "The user-selected seven Trend Template conditions are the only mandatory Stage 2 gate; the book's relative-strength rule is intentionally excluded.",
+        "The user-selected seven Trend Template conditions are the only mandatory Trend Template gate; the book's relative-strength rule is intentionally excluded.",
         "No relative-strength rating, benchmark, or market-index comparison is used.",
         "MA200 must rise strictly versus 21 trading sessions earlier; a flat or falling MA200 fails.",
         "A 100-session MA200 slope is reported as preferred 4–5 month context only and is not a qualification condition.",
@@ -423,7 +423,7 @@ def analyze_trend_template(
         "The weighted overall_score is a project ranking aid, not an official Minervini score; score is the count of passed core rules out of seven.",
     ]
     return _build_result(
-        status="STAGE2_CONFIRMED" if passed else "STAGE2_NOT_CONFIRMED",
+        status="TREND_TEMPLATE_CONFIRMED" if passed else "TREND_TEMPLATE_NOT_CONFIRMED",
         passed=passed, criteria=criteria, score=passed_count,
         overall_score=overall_score,
         metrics={
@@ -466,7 +466,7 @@ def check_trend_template(
     live_bar_in_frame: bool = False,
     config: TrendTemplateConfig = DEFAULT_CONFIG,
 ) -> dict[str, Any]:
-    """Evaluate Stage 2 using completed candles and optional live price inputs."""
+    """Evaluate Trend Template using completed candles and optional live price inputs."""
     return analyze_trend_template(
         df,
         config,

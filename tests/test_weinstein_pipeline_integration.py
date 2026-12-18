@@ -9,7 +9,7 @@ from minervini_v2.analysis.pipeline import evaluate_stock
 
 
 class WeinsteinPipelineIntegrationTests(unittest.TestCase):
-    def test_weinstein_is_reported_when_minervini_stage2_fails(self):
+    def test_weinstein_is_reported_when_minervini_trend_template_fails(self):
         dates = pd.bdate_range("2025-01-01", periods=260)
         close = np.linspace(40.0, 55.0, len(dates))
         frame = pd.DataFrame(
@@ -22,7 +22,7 @@ class WeinsteinPipelineIntegrationTests(unittest.TestCase):
             },
             index=dates,
         )
-        stage2 = {
+        trend_template = {
             "passed": False,
             "score": 3,
             "total_criteria": 7,
@@ -38,7 +38,7 @@ class WeinsteinPipelineIntegrationTests(unittest.TestCase):
             "stage_results": {"STAGE_3": {"is_stage": True, "score": 70}},
         }
         with (
-            patch("minervini_v2.analysis.pipeline.check_trend_template", return_value=stage2) as trend_template,
+            patch("minervini_v2.analysis.pipeline.check_trend_template", return_value=trend_template) as trend_template,
             patch("minervini_v2.analysis.pipeline.analyze_weinstein_stages", return_value=weinstein),
             patch("minervini_v2.analysis.pipeline.analyze_institutional_accumulation", return_value={"qualification_role": "diagnostic_only"}),
             patch("minervini_v2.analysis.pipeline.analyze_vcp", return_value={"is_vcp": False}),
@@ -55,7 +55,7 @@ class WeinsteinPipelineIntegrationTests(unittest.TestCase):
         self.assertEqual(result["stage"], "WEINSTEIN_NOT_STAGE2")
         self.assertEqual(result["weinstein"]["stage"], "STAGE_3")
         self.assertFalse(result["weinstein_gate_passed"])
-        self.assertEqual(result["stage2"]["status"], "SKIPPED_WEINSTEIN_GATE")
+        self.assertEqual(result["trend_template"]["status"], "SKIPPED_WEINSTEIN_GATE")
         self.assertEqual(result["fundamentals"]["status"], "NOT_REACHED")
         trend_template.assert_not_called()
         self.assertTrue(result["diagnostic_only"])
