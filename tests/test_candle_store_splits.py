@@ -23,7 +23,10 @@ class CandleStoreSplitRefreshTests(unittest.TestCase):
         expected = date(2026, 12, 18)
         incremental = existing.tail(3).copy()
         incremental.attrs["stock_splits"] = [{"date": "2026-12-17", "ratio": 4.0}]
-        refreshed = existing.tail(5).copy()
+        refreshed = existing.copy()
+        for column in ("open", "high", "low", "close"):
+            refreshed[column] = refreshed[column] / 4.0
+        refreshed["volume"] = refreshed["volume"] * 4.0
         refreshed.attrs["stock_splits"] = []
         with tempfile.TemporaryDirectory() as store:
             with (
@@ -37,7 +40,8 @@ class CandleStoreSplitRefreshTests(unittest.TestCase):
             ):
                 result = _sync_symbol_unlocked("TEST", store_dir=store)
         self.assertEqual([call.kwargs["period"] for call in fetch.call_args_list], ["1mo", "3y"])
-        self.assertEqual(len(result), 5)
+        self.assertEqual(len(result), 300)
+        self.assertAlmostEqual(float(result["close"].iloc[0]), 25.0)
 
     def test_incremental_fetch_without_split_does_not_force_full_refresh(self):
         dates = pd.bdate_range("2025-01-02", periods=300)
