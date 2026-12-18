@@ -26,7 +26,7 @@ class WeinsteinCardVisibilityTests(unittest.TestCase):
             "weinstein": {
                 "stage": "UNAVAILABLE", "label": "بيانات أسبوعية غير كافية",
                 "available": False, "is_confirmed": False,
-                "qualification_role": "diagnostic_only", "stage_results": {},
+                "qualification_role": "qualification_gate", "stage_results": {},
             },
             "vcp": {"is_vcp": False, "pattern_state": "NO_VCP_DETECTED", "conditions": {}},
             "pullback": {"pullback_active": False, "resume_signal": False},

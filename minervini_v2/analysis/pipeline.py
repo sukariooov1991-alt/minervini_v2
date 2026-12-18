@@ -123,7 +123,7 @@ def evaluate_stock(
             "label": "بيانات Weinstein غير متاحة",
             "available": False,
             "is_confirmed": False,
-            "qualification_role": "diagnostic_only",
+            "qualification_role": "qualification_gate",
             "stage_results": {},
             "reason": str(exc),
             "error": str(exc),
