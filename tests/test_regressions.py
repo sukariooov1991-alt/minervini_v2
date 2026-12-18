@@ -155,6 +155,55 @@ class ProviderIntegrationContractTests(unittest.TestCase):
         self.assertEqual(ticker_factory.call_args_list[-1].args[0], "BRK-B")
         self.assertEqual(float(result["Close"].iloc[-1]), 100.5)
 
+    def test_quarterly_fundamentals_maps_margins_and_eps_surprises(self):
+        periods = pd.to_datetime([
+            "2025-06-30", "2025-09-30", "2025-12-31",
+            "2026-03-31", "2026-06-30",
+        ])
+        statement = pd.DataFrame(
+            {
+                periods[0]: [100.0, 1.0, 40.0, 10.0, 7.0],
+                periods[1]: [105.0, 1.1, 42.0, 11.0, 8.0],
+                periods[2]: [110.0, 1.2, 44.0, 12.0, 9.0],
+                periods[3]: [115.0, 1.3, 50.0, 14.0, 10.0],
+                periods[4]: [120.0, 1.4, 55.0, 15.0, 11.0],
+            },
+            index=["Total Revenue", "Diluted EPS", "Gross Profit", "Operating Income", "Net Income"],
+        )
+        earnings = pd.DataFrame(
+            {"epsActual": [1.0, 1.1, 1.2, 1.3, 1.4],
+             "epsEstimate": [0.95, 1.12, 1.15, 1.25, 1.30]},
+            index=pd.to_datetime([
+                "2025-08-05", "2025-11-05", "2026-02-05",
+                "2026-05-05", "2026-08-05",
+            ]),
+        )
+
+        class FakeTicker:
+            def __init__(self, symbol):
+                self.symbol = symbol
+
+            def get_income_stmt(self, freq="quarterly"):
+                return statement
+
+            def get_earnings_history(self):
+                return earnings
+
+        from minervini_v2.data import yahoo_provider
+
+        with yahoo_provider._FUNDAMENTALS_CACHE_LOCK:
+            yahoo_provider._FUNDAMENTALS_CACHE.pop("TEST", None)
+        with (
+            patch("yfinance.Ticker", side_effect=FakeTicker),
+            patch("minervini_v2.data.yahoo_provider._wait_for_yahoo_cooldown"),
+        ):
+            result = fetch_yahoo_quarterly_fundamentals("TEST")
+
+        self.assertAlmostEqual(float(result["gross_profit"].iloc[-1]), 55.0)
+        surprises = result.attrs["earnings_surprises"]
+        self.assertEqual(len(surprises), 5)
+        self.assertAlmostEqual(float(surprises["surprise_pct"].iloc[-1]), (1.4 / 1.3 - 1) * 100)
+
     def test_quarterly_fundamentals_401_retries_with_normalized_share_class(self):
         periods = pd.to_datetime([
             "2025-06-30", "2025-09-30", "2025-12-31",
