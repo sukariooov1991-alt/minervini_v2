@@ -24,7 +24,7 @@ def _normalize_dt_index(index: pd.Index) -> pd.DatetimeIndex:
     return pd.DatetimeIndex(dt_idx.normalize())
 
 
-def _validate_ohlcv(df: pd.DataFrame) -> pd.DataFrame:
+def _validate_ohlcv(df: pd.DataFrame, *, strict: bool = False) -> pd.DataFrame:
     invalid = (
         (df["open"] <= 0)
         | (df["high"] <= 0)
@@ -38,6 +38,11 @@ def _validate_ohlcv(df: pd.DataFrame) -> pd.DataFrame:
         | (df["open"] < df["low"])
     )
 
+    if strict and invalid.any():
+        raise ValueError(
+            f"Provider returned {int(invalid.sum())} invalid OHLCV row(s); "
+            "refusing to silently change the indicator history."
+        )
     return df[~invalid]
 
 
@@ -57,15 +62,19 @@ def normalize_ohlcv(df: pd.DataFrame) -> pd.DataFrame:
 
     if "date" in out.columns:
         out["date"] = pd.to_datetime(out["date"], errors="coerce")
-        out = out.dropna(subset=["date"]).set_index("date")
+        if out["date"].isna().any():
+            raise ValueError("Provider returned invalid daily candle dates.")
+        out = out.set_index("date")
     else:
         out.index = pd.to_datetime(out.index, errors="coerce")
-        out = out[out.index.notna()]
+        if out.index.isna().any():
+            raise ValueError("Provider returned invalid daily candle timestamps.")
 
     out.index = _normalize_dt_index(out.index)
     out.index.name = "date"
-    out = out[out.index.notna()]
     out = out.sort_index()
+    if out.index.has_duplicates:
+        raise ValueError("Provider returned multiple daily bars for the same session.")
 
     missing = [
         column
@@ -80,25 +89,17 @@ def normalize_ohlcv(df: pd.DataFrame) -> pd.DataFrame:
         )
 
     for column in REQUIRED_COLUMNS:
+        if out[column].map(lambda value: isinstance(value, bool)).any():
+            raise ValueError(f"Provider returned boolean values in {column}.")
         out[column] = pd.to_numeric(out[column], errors="coerce")
 
-    out = out.dropna(subset=list(REQUIRED_COLUMNS))
-    finite_mask = pd.Series(True, index=out.index)
-    for column in REQUIRED_COLUMNS:
-        finite_mask &= out[column].map(
-            lambda value: pd.notna(value) and abs(float(value)) != float("inf")
-        )
-    out = out[finite_mask]
+    if out[list(REQUIRED_COLUMNS)].isna().any().any():
+        raise ValueError("Provider returned missing or non-numeric OHLCV values.")
+    values = out[list(REQUIRED_COLUMNS)].to_numpy(dtype=float)
+    if not pd.notna(values).all() or not __import__("numpy").isfinite(values).all():
+        raise ValueError("Provider returned non-finite OHLCV values.")
 
-    if out.empty:
-        raise ValueError("DataFrame is empty after normalization.")
-
-    out = _validate_ohlcv(out)
-
-    if out.empty:
-        raise ValueError("DataFrame is empty after OHLCV validation.")
-
-    out = out[~out.index.duplicated(keep="last")]
+    out = _validate_ohlcv(out, strict=True)
 
     return out[list(REQUIRED_COLUMNS)]
 
