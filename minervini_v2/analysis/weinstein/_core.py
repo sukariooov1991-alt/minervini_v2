@@ -14,7 +14,7 @@ import math
 
 import numpy as np
 
-from ..ohlcv_validation import validate_daily_index
+from ..ohlcv_validation import validate_daily_ohlcv
 import pandas as pd
 
 from minervini_v2.data.market_time import last_trading_day_of_week, now_et
@@ -48,33 +48,10 @@ def _validate_threshold(value: float) -> float:
 
 
 def _normalise_daily(data: pd.DataFrame) -> pd.DataFrame:
-    if not isinstance(data, pd.DataFrame):
-        raise TypeError("daily_data must be a pandas DataFrame")
-    if not isinstance(data.index, pd.DatetimeIndex):
-        raise ValueError("daily_data must have a DatetimeIndex")
-    names = {str(column).strip().lower(): column for column in data.columns}
-    required = ("open", "high", "low", "close", "volume")
-    missing = [name for name in required if name not in names]
-    if missing:
-        raise ValueError(f"Missing required OHLCV columns: {missing}")
-
-    frame = data[[names[name] for name in required]].copy()
+    """Normalize daily OHLCV strictly; invalid bars must not be silently dropped."""
+    frame = validate_daily_ohlcv(data, min_rows=2)
     frame.columns = ["Open", "High", "Low", "Close", "Volume"]
-    frame.index = validate_daily_index(frame.index)
-    frame = frame.sort_index()
-    for column in frame.columns:
-        frame[column] = pd.to_numeric(frame[column], errors="coerce")
-    frame = frame.replace([np.inf, -np.inf], np.nan).dropna()
-    if frame.empty:
-        raise ValueError("No valid OHLCV rows")
-    prices = frame[["Open", "High", "Low", "Close"]]
-    valid = (
-        (prices > 0).all(axis=1)
-        & (frame["Volume"] >= 0)
-        & (frame["High"] >= prices[["Open", "Low", "Close"]].max(axis=1))
-        & (frame["Low"] <= prices[["Open", "High", "Close"]].min(axis=1))
-    )
-    return frame.loc[valid]
+    return frame
 
 
 def _weekly_bars(daily: pd.DataFrame, market_session: str | None) -> pd.DataFrame:

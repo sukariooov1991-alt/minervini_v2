@@ -46,6 +46,12 @@ class DailyOhlcvValidationTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Invalid OHLC relationship"):
             validate_daily_ohlcv(invalid)
 
+    def test_rejects_invalid_ohlc_instead_of_silently_dropping_it(self):
+        source = self.frame.copy()
+        source.iloc[10, source.columns.get_loc("high")] = 1.0
+        with self.assertRaisesRegex(ValueError, "Invalid OHLC relationship"):
+            validate_daily_ohlcv(source)
+
     def test_rejects_boolean_values(self):
         invalid = self.frame.copy()
         invalid["volume"] = invalid["volume"].astype(object)

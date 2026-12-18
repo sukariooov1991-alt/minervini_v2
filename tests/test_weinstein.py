@@ -25,6 +25,20 @@ def daily_frame(weeks=90, trend=0.006):
 
 
 class WeinsteinStageFilterTests(unittest.TestCase):
+    def test_weinstein_rejects_invalid_ohlc_instead_of_silently_dropping_it(self):
+        dates = pd.bdate_range("2023-01-02", periods=300)
+        close = np.linspace(40.0, 100.0, len(dates))
+        frame = pd.DataFrame({
+            "open": close * 0.999,
+            "high": close * 1.01,
+            "low": close * 0.99,
+            "close": close,
+            "volume": np.full(len(close), 100_000.0),
+        }, index=dates)
+        frame.iloc[150, frame.columns.get_loc("high")] = 1.0
+        with self.assertRaisesRegex(ValueError, "Invalid OHLC relationship"):
+            analyze_weinstein_stages(frame, market_session="CLOSED")
+
     def test_weinstein_rejects_intraday_bars_instead_of_collapsing_to_daily(self):
         dates = pd.bdate_range("2023-01-02", periods=300)
         intraday_index = pd.DatetimeIndex([

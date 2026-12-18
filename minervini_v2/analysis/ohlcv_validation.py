@@ -32,9 +32,16 @@ def validate_daily_index(index: pd.DatetimeIndex) -> pd.DatetimeIndex:
     return session_dates
 
 
-def validate_daily_ohlcv(data: pd.DataFrame, *, min_rows: int = 1) -> pd.DataFrame:
+def validate_daily_ohlcv(
+    data: pd.DataFrame, *, min_rows: int = 1, ohlc_tolerance: float = 0.0
+) -> pd.DataFrame:
     if isinstance(min_rows, bool) or not isinstance(min_rows, (int, np.integer)) or min_rows < 1:
         raise ValueError("min_rows must be a positive integer")
+    if isinstance(ohlc_tolerance, (bool, np.bool_)) or not isinstance(
+        ohlc_tolerance, (int, float, np.integer, np.floating)
+    ) or not np.isfinite(ohlc_tolerance) or ohlc_tolerance < 0:
+        raise ValueError("ohlc_tolerance must be a finite non-negative number")
+    tolerance = float(ohlc_tolerance)
     if not isinstance(data, pd.DataFrame) or data.empty:
         raise ValueError("daily OHLCV data must be a non-empty DataFrame")
     if isinstance(data.columns, pd.MultiIndex) or data.columns.has_duplicates:
@@ -62,8 +69,8 @@ def validate_daily_ohlcv(data: pd.DataFrame, *, min_rows: int = 1) -> pd.DataFra
     if (frame["volume"] < 0).any():
         raise ValueError("Volume must be non-negative")
     if (
-        (frame["high"] < frame[["open", "close", "low"]].max(axis=1))
-        | (frame["low"] > frame[["open", "close", "high"]].min(axis=1))
+        (frame["high"] + tolerance < frame[["open", "close", "low"]].max(axis=1))
+        | (frame["low"] - tolerance > frame[["open", "close", "high"]].min(axis=1))
     ).any():
         raise ValueError("Invalid OHLC relationship")
     if len(frame) < min_rows:

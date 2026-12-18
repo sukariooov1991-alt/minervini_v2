@@ -15,6 +15,7 @@ import numpy as np
 import pandas as pd
 
 from minervini_v2.data.market_time import last_trading_day_of_week
+from .ohlcv_validation import validate_daily_ohlcv
 from .ohlcv_validation import validate_daily_index
 
 
@@ -98,47 +99,12 @@ def _validate_config(config: TrendTemplateConfig) -> None:
 
 
 def _normalize_ohlcv(data: pd.DataFrame, ohlc_validation_tolerance: float = 1e-9) -> pd.DataFrame:
-    if not isinstance(data, pd.DataFrame):
-        raise TypeError("data must be a pandas DataFrame")
-    if not isinstance(data.index, pd.DatetimeIndex):
-        raise ValueError("data must have a DatetimeIndex")
-    if data.empty:
-        raise ValueError("data is empty")
-    names: dict[str, Any] = {}
-    for column in data.columns:
-        key = str(column).strip().lower().replace(" ", "_")
-        if key in names:
-            raise ValueError(f"Duplicate normalized column name: {key}")
-        names[key] = column
-    required = ("open", "high", "low", "close", "volume")
-    missing = [name for name in required if name not in names]
-    if missing:
-        raise ValueError(f"Missing required OHLCV columns: {missing}")
-    frame = data[[names[name] for name in required]].copy()
-    frame.columns = list(required)
-    index = pd.to_datetime(frame.index, errors="coerce")
-    if not isinstance(index, pd.DatetimeIndex):
-        raise ValueError("data index must be a DatetimeIndex")
-    frame.index = validate_daily_index(index)
-    frame = frame.sort_index()
-    for column in required:
-        frame[column] = pd.to_numeric(frame[column], errors="coerce")
-    frame = frame.dropna(subset=list(required))
-    if not np.isfinite(frame[list(required)].to_numpy(dtype=float)).all():
-        raise ValueError("OHLCV values must be finite")
-    prices = frame[["open", "high", "low", "close"]]
-    if (prices <= 0).any().any() or (frame["volume"] < 0).any():
-        raise ValueError("OHLC prices must be positive and volume non-negative")
-    tol = float(ohlc_validation_tolerance)
-    invalid = (
-        (frame["high"] + tol < frame[["open", "close", "low"]].max(axis=1))
-        | (frame["low"] - tol > frame[["open", "close", "high"]].min(axis=1))
+    """Normalize and strictly validate one completed daily OHLCV bar per session."""
+    return validate_daily_ohlcv(
+        data,
+        min_rows=1,
+        ohlc_tolerance=ohlc_validation_tolerance,
     )
-    if invalid.any():
-        raise ValueError("Invalid OHLC relationship")
-    if frame.empty:
-        raise ValueError("No valid OHLCV rows remain")
-    return frame
 
 
 def _finite_float(value: Any, name: str) -> float:
