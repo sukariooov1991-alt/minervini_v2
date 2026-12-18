@@ -3,7 +3,7 @@ import unittest
 import numpy as np
 import pandas as pd
 
-from minervini_v2.analysis.entry_alerts import calculate_entry_alert
+from minervini_v2.analysis.entry_alerts import LiveEntryAlertMonitor, calculate_entry_alert
 from minervini_v2.analysis.trade_plan import generate_trade_plan
 
 
@@ -21,7 +21,7 @@ def make_history(periods=70):
         index=dates,
     )
 
-
+class EntryPlanRegressionTests(unittest.TestCase):
     def test_later_exchange_open_replaces_initial_price_fallback(self):
         dates = pd.bdate_range("2026-01-02", periods=60)
         close = np.linspace(40.0, 60.0, len(dates))
@@ -45,7 +45,7 @@ def make_history(periods=70):
         )
         self.assertEqual(float(second.iloc[-1]["open"]), 98.5)
 
-class EntryPlanRegressionTests(unittest.TestCase):
+
     def test_confirmed_pullback_entry_and_stop_do_not_drift_with_new_daily_bar(self):
         history = make_history()
         first = generate_trade_plan(
