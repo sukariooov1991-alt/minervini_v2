@@ -17,9 +17,30 @@ from minervini_v2.analysis.accumulation import (
 )
 from minervini_v2.analysis.trend_template import analyze_trend_template, _weekly_bars
 from minervini_v2.data.longbridge_provider import LongbridgeLiveProvider
+from minervini_v2.server import _origin_is_allowed
 from minervini_v2.data.yahoo_provider import _yahoo_symbol, fetch_yahoo, fetch_yahoo_quarterly_fundamentals
 from minervini_v2.scanner import MinerviniScanner, _card_status_label
 from minervini_v2.data.market_time import ET, session_for_time
+
+
+class WebSocketOriginGuardTests(unittest.TestCase):
+    def test_same_host_websocket_origin_is_allowed(self):
+        handler = SimpleNamespace(headers={
+            "Origin": "https://scanner.example.com",
+            "Host": "scanner.example.com",
+        })
+        self.assertTrue(_origin_is_allowed(handler))
+
+    def test_cross_host_websocket_origin_is_rejected(self):
+        handler = SimpleNamespace(headers={
+            "Origin": "https://attacker.example",
+            "Host": "scanner.example.com",
+        })
+        self.assertFalse(_origin_is_allowed(handler))
+
+    def test_non_browser_websocket_without_origin_remains_supported(self):
+        handler = SimpleNamespace(headers={"Host": "scanner.example.com"})
+        self.assertTrue(_origin_is_allowed(handler))
 
 
 class FakeQuoteContext:

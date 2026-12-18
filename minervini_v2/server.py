@@ -826,6 +826,11 @@ def create_handler(state: ScannerAppState) -> Callable[..., SimpleHTTPRequestHan
                 return
             path = self.path.split("?", 1)[0]
             if path == "/ws":
+                # Browsers send Origin on WebSocket handshakes. Unlike fetch,
+                # WebSocket is not protected by the same-origin read policy.
+                if not _origin_is_allowed(self):
+                    self.send_error(HTTPStatus.FORBIDDEN, "WebSocket origin is not allowed")
+                    return
                 upgrade = (self.headers.get("Upgrade") or "").lower()
                 if upgrade == "websocket":
                     _handle_ws_upgrade(self, state)
