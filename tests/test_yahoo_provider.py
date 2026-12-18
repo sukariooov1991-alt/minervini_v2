@@ -42,7 +42,7 @@ class YahooRepairRegressionTests(unittest.TestCase):
         self.assertEqual(len(result), 2)
         self.assertTrue(calls[0]["repair"])
         self.assertFalse(calls[0]["auto_adjust"])
-        self.assertFalse(calls[0]["actions"])
+        self.assertTrue(calls[0]["actions"])
 
     def _run_retry_case(self, error_text, failures_before_success, expected_calls):
         calls = []

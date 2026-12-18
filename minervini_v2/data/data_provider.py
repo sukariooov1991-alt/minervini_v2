@@ -111,7 +111,9 @@ def normalize_ohlcv(df: pd.DataFrame) -> pd.DataFrame:
 
     out = _validate_ohlcv(out, strict=True)
 
-    return out[list(REQUIRED_COLUMNS)]
+    normalized = out[list(REQUIRED_COLUMNS)].copy()
+    normalized.attrs["stock_splits"] = split_events
+    return normalized
 
 
 def fetch_ohlcv(

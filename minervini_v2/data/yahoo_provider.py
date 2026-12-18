@@ -38,7 +38,7 @@ def _flatten_yahoo_columns(df: pd.DataFrame, requested_symbol: str) -> pd.DataFr
             out = out.xs(requested, axis=1, level=level, drop_level=True)
             break
     if isinstance(out.columns, pd.MultiIndex):
-        canonical = {"OPEN", "HIGH", "LOW", "CLOSE", "VOLUME", "ADJ CLOSE"}
+        canonical = {"OPEN", "HIGH", "LOW", "CLOSE", "VOLUME", "ADJ CLOSE", "STOCK SPLITS"}
         best_level = max(
             range(out.columns.nlevels),
             key=lambda level: len(canonical.intersection(
@@ -111,7 +111,7 @@ def fetch_yahoo(
                     "period": period,
                     "interval": interval,
                     "auto_adjust": auto_adjust,
-                    "actions": False,
+                    "actions": True,
                     "prepost": False,
                     "timeout": 20,
                     "raise_errors": True,

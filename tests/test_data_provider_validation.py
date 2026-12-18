@@ -34,6 +34,15 @@ class ProviderNormalizationValidationTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "multiple daily bars"):
             normalize_ohlcv(duplicate)
 
+    def test_stock_split_actions_are_preserved_for_cache_refresh_decisions(self):
+        split_frame = self.frame.copy()
+        split_frame["Stock Splits"] = [0.0, 0.0, 4.0, 0.0, 0.0]
+        result = normalize_ohlcv(split_frame)
+        self.assertEqual(
+            result.attrs["stock_splits"],
+            [{"date": str(split_frame.index[2].date()), "ratio": 4.0}],
+        )
+
     def test_non_trading_weekend_session_is_rejected(self):
         weekend = self.frame.copy()
         weekend.index = pd.bdate_range("2026-01-02", periods=5)

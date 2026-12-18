@@ -272,6 +272,25 @@ def _sync_symbol_unlocked(
         fresh = _completed_only(fresh)
         if fresh.empty:
             raise ValueError(f"No completed daily candles returned for {symbol!r}")
+        split_events = fresh.attrs.get("stock_splits") or []
+        if fetch_period != "3y" and split_events:
+            # Yahoo's split-adjusted prices change the entire pre-split history.
+            # A short incremental merge would mix old and new price bases.
+            cache_needs_repair = True
+            logger.warning(
+                "CANDLE_SPLIT_DETECTED_FULL_REFRESH | symbol=%s | events=%s",
+                symbol, split_events,
+            )
+            fetch_period = "3y"
+            fresh = fetch_ohlcv(
+                symbol,
+                period=fetch_period,
+                interval="1d",
+                auto_adjust=False,
+            )
+            fresh = _completed_only(fresh)
+            if fresh.empty:
+                raise ValueError(f"No completed daily candles returned for {symbol!r} after split refresh")
         logger.info("CANDLE_YAHOO_FETCH_SUCCESS | symbol=%s | rows=%d | latest=%s | period=%s", symbol, len(fresh), fresh.index.max(), fetch_period)
     except Exception as exc:
         logger.exception("CANDLE_YAHOO_FETCH_FAILED | symbol=%s | period=%s | error=%s", symbol, fetch_period, exc)
