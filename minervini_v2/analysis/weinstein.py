@@ -288,10 +288,6 @@ def analyze_weinstein_stages(daily_data: pd.DataFrame, *,
                 "metrics": {}, "reason": str(exc), "error": str(exc),
             }
     candidates = [name for name, report in reports.items() if report.get("is_stage")]
-    ranked = sorted(
-        ((name, report.get("score") or 0) for name, report in reports.items()),
-        key=lambda item: item[1], reverse=True,
-    )
     if len(candidates) == 1:
         label, confirmed = candidates[0], True
     else:
