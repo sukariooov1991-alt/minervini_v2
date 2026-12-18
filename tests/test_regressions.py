@@ -87,7 +87,11 @@ class MarketDiagnosticTests(unittest.TestCase):
             },
             index=dates,
         )
-        result = evaluate_stock("SMOKE", frame, index_df=None)
+        with patch(
+            "minervini_v2.analysis.pipeline.fetch_yahoo_quarterly_fundamentals",
+            side_effect=ValueError("mock quarterly fundamentals unavailable"),
+        ):
+            result = evaluate_stock("SMOKE", frame, index_df=None)
         self.assertIsNone(result["market_filter"]["market_favorable"])
         self.assertFalse(result["market_warning"])
 
@@ -420,6 +424,7 @@ class PipelineSetupConfirmationTests(unittest.TestCase):
                 "is_confirmed": True, "stage_results": {},
             }),
             patch("minervini_v2.analysis.pipeline.check_stage2", return_value=stage2),
+            patch("minervini_v2.analysis.pipeline.fetch_yahoo_quarterly_fundamentals", return_value=pd.DataFrame()),
             patch("minervini_v2.analysis.pipeline.evaluate_fundamentals", return_value={
                 "available": True, "passed": True, "score": 100,
                 "conditions": {"eps": True, "sales": True}, "metrics": {},

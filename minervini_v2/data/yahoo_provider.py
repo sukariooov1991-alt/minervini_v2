@@ -222,6 +222,8 @@ def fetch_yahoo_quarterly_fundamentals(symbol: str) -> pd.DataFrame:
             error_text = str(exc).lower()
             is_auth = "401" in error_text or "unauthorized" in error_text or "invalid crumb" in error_text
             is_rate = "429" in error_text or "too many requests" in error_text or "rate limited" in error_text
+            if "no quarterly income statement" in error_text:
+                break
             if attempt >= MAX_RETRIES or (is_auth and attempt >= 3):
                 break
             delay = 30 * (2 ** (attempt - 1)) if is_auth or is_rate else RETRY_DELAY_SECONDS * (2 ** (attempt - 1))
