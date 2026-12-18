@@ -56,6 +56,11 @@ def build_candidate_message(symbol: str, result: dict, audit: dict | None = None
     trend_template_score = trend_template.get("score_text")
     if not trend_template_score:
         trend_template_score = f"{trend_template['score']}/7" if trend_template.get("score") is not None else "غير متاح"
+    pullback_state = (
+        "نشط" if pullback.get("pullback_active") is True
+        else "غير نشط" if pullback.get("pullback_active") is False
+        else "غير متاح"
+    )
     lines = [
         headline,
         f"الرمز: {symbol}",
@@ -65,13 +70,13 @@ def build_candidate_message(symbol: str, result: dict, audit: dict | None = None
         f"Minervini Trend Template: {trend_template_label} ({trend_template_score})",
         f"SEPA Fundamentals: {fundamentals_label}",
         f"VCP: {vcp.get('pattern_state', 'غير متاح')}",
-        f"Pullback: {'نشط' if pullback.get('pullback_active') else 'غير نشط'}",
+        f"Pullback: {pullback_state}",
         f"مراجعة Gemini: {audit_status}",
     ]
     if audit.get("scope"):
         lines.append(
             "نطاق Gemini: تمت مراجعة شروط Trend Template وVCP وPullback؛ "
-            "المرحلة الأولى سياق فقط ولم تتم مراجعتها مستقلاً."
+            "تصنيف Weinstein والأساسيات SEPA لم تتم مراجعتهما مستقلاً."
         )
     discrepancies = audit.get("discrepancies") or []
     if discrepancies:
