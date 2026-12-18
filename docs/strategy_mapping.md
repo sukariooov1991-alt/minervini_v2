@@ -53,15 +53,6 @@ The current application calculates a technical stop preview, risk per share, rew
 - VCP and Pullback are independent setup paths after Weinstein Stage 2, the seven-condition Trend Template, and SEPA fundamentals; either path is sufficient.
 - Do not add a threshold merely because it appears in a secondary screener or a third-party implementation. Distinguish source rules from application approximations.
 
-## Bulk scan interface
-
-- `POST /api/scan` accepts a JSON `symbols` array (up to 1000 unique symbols) and runs it in a background worker.
-- `POST /api/scan/stop` requests a stop after the currently downloading/analyzing symbol finishes.
-- `GET /api/status` includes the current scan state; WebSocket clients receive `scan_progress` updates.
-- The dashboard stores the pasted symbol list locally and shows current symbol, completed/total count, success/error totals, progress, and final/stopped messages.
-- Longbridge allows up to 500 simultaneous quote subscriptions. If the active subscription capacity is exhausted, cards remain visible and show the subscription error instead of disappearing.
-- The repository does not currently contain the earlier 493-symbol universe file; the dashboard accepts a pasted symbol list until that source is restored.
-
 ## Code paths
 
 - Qualification and orchestration: minervini_v2/analysis/weinstein.py, minervini_v2/analysis/stage2.py, minervini_v2/analysis/fundamentals.py, minervini_v2/analysis/pipeline.py
