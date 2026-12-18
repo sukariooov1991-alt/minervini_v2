@@ -41,6 +41,7 @@ class DailyOhlcvValidationTests(unittest.TestCase):
 
     def test_rejects_boolean_values(self):
         invalid = self.frame.copy()
+        invalid["volume"] = invalid["volume"].astype(object)
         invalid.iloc[-1, invalid.columns.get_loc("volume")] = True
         with self.assertRaisesRegex(ValueError, "booleans"):
             validate_daily_ohlcv(invalid)

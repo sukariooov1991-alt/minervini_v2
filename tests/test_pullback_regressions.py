@@ -33,7 +33,7 @@ def make_pullback_frame():
 
 class PullbackResumeRegressions(unittest.TestCase):
     def test_live_candidate_is_not_a_completed_resume_signal(self):
-        result = detect_pullback(make_pullback_frame(), allow_resume=False)
+        result = detect_pullback(make_pullback_frame(), allow_resume=False, proximity_pct=3.0)
         self.assertTrue(result.pullback_active)
         self.assertTrue(result.resume_candidate)
         self.assertFalse(result.resume_signal)
