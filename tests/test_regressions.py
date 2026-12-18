@@ -610,6 +610,23 @@ class DashboardStage2LabelTests(unittest.TestCase):
         self.assertIn('"2_ma150_above_ma200"', dashboard)
 
 
+    def test_trend_template_rejects_multiple_intraday_bars_per_session(self):
+        dates = pd.bdate_range("2025-01-02", periods=252)
+        intraday_index = pd.DatetimeIndex([
+            timestamp + pd.Timedelta(hours=hour)
+            for timestamp in dates for hour in (10, 15)
+        ])
+        close = np.linspace(40.0, 100.0, len(intraday_index))
+        frame = pd.DataFrame({
+            "open": close * 0.999,
+            "high": close * 1.01,
+            "low": close * 0.99,
+            "close": close,
+            "volume": np.full(len(close), 100_000.0),
+        }, index=intraday_index)
+        with self.assertRaisesRegex(ValueError, "multiple bars"):
+            check_trend_template(frame)
+
 class VCPVolumeContractionTests(unittest.TestCase):
     def test_intermediate_volume_rebound_is_diagnostic_not_a_hard_gate(self):
         dates = pd.bdate_range(end="2026-12-11", periods=90)

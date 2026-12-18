@@ -29,14 +29,11 @@ class DailyOhlcvValidationTests(unittest.TestCase):
         source.index = pd.date_range("2026-01-02", periods=len(source), freq="5min")
         with self.assertRaisesRegex(ValueError, "Daily OHLCV data expected"):
             validate_daily_ohlcv(source)
-        duplicate_sessions = self.frame.copy()
-        duplicate_sessions.index = pd.DatetimeIndex([
-            timestamp + pd.Timedelta(hours=8) for timestamp in duplicate_sessions.index
-        ])
-        duplicate_sessions.index = duplicate_sessions.index.insert(
-            1, duplicate_sessions.index[0] + pd.Timedelta(hours=2)
-        )
-        duplicate_sessions = pd.concat([duplicate_sessions.iloc[:1], duplicate_sessions])
+        daily = self.frame.copy()
+        daily.index = daily.index + pd.Timedelta(hours=8)
+        extra = daily.iloc[[0]].copy()
+        extra.index = extra.index + pd.Timedelta(hours=2)
+        duplicate_sessions = pd.concat([daily.iloc[:1], extra, daily.iloc[1:]])
         with self.assertRaisesRegex(ValueError, "multiple bars"):
             validate_daily_ohlcv(duplicate_sessions)
 

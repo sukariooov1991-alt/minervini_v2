@@ -60,10 +60,8 @@ def _normalise_daily(data: pd.DataFrame) -> pd.DataFrame:
 
     frame = data[[names[name] for name in required]].copy()
     frame.columns = ["Open", "High", "Low", "Close", "Volume"]
-    if frame.index.tz is not None:
-        frame.index = frame.index.tz_convert("America/New_York").tz_localize(None)
-    frame = frame[~frame.index.isna()]
-    frame = frame[~frame.index.duplicated(keep="last")].sort_index()
+    frame.index = validate_daily_index(frame.index)
+    frame = frame.sort_index()
     for column in frame.columns:
         frame[column] = pd.to_numeric(frame[column], errors="coerce")
     frame = frame.replace([np.inf, -np.inf], np.nan).dropna()
