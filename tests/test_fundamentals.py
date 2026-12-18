@@ -55,6 +55,7 @@ class FundamentalsGrowthTests(unittest.TestCase):
         self.assertIsNotNone(result["metrics"]["ttm_eps_yoy_growth_pct"])
         self.assertIsNotNone(result["metrics"]["gross_margin_pct"])
         self.assertEqual(result["metrics"]["positive_eps_surprises_last_4q"], 3)
+        self.assertEqual(result["metrics"]["eps_surprises_available_last_4q"], 4)
         self.assertNotIn("ttm_eps_yoy_growth_pct", result["conditions"])
         self.assertNotIn("gross_margin_pct", result["conditions"])
 

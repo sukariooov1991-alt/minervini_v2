@@ -1969,7 +1969,7 @@
         if (fundamentals.gross_margin_yoy_change_pp != null) fundamentalsDetails.push(`تغير الهامش الإجمالي سنوياً: ${Number(fundamentals.gross_margin_yoy_change_pp).toFixed(1)} نقطة مئوية`);
         if (fundamentals.operating_margin_yoy_change_pp != null) fundamentalsDetails.push(`تغير هامش التشغيل سنوياً: ${Number(fundamentals.operating_margin_yoy_change_pp).toFixed(1)} نقطة مئوية`);
         if (fundamentals.net_margin_yoy_change_pp != null) fundamentalsDetails.push(`تغير هامش صافي الربح سنوياً: ${Number(fundamentals.net_margin_yoy_change_pp).toFixed(1)} نقطة مئوية`);
-        if (fundamentals.positive_eps_surprises_last_4q != null) fundamentalsDetails.push(`مفاجآت EPS الإيجابية في آخر 4 تقارير: ${fundamentals.positive_eps_surprises_last_4q}/4`);
+        if (fundamentals.positive_eps_surprises_last_4q != null) fundamentalsDetails.push(`مفاجآت EPS الإيجابية في آخر 4 تقارير: ${fundamentals.positive_eps_surprises_last_4q}/${fundamentals.eps_surprises_available_last_4q}`);
         if (fundamentals.average_eps_surprise_pct_last_4q != null) fundamentalsDetails.push(`متوسط مفاجأة EPS في آخر 4 تقارير: ${Number(fundamentals.average_eps_surprise_pct_last_4q).toFixed(1)}%`);
         setDetails(refs.fundamentalsDetails, fundamentalsDetails);
 

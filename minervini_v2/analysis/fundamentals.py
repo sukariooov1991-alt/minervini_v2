@@ -133,7 +133,7 @@ def evaluate_fundamentals(
             ttm_sales_growth = (current_ttm_sales / prior_ttm_sales - 1.0) * 100.0
 
     surprises = quarterly_data.attrs.get("earnings_surprises")
-    positive_surprises = average_surprise = None
+    positive_surprises = average_surprise = surprise_count = None
     if isinstance(surprises, pd.DataFrame) and {"reported_at", "surprise_pct"}.issubset(surprises.columns):
         recent_surprises = surprises.copy()
         recent_surprises["reported_at"] = pd.to_datetime(
@@ -144,8 +144,12 @@ def evaluate_fundamentals(
         )
         recent_surprises = recent_surprises.dropna(
             subset=["reported_at", "surprise_pct"]
-        ).sort_values("reported_at").tail(4)
+        )
+        recent_surprises = recent_surprises[
+            recent_surprises["reported_at"] <= reference
+        ].sort_values("reported_at").tail(4)
         if not recent_surprises.empty:
+            surprise_count = int(len(recent_surprises))
             positive_surprises = int((recent_surprises["surprise_pct"] > 0).sum())
             average_surprise = float(recent_surprises["surprise_pct"].mean())
 
@@ -179,6 +183,7 @@ def evaluate_fundamentals(
             "net_margin_pct": net_margin,
             **margin_yoy_changes,
             "positive_eps_surprises_last_4q": positive_surprises,
+            "eps_surprises_available_last_4q": surprise_count,
             "average_eps_surprise_pct_last_4q": average_surprise,
             "min_eps_yoy_growth_pct": float(min_eps_yoy_growth_pct),
             "min_sales_yoy_growth_pct": float(min_sales_yoy_growth_pct),
