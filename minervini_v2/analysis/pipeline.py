@@ -87,6 +87,7 @@ def evaluate_stock(
     completed_history_df: Optional[pd.DataFrame] = None,
     allow_completed_signal_confirmation: Optional[bool] = None,
     quarterly_fundamentals: Optional[pd.DataFrame] = None,
+    allow_fundamentals_fetch: bool = True,
 ) -> Dict[str, Any]:
     """Route Weinstein Stage 2 -> seven-rule Trend Template -> SEPA -> VCP or Pullback."""
 
@@ -202,6 +203,11 @@ def evaluate_stock(
         try:
             quarterly = quarterly_fundamentals
             if quarterly is None:
+                if not allow_fundamentals_fetch:
+                    raise RuntimeError(
+                        "Quarterly fundamentals are not loaded in the live path; "
+                        "a background refresh is required."
+                    )
                 quarterly = fetch_yahoo_quarterly_fundamentals(symbol)
             fundamentals = evaluate_fundamentals(quarterly)
         except Exception as exc:

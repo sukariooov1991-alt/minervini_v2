@@ -186,6 +186,17 @@ _FUNDAMENTALS_CACHE_LOCK = threading.Lock()
 _FUNDAMENTALS_CACHE_TTL_SECONDS = 6 * 60 * 60
 
 
+def get_cached_yahoo_quarterly_fundamentals(symbol: str) -> pd.DataFrame | None:
+    """Return a fresh in-memory quarterly statement without making a network request."""
+    canonical = _yahoo_symbol(symbol)
+    now = time.monotonic()
+    with _FUNDAMENTALS_CACHE_LOCK:
+        cached = _FUNDAMENTALS_CACHE.get(canonical)
+        if cached and now - cached[0] < _FUNDAMENTALS_CACHE_TTL_SECONDS:
+            return cached[1].copy()
+    return None
+
+
 def fetch_yahoo_quarterly_fundamentals(symbol: str) -> pd.DataFrame:
     """Fetch reported quarterly EPS/revenue plus optional margin/surprise diagnostics."""
     import time as _time
