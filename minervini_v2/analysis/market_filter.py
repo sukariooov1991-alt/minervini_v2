@@ -16,6 +16,8 @@ Implements the user's supplied reference:
 import numpy as np
 import pandas as pd
 
+from .ohlcv_validation import validate_daily_ohlcv
+
 
 def _prepare_df(df: pd.DataFrame) -> pd.DataFrame:
     out = df.copy()
@@ -79,12 +81,9 @@ def check_market_regime(
         )
         return result
 
-    clean = _prepare_df(index_df)
-    for column in required:
-        clean[column] = pd.to_numeric(clean[column], errors="coerce")
-    clean = clean.dropna(subset=list(required))
-    finite_mask = np.isfinite(clean[list(required)].to_numpy(dtype=float)).all(axis=1)
-    if not finite_mask.all():
+    try:
+        clean = validate_daily_ohlcv(index_df, min_rows=260)
+    except (TypeError, ValueError) as exc:
         result.update({
             "market_favorable": None,
             "distribution_days": None,
@@ -92,13 +91,8 @@ def check_market_regime(
             "breadth_available": False,
             "breadth_ok": None,
             "follow_through_day_today": False,
-            "reasons": [
-                "Index data contains non-finite values; market regime is not evaluated."
-            ],
+            "reasons": [f"Index OHLCV data failed validation: {exc}"],
         })
-        return result
-    if len(clean) < 260:
-        result["reasons"].append("insufficient valid OHLCV index bars")
         return result
 
     close = clean["close"].reset_index(drop=True)

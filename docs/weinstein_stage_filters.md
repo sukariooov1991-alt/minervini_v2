@@ -22,7 +22,7 @@ The Minervini V2 scanner now calculates Weinstein-style weekly stage diagnostics
 | Stage 3 | Distribution / topping | Prior advance followed by a sideways/topping range and flattening 30-week average |
 | Stage 4 | Declining trend | Price below a declining 30-week average and negative 13-week price trend |
 
-Breakout, volume, support and price-structure checks are retained as additional diagnostic evidence. Their configured numeric cut-offs are project screening proxies; they are not universal numeric rules attributed to Stan Weinstein.
+Breakout, volume, and price-structure checks are retained as additional diagnostic evidence. Stage 2 now explicitly reports whether the recent four-week high and low ranges both exceed the preceding four-week ranges, reflecting Weinstein's higher-high/higher-low description; this is supporting evidence, not a fabricated strict universal threshold. Their configured numeric cut-offs are project screening proxies; they are not universal numeric rules attributed to Stan Weinstein.
 
 ## Data requirements
 

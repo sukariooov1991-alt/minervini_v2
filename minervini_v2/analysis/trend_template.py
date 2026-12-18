@@ -1,4 +1,4 @@
-"""Stage 2 qualification using the user-selected seven-rule Trend Template subset.
+"""Minervini Trend Template qualification using the user-selected seven-rule subset.
 
 The original book lists eight Trend Template rules; relative strength is
 intentionally excluded here at the user's request. Only the remaining seven
@@ -15,10 +15,11 @@ import numpy as np
 import pandas as pd
 
 from minervini_v2.data.market_time import last_trading_day_of_week
+from .ohlcv_validation import validate_daily_ohlcv
 
 
 @dataclass(frozen=True)
-class Stage2Config:
+class TrendTemplateConfig:
     ma_short: int = 50
     ma_intermediate: int = 150
     ma_long: int = 200
@@ -40,22 +41,24 @@ class Stage2Config:
     trend_quality_weight: float = 5.0
 
 
-DEFAULT_CONFIG = Stage2Config()
+DEFAULT_CONFIG = TrendTemplateConfig()
 
 
-def _validate_config(config: Stage2Config) -> None:
-    if not isinstance(config, Stage2Config):
-        raise TypeError("config must be a Stage2Config")
+def _validate_config(config: TrendTemplateConfig) -> None:
+    if not isinstance(config, TrendTemplateConfig):
+        raise TypeError("config must be a TrendTemplateConfig")
     integer_fields = (
         "ma_short", "ma_intermediate", "ma_long", "minimum_daily_bars",
         "lookback_52w_days", "ma200_slope_lookback",
     )
     for name in integer_fields:
         value = getattr(config, name)
-        if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+        if isinstance(value, (bool, np.bool_)) or not isinstance(value, (int, np.integer)) or value < 1:
             raise ValueError(f"{name} must be a positive integer")
     if not (config.ma_short < config.ma_intermediate < config.ma_long):
         raise ValueError("Moving-average periods must satisfy short < intermediate < long")
+    if config.ma200_slope_lookback > 252:
+        raise ValueError("ma200_slope_lookback must be <= 252")
     if config.lookback_52w_days < config.ma_long + config.ma200_slope_lookback:
         raise ValueError("lookback_52w_days must cover the long MA and slope history")
     if config.minimum_daily_bars < max(
@@ -95,50 +98,12 @@ def _validate_config(config: Stage2Config) -> None:
 
 
 def _normalize_ohlcv(data: pd.DataFrame, ohlc_validation_tolerance: float = 1e-9) -> pd.DataFrame:
-    if not isinstance(data, pd.DataFrame):
-        raise TypeError("data must be a pandas DataFrame")
-    if not isinstance(data.index, pd.DatetimeIndex):
-        raise ValueError("data must have a DatetimeIndex")
-    if data.empty:
-        raise ValueError("data is empty")
-    names: dict[str, Any] = {}
-    for column in data.columns:
-        key = str(column).strip().lower().replace(" ", "_")
-        if key in names:
-            raise ValueError(f"Duplicate normalized column name: {key}")
-        names[key] = column
-    required = ("open", "high", "low", "close", "volume")
-    missing = [name for name in required if name not in names]
-    if missing:
-        raise ValueError(f"Missing required OHLCV columns: {missing}")
-    frame = data[[names[name] for name in required]].copy()
-    frame.columns = list(required)
-    index = pd.to_datetime(frame.index, errors="coerce")
-    if not isinstance(index, pd.DatetimeIndex):
-        raise ValueError("data index must be a DatetimeIndex")
-    if index.tz is not None:
-        index = index.tz_convert("America/New_York").tz_localize(None)
-    frame.index = index.normalize()
-    frame = frame[~frame.index.isna()]
-    frame = frame[~frame.index.duplicated(keep="last")].sort_index()
-    for column in required:
-        frame[column] = pd.to_numeric(frame[column], errors="coerce")
-    frame = frame.dropna(subset=list(required))
-    if not np.isfinite(frame[list(required)].to_numpy(dtype=float)).all():
-        raise ValueError("OHLCV values must be finite")
-    prices = frame[["open", "high", "low", "close"]]
-    if (prices <= 0).any().any() or (frame["volume"] < 0).any():
-        raise ValueError("OHLC prices must be positive and volume non-negative")
-    tol = float(ohlc_validation_tolerance)
-    invalid = (
-        (frame["high"] + tol < frame[["open", "close", "low"]].max(axis=1))
-        | (frame["low"] - tol > frame[["open", "close", "high"]].min(axis=1))
+    """Normalize and strictly validate one completed daily OHLCV bar per session."""
+    return validate_daily_ohlcv(
+        data,
+        min_rows=1,
+        ohlc_tolerance=ohlc_validation_tolerance,
     )
-    if invalid.any():
-        raise ValueError("Invalid OHLC relationship")
-    if frame.empty:
-        raise ValueError("No valid OHLCV rows remain")
-    return frame
 
 
 def _finite_float(value: Any, name: str) -> float:
@@ -176,7 +141,7 @@ def _weekly_bars(data: pd.DataFrame, drop_last_week: bool = True) -> pd.DataFram
     return weekly
 
 
-def _weekly_structure(data: pd.DataFrame, config: Stage2Config) -> dict[str, Any]:
+def _weekly_structure(data: pd.DataFrame, config: TrendTemplateConfig) -> dict[str, Any]:
     if not config.weekly_structure_enabled:
         return {"available": False, "score": None, "passed": None, "reason": "disabled"}
     weekly = _weekly_bars(data, config.drop_last_week)
@@ -200,7 +165,7 @@ def _weekly_structure(data: pd.DataFrame, config: Stage2Config) -> dict[str, Any
     }
 
 
-def _volume_evidence(data: pd.DataFrame, config: Stage2Config) -> dict[str, Any]:
+def _volume_evidence(data: pd.DataFrame, config: TrendTemplateConfig) -> dict[str, Any]:
     weekly = _weekly_bars(data, config.drop_last_week)
     if len(weekly) < 3:
         return {"available": False, "score": None, "passed": None,
@@ -237,7 +202,7 @@ def _build_result(
     *, status: str, passed: bool, criteria: dict[str, bool | None],
     score: int | None, overall_score: float | None, metrics: dict[str, Any],
     component_scores: dict[str, float | None], score_details: dict[str, Any],
-    config: Stage2Config, reason: str, errors: list[str] | None = None,
+    config: TrendTemplateConfig, reason: str, errors: list[str] | None = None,
     methodology_notes: list[str] | None = None,
 ) -> dict[str, Any]:
     return {
@@ -253,13 +218,13 @@ def _build_result(
     }
 
 
-def analyze_stage2(
-    data: pd.DataFrame, config: Stage2Config = DEFAULT_CONFIG, *,
+def analyze_trend_template(
+    data: pd.DataFrame, config: TrendTemplateConfig = DEFAULT_CONFIG, *,
     current_price: float | None = None, current_high: float | None = None,
     current_low: float | None = None, include_current_range: bool = True,
     live_bar_in_frame: bool = False,
 ) -> dict[str, Any]:
-    """Evaluate the seven mandatory Stage 2 conditions and optional evidence."""
+    """Evaluate the seven mandatory Trend Template conditions and optional evidence."""
     _validate_config(config)
     if not isinstance(include_current_range, bool) or not isinstance(live_bar_in_frame, bool):
         raise ValueError("include_current_range and live_bar_in_frame must be booleans")
@@ -409,9 +374,9 @@ def analyze_stage2(
     available = [(key, value, weights[key]) for key, value in components.items() if value is not None and weights[key] > 0]
     denominator = sum(weight for _, _, weight in available)
     overall_score = sum(value * weight for _, value, weight in available) / denominator if denominator else None
-    reason = "All seven mandatory Stage 2 conditions passed." if passed else f"Stage 2 failed: {7 - passed_count} of the seven mandatory conditions did not pass."
+    reason = "All seven mandatory Trend Template conditions passed." if passed else f"Trend Template failed: {7 - passed_count} of the seven mandatory conditions did not pass."
     notes = [
-        "The user-selected seven Trend Template conditions are the only mandatory Stage 2 gate; the book's relative-strength rule is intentionally excluded.",
+        "The user-selected seven Trend Template conditions are the only mandatory Trend Template gate; the book's relative-strength rule is intentionally excluded.",
         "No relative-strength rating, benchmark, or market-index comparison is used.",
         "MA200 must rise strictly versus 21 trading sessions earlier; a flat or falling MA200 fails.",
         "A 100-session MA200 slope is reported as preferred 4–5 month context only and is not a qualification condition.",
@@ -423,7 +388,7 @@ def analyze_stage2(
         "The weighted overall_score is a project ranking aid, not an official Minervini score; score is the count of passed core rules out of seven.",
     ]
     return _build_result(
-        status="STAGE2_CONFIRMED" if passed else "STAGE2_NOT_CONFIRMED",
+        status="TREND_TEMPLATE_CONFIRMED" if passed else "TREND_TEMPLATE_NOT_CONFIRMED",
         passed=passed, criteria=criteria, score=passed_count,
         overall_score=overall_score,
         metrics={
@@ -457,17 +422,17 @@ def analyze_stage2(
     )
 
 
-def check_stage2(
+def check_trend_template(
     df: pd.DataFrame, *,
     current_price: float | None = None,
     current_high: float | None = None,
     current_low: float | None = None,
     include_current_range: bool = True,
     live_bar_in_frame: bool = False,
-    config: Stage2Config = DEFAULT_CONFIG,
+    config: TrendTemplateConfig = DEFAULT_CONFIG,
 ) -> dict[str, Any]:
-    """Evaluate Stage 2 using completed candles and optional live price inputs."""
-    return analyze_stage2(
+    """Evaluate Trend Template using completed candles and optional live price inputs."""
+    return analyze_trend_template(
         df,
         config,
         current_price=current_price,
@@ -478,4 +443,4 @@ def check_stage2(
     )
 
 
-__all__ = ["Stage2Config", "DEFAULT_CONFIG", "analyze_stage2", "check_stage2"]
+__all__ = ["TrendTemplateConfig", "DEFAULT_CONFIG", "analyze_trend_template", "check_trend_template"]

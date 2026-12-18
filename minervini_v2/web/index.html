@@ -1155,46 +1155,6 @@
       background: var(--bg-card-soft);
       box-shadow: inset 3px 0 0 var(--text-muted);
     }
-    .bulk-scan-panel {
-      margin: 10px 0 16px;
-      padding: 12px;
-      border: 1px solid var(--border-soft);
-      border-radius: 12px;
-      background: var(--bg-card-soft);
-      display: grid;
-      gap: 9px;
-    }
-    .bulk-scan-title { font-weight: 700; font-size: .9rem; }
-    .bulk-scan-input {
-      width: 100%;
-      min-height: 76px;
-      resize: vertical;
-      border: 1px solid var(--border-soft);
-      border-radius: 8px;
-      padding: 9px;
-      background: var(--bg-card);
-      color: var(--text-main);
-      font: inherit;
-      font-size: .82rem;
-    }
-    .bulk-scan-actions { display: flex; gap: 8px; flex-wrap: wrap; }
-    .bulk-scan-actions button {
-      border: 0; border-radius: 8px; padding: 8px 14px;
-      font: inherit; font-weight: 700; cursor: pointer;
-    }
-    #bulkScanStart { background: var(--btn-scan-bg); color: #fff; }
-    #bulkScanStop { background: var(--accent-red-soft); color: var(--accent-red-text); }
-    .bulk-scan-actions button:disabled { opacity: .45; cursor: not-allowed; }
-    .bulk-scan-track {
-      width: 100%; height: 9px; overflow: hidden;
-      border-radius: 99px; background: var(--border-soft);
-    }
-    #bulkScanProgressBar {
-      display: block; width: 0%; height: 100%;
-      border-radius: inherit; background: var(--btn-scan-bg);
-      transition: width .2s ease;
-    }
-    #bulkScanMessage { color: var(--text-muted); font-size: .78rem; }
     .criterion-box[data-result="passed"] .criterion-number {
       background: var(--accent-green-text);
       color: #fff;
@@ -1224,19 +1184,6 @@
         </div>
       </div>
 
-      <section class="bulk-scan-panel" aria-label="فحص مجموعة الأسهم">
-        <div class="bulk-scan-title">فحص قائمة الأسهم</div>
-        <textarea id="bulkScanSymbols" class="bulk-scan-input" placeholder="الصق الرموز مفصولة بفواصل أو أسطر — مثال: AAPL, MSFT, NVDA" aria-label="قائمة رموز الأسهم"></textarea>
-        <div class="bulk-scan-actions">
-          <button id="bulkScanStart" type="button">بدء الفحص</button>
-          <button id="bulkScanStop" type="button" disabled>إيقاف الفحص</button>
-        </div>
-        <div class="bulk-scan-track" role="progressbar" aria-label="تقدم الفحص" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
-          <span id="bulkScanProgressBar"></span>
-        </div>
-        <div id="bulkScanMessage" role="status" aria-live="polite">أدخل قائمة الأسهم ثم ابدأ الفحص.</div>
-      </section>
-
       <form id="symbolSearchForm" class="symbol-search" autocomplete="off">
         <input id="symbolSearchInput" type="text" name="symbol" placeholder="اكتب رمز السهم مثل AAPL" aria-label="رمز السهم" required />
         <button id="symbolSearchBtn" type="submit" aria-label="بحث عن السهم" title="بحث">
@@ -1255,11 +1202,6 @@
       const searchForm = document.getElementById("symbolSearchForm");
       const searchInput = document.getElementById("symbolSearchInput");
       const searchBtn = document.getElementById("symbolSearchBtn");
-      const bulkScanInput = document.getElementById("bulkScanSymbols");
-      const bulkScanStart = document.getElementById("bulkScanStart");
-      const bulkScanStop = document.getElementById("bulkScanStop");
-      const bulkScanProgressBar = document.getElementById("bulkScanProgressBar");
-      const bulkScanMessage = document.getElementById("bulkScanMessage");
       let activeSearchSymbol = null;
       const cardsArea = document.getElementById("cardsArea");
 
@@ -1432,7 +1374,7 @@
         const box = document.createElement("div");
         box.className = "criterion-box";
         if (kind) box.dataset.kind = kind;
-        const stageNumbers = { weinstein: "1", trend: "2", fundamentals: "3", accumulation: "D", vcp: "4", pullback: "5", market: "6" };
+        const stageNumbers = { weinstein: "1", trend: "2", fundamentals: "3", accumulation: "D", vcp: "4", pullback: "4", market: "D" };
         box.setAttribute("role", "button");
         box.setAttribute("tabindex", "0");
         box.setAttribute("aria-expanded", "false");
@@ -1656,7 +1598,7 @@
           cVcpBadge: cVcp.badge,
           cPullbackBadge: cPullback.badge,
           cMarketBadge: cMarket.badge,
-          stage2Details: cTrend.detailList,
+          trendTemplateDetails: cTrend.detailList,
           weinsteinDetails: cWeinstein.detailList,
           fundamentalsDetails: cFundamentals.detailList,
           accumulationDetails: cAccumulation.detailList,
@@ -1689,19 +1631,17 @@
           [/Core Stage 1 conditions pass; supporting base quality warrants monitoring\./gi, "اجتازت القاعدة الشروط الأساسية، لكن جودة القاعدة المساندة تستدعي المتابعة."],
           [/Core gates pass, but the quantitative base-quality score is below the watch threshold\./gi, "اجتازت القاعدة الشروط الأساسية، لكن درجة الجودة أقل من حد المراقبة."],
           [/Failed core condition\(s\): (.+)\./gi, "لم تجتز شروط المرحلة الأولى الأساسية: $1."],
-          [/All seven mandatory Stage 2 conditions passed\./gi, "اجتازت الشروط السبعة الإلزامية لقالب الاتجاه."],
-          [/Stage 2 failed: (.+)\./gi, "لم يجتز السهم شروط قالب الاتجاه: $1."],
+          [/All seven mandatory Trend Template conditions passed\./gi, "اجتازت الشروط السبعة الإلزامية لقالب الاتجاه."],
+          [/Trend Template failed: (.+)\./gi, "لم يجتز السهم شروط قالب الاتجاه: $1."],
           [/Stage 1 is qualitative: review sideways price action around the 200-day or 40-week average and volume versus the preceding Stage 4 decline\. The source supplies no numeric pass threshold\./gi, "المرحلة الأولى وصفية: تُراجع حركة السعر الجانبية حول متوسط 200 يوم أو 40 أسبوعاً، وحجم التداول مقارنة بمرحلة الهبوط السابقة. لا يحدد المصدر حدّاً رقمياً للنجاح."],
           [/Base meets the operational sideways, MA200-proximity, and volume-contraction tests\./gi, "اجتازت القاعدة اختبارات الحركة الجانبية والقرب من متوسط 200 يوم وانكماش الحجم وفق العتبات التشغيلية."],
           [/One or more operational Stage 1 consolidation tests did not pass\./gi, "لم يجتز السهم واحداً أو أكثر من اختبارات التماسك التشغيلية للمرحلة الأولى."],
           [/At least 200 daily bars and 26 completed weekly bars are required\./gi, "يلزم توفر 200 شمعة يومية و26 أسبوعاً مكتملاً على الأقل لتصنيف المرحلة الأولى."],
-          [/At least 252 daily bars and 26 completed weekly bars are required\./gi, "يلزم توفر 252 شمعة يومية و26 أسبوعاً مكتملاً على الأقل لتصنيف المرحلة الثانية."],
-          [/All transition criteria, Stage 2 price\/trend\/volume characteristics, and the 30% prior advance are required for this operational Stage 2 classification\./gi, "يتطلب تصنيف المرحلة الثانية تحقق معايير الانتقال وخصائص السعر والاتجاه والحجم، وصعوداً سابقاً لا يقل عن 30% من قاع 52 أسبوعاً."],
-          [/At least one Stage 2 transition or advancing-stage characteristic is not satisfied\./gi, "لم يتحقق واحد أو أكثر من معايير الانتقال أو خصائص مرحلة الصعود الثانية."],
-          [/Moving-average criteria are evaluated once by Stage 2 7\/7; higher-high\/higher-low sequences and volume evidence remain diagnostic\./gi, "تُقيّم معايير المتوسطات مرة واحدة عبر شروط الاتجاه السبعة؛ أما تسلسل القمم والقيعان الأعلى وأدلة الحجم فتبقى تشخيصية."],
+          [/At least 252 daily bars and 26 completed weekly bars are required\./gi, "يلزم توفر 252 شمعة يومية و26 أسبوعاً مكتملاً على الأقل لتصنيف Weinstein."],
+          [/Moving-average criteria are evaluated once by Trend Template 7\/7; higher-high\/higher-low sequences and volume evidence remain diagnostic\./gi, "تُقيّم معايير قالب الاتجاه السبعة مرة واحدة؛ أما تسلسل القمم والقيعان الأعلى وأدلة الحجم فتبقى تشخيصية."],
           [/VCP is not fully confirmed; unmet conditions:/gi, "لم يكتمل نموذج VCP؛ الشروط غير المتحققة:"],
-          [/Two to six progressively shallower contractions, declining volume during the contractions, price above SMA50, and a pivot breakout with expanding volume were confirmed\./gi, "تأكدت انكماشات متتابعة من اثنين إلى ستة بعمق متناقص وحجم متراجع، ثم اختراق نقطة الارتكاز بحجم متزايد مع بقاء السعر أعلى متوسط 50."],
-          [/Stage 2 score is (\d+)\/(\d+); all seven existing criteria are required\./gi, "نتيجة شروط الاتجاه الصاعد: $1 من $2."],
+          [/Two to six progressively shallower contractions, a tight final contraction, final-contraction volume below its 50-bar average, price above SMA50, and a pivot breakout with the configured volume multiple were confirmed\./gi, "تأكدت انكماشات متتابعة من اثنين إلى ستة بعمق متناقص، وانكماش أخير ضيق بحجم أقل من متوسط 50 جلسة، ثم اختراق نقطة الارتكاز بالحجم المطلوب."],
+          [/Trend Template score is (\d+)\/(\d+); all seven existing criteria are required\./gi, "نتيجة شروط الاتجاه الصاعد: $1 من $2."],
           [/pullback depth is outside 3%-12%/gi, "عمق التراجع خارج النطاق المطلوب (3% إلى 12%)."],
           [/price did not test EMA21\/SMA50 support while holding near SMA50/gi, "السعر لم يختبر دعم المتوسط المتحرك 21 أو 50 مع بقائه قريباً من متوسط 50."],
           [/pullback volume did not contract below 85% of baseline/gi, "لم ينخفض متوسط حجم التداول أثناء التراجع إلى أقل من 85% من متوسطه المرجعي."],
@@ -1716,47 +1656,20 @@
         phrases.forEach(([pattern, replacement]) => { text = text.replace(pattern, replacement); });
         const keyLabels = {
           "1_price_above_ma150_and_ma200": "السعر أعلى من متوسطَي 150 و200",
-          "price_above_ma150_and_ma200": "السعر أعلى من متوسطَي 150 و200",
-          "ma150_above_ma200": "متوسط 150 أعلى من متوسط 200",
-          "ma200_trending_up_for_at_least_one_month": "متوسط 200 صاعد مقارنة بقيمته قبل 21 جلسة تداول",
           "2_ma150_above_ma200": "متوسط 150 أعلى من متوسط 200",
-          "sideways_base": "حركة جانبية ضمن نطاق القاعدة",
-          "price_oscillates_around_ma200": "السعر قريب من متوسط 200 يوم أو 40 أسبوعاً المستقر",
-          "stable proximity to MA200/MA40": "القرب من متوسط 200 يوم أو 40 أسبوعاً المستقر",
-          "sideways price action": "حركة السعر الجانبية",
-          "minimum liquidity": "الحد الأدنى للسيولة",
-          "non-expanding volume during the base": "عدم توسع حجم التداول أثناء القاعدة",
-          "volume_contracts": "عدم توسع حجم التداول مقارنة بالأسابيع السابقة",
-          "prior_stage4_decline_context": "سياق هبوط سابق (معلومة مساعدة وليست شرط تأهيل)",
-          "transition_price_above_ma150_and_ma200": "السعر أعلى من متوسطَي 150 و200",
-          "transition_ma150_above_ma200": "متوسط 150 أعلى من متوسط 200",
-          "1_price_above_ma150_and_ma200": "السعر أعلى من متوسطَي 150 و200",
-          "2_ma150_above_ma200": "متوسط 150 أعلى من متوسط 200",
-          "transition_ma200_rising": "متوسط 200 في اتجاه صاعد",
-          "transition_higher_highs_and_higher_lows": "قمم أعلى وقيعان أعلى",
-          "stage2_price_above_ma200": "السعر أعلى من متوسط 200",
-          "stage2_ma200_rising": "متوسط 200 صاعد",
-          "stage2_ma150_above_ma200": "متوسط 150 أعلى من متوسط 200",
-          "stage2_clear_uptrend_higher_highs_lows": "اتجاه صاعد بقمم وقيعان أعلى",
-          "stage2_ma50_above_ma150": "متوسط 50 أعلى من متوسط 150",
-          "stage2_up_week_volume_exceeds_down_week_volume": "متوسط حجم أسابيع الصعود أعلى من أسابيع الهبوط",
-          "stage2_more_high_volume_up_weeks_than_down_weeks": "أسابيع الصعود ذات الحجم الأعلى من المتوسط أكثر من أسابيع الهبوط",
-          "stage2_advance_from_52w_low_at_least_30pct": "السعر صعد 30% على الأقل من قاع 52 أسبوعاً",
-          "higher_highs": "قمة آخر أسبوع مكتمل أعلى من الأسبوع السابق",
-          "higher_lows": "قاع آخر أسبوع مكتمل أعلى من الأسبوع السابق",
-          "up_week_volume_stronger_than_down_week_volume": "متوسط حجم أسابيع الصعود أعلى من أسابيع الهبوط",
-          "more_up_weeks_on_above_average_volume": "أسابيع الصعود ذات الحجم الأعلى من المتوسط أكثر من أسابيع الهبوط",
-          "3_ma200_trending_up": "متوسط 200 صاعد مقارنة بقيمته قبل 21 جلسة تداول",
           "3_ma200_trending_up_for_at_least_one_month": "متوسط 200 صاعد مقارنة بقيمته قبل 21 جلسة تداول",
           "4_ma50_above_ma150_and_ma200": "متوسط 50 أعلى من متوسطَي 150 و200",
           "5_price_above_ma50": "السعر أعلى من متوسط 50",
           "6_price_at_least_30_percent_above_52w_low": "السعر أعلى من قاع 52 أسبوعاً بنسبة 30% على الأقل",
           "7_price_within_25_percent_of_52w_high": "السعر ضمن 25% من قمة 52 أسبوعاً",
           "contract": "انكماش نطاق السعر",
-          "dry": "انخفاض حجم التداول",
+          "decreasing_contraction_depths": "أعماق الانكماشات تتناقص بالتتابع",
+          "final_contraction_tight": "الانكماش الأخير ضمن الحد المحدد",
+          "total_base_depth_within_limit": "عمق القاعدة ضمن الحد المحدد",
+          "dry": "انخفاض حجم التداول في الانكماش الأخير",
           "near": "السعر ضمن نطاق الانكماش الأخير",
           "above": "السعر أعلى من متوسط 50",
-          "breakout": "تأكيد الاختراق",
+          "breakout": "تأكيد اختراق نقطة الارتكاز بالحجم المطلوب",
           "pullback_active": "وجود تراجع نشط",
           "near_ma": "القرب من المتوسط المتحرك",
           "support_tested": "اختبار منطقة الدعم",
@@ -1768,9 +1681,8 @@
           text = text.replaceAll(key, label);
         });
         text = text
-          .replaceAll("Stage 1", "مرحلة الإهمال والتماسك")
-          .replaceAll("Stage 2", "مرحلة الصعود")
-          .replaceAll("Stage 2", "شروط الاتجاه الصاعد")
+          .replaceAll("Stage 1", "المرحلة الأولى")
+          .replaceAll("Stage 2", "المرحلة الثانية")
           .replaceAll("Pullback", "التراجع")
           .replaceAll("VCP", "الانكماش السعري");
         // Do not expose raw English internals if a new diagnostic is added later.
@@ -1800,18 +1712,18 @@
         if (refs.statusPill.className !== nextPillClass) refs.statusPill.className = nextPillClass;
         if (refs.statusPill.textContent !== nextPillText) refs.statusPill.textContent = nextPillText;
 
-        const stage2Ok = item.stage2_ok === true;
-        const stage2Checks = Object.values(item.stage2_conditions || {});
-        const trendPassedCount = stage2Checks.filter(value => value === true).length;
-        const trendTotalCount = stage2Checks.length || 7;
-        const stage2Evaluated = item.stage2_evaluated === true;
-        const trendHasCriteria = stage2Checks.length === 7;
-        const tBadgeCls = `mini-badge ${stage2Ok ? "ok" : stage2Evaluated && trendHasCriteria ? "no" : "wait"}`;
-        const trendWaitingText = "بانتظار تأكيد Weinstein Stage 2";
-        const tBadgeTxt = stage2Evaluated && trendHasCriteria ? `${trendPassedCount}/${trendTotalCount} — ${stage2Ok ? "اجتاز ✓" : "لم يجتز"}` : item.stage2_status === "SKIPPED_WEINSTEIN_GATE" ? "لم يتم التشغيل" : stage2Evaluated ? "بيانات غير كافية" : trendWaitingText;
+        const trendTemplateOk = item.trend_template_ok === true;
+        const trendTemplateChecks = Object.values(item.trend_template_conditions || {});
+        const trendPassedCount = trendTemplateChecks.filter(value => value === true).length;
+        const trendTotalCount = trendTemplateChecks.length || 7;
+        const trendTemplateEvaluated = item.trend_template_evaluated === true;
+        const trendHasCriteria = trendTemplateChecks.length === 7;
+        const tBadgeCls = `mini-badge ${trendTemplateOk ? "ok" : trendTemplateEvaluated && trendHasCriteria ? "no" : "wait"}`;
+        const trendWaitingText = "بانتظار تقييم Trend Template";
+        const tBadgeTxt = trendTemplateEvaluated && trendHasCriteria ? `${trendPassedCount}/${trendTotalCount} — ${trendTemplateOk ? "اجتاز ✓" : "لم يجتز"}` : item.trend_template_status === "SKIPPED_WEINSTEIN_GATE" ? "لم يتم التشغيل — Weinstein Stage 2 غير مؤكد" : trendTemplateEvaluated ? "بيانات غير كافية" : trendWaitingText;
         if (refs.cTrendBadge.className !== tBadgeCls) refs.cTrendBadge.className = tBadgeCls;
         if (refs.cTrendBadge.textContent !== tBadgeTxt) refs.cTrendBadge.textContent = tBadgeTxt;
-        refs.cTrendBox.dataset.result = stage2Ok ? "passed" : stage2Evaluated && trendHasCriteria ? "failed" : "pending";
+        refs.cTrendBox.dataset.result = trendTemplateOk ? "passed" : trendTemplateEvaluated && trendHasCriteria ? "failed" : "pending";
 
         const weinsteinStage = item.weinstein_stage || "UNAVAILABLE";
         const weinsteinEvaluated = item.weinstein_evaluated === true;
@@ -1822,12 +1734,13 @@
             ? "mini-badge no"
             : "mini-badge wait";
         const weinsteinNames = {
-          STAGE_1: "Stage 1 — التجميع",
-          STAGE_2: "Stage 2 — الاتجاه الصاعد",
-          STAGE_3: "Stage 3 — التوزيع",
-          STAGE_4: "Stage 4 — الاتجاه الهابط",
-          TRANSITION_OR_UNCONFIRMED: "مرحلة انتقالية / غير مؤكدة",
-          UNAVAILABLE: "بيانات غير كافية"
+          STAGE_1: "المرحلة الأولى — التماسك",
+          STAGE_2: "المرحلة الثانية — الاتجاه الصاعد",
+          STAGE_3: "المرحلة الثالثة — التوزيع",
+          STAGE_4: "المرحلة الرابعة — الهبوط",
+          TRANSITION_OR_UNCONFIRMED: "انتقال / مرحلة غير مؤكدة",
+          AMBIGUOUS: "تصنيف ملتبس",
+          UNAVAILABLE: "غير متاح"
         };
         const weinsteinBadgeText = weinsteinEvaluated
           ? (weinsteinNames[weinsteinStage] || item.weinstein_label || "غير مصنف")
@@ -1892,21 +1805,21 @@
           });
         };
         const formatReason = (reason) => translateDiagnosticText(reason) || reason || "";
-        const stage2Details = [];
-        if (item.stage2_reason) stage2Details.push(formatReason(item.stage2_reason));
-        Object.entries(item.stage2_conditions || {}).forEach(([key, passed]) => {
-          stage2Details.push(`${translateDiagnosticText(key)}: ${passed === true ? "اجتاز" : passed === false ? "لم يجتز" : (translateDiagnosticText(passed) || "غير متاح")}`);
+        const trendTemplateDetails = [];
+        if (item.trend_template_reason) trendTemplateDetails.push(formatReason(item.trend_template_reason));
+        Object.entries(item.trend_template_conditions || {}).forEach(([key, passed]) => {
+          trendTemplateDetails.push(`${translateDiagnosticText(key)}: ${passed === true ? "اجتاز" : passed === false ? "لم يجتز" : (translateDiagnosticText(passed) || "غير متاح")}`);
         });
-        const stage2Metrics = item.stage2_metrics || {};
-        if (stage2Metrics.ma200_slope_pct != null) {
-          stage2Details.push(`MA50 / MA150 / MA200: ${stage2Metrics.ma50} / ${stage2Metrics.ma150} / ${stage2Metrics.ma200}`);
-          stage2Details.push(`ميل MA200 خلال ${stage2Metrics.ma200_slope_lookback_sessions} جلسة: ${stage2Metrics.ma200_slope_pct}%`);
-          if (stage2Metrics.ma200_preferred_slope_pct != null) {
-            stage2Details.push(`ميل MA200 خلال 100 جلسة (السياق المفضل 4–5 أشهر، غير إلزامي): ${stage2Metrics.ma200_preferred_slope_pct}%`);
+        const trendTemplateMetrics = item.trend_template_metrics || {};
+        if (trendTemplateMetrics.ma200_slope_pct != null) {
+          trendTemplateDetails.push(`MA50 / MA150 / MA200: ${trendTemplateMetrics.ma50} / ${trendTemplateMetrics.ma150} / ${trendTemplateMetrics.ma200}`);
+          trendTemplateDetails.push(`ميل MA200 خلال ${trendTemplateMetrics.ma200_slope_lookback_sessions} جلسة: ${trendTemplateMetrics.ma200_slope_pct}%`);
+          if (trendTemplateMetrics.ma200_preferred_slope_pct != null) {
+            trendTemplateDetails.push(`ميل MA200 خلال 100 جلسة (السياق المفضل 4–5 أشهر، غير إلزامي): ${trendTemplateMetrics.ma200_preferred_slope_pct}%`);
           }
-          stage2Details.push(`الابتعاد عن قاع / قمة 52 أسبوعاً: +${stage2Metrics.percent_above_52w_low}% / -${stage2Metrics.percent_below_52w_high}%`);
+          trendTemplateDetails.push(`الابتعاد عن قاع / قمة 52 أسبوعاً: +${trendTemplateMetrics.percent_above_52w_low}% / -${trendTemplateMetrics.percent_below_52w_high}%`);
         }
-        setDetails(refs.stage2Details, stage2Details);
+        setDetails(refs.trendTemplateDetails, trendTemplateDetails);
 
         const weinsteinDetails = [];
         if (item.weinstein_label) weinsteinDetails.push(item.weinstein_label);
@@ -2024,10 +1937,10 @@
       // displayed on the card but must never demote an otherwise valid setup.
       function cardPriority(item) {
         if (!item || typeof item !== "object") return 0;
-        const stage2Ok = item.stage2_ok === true && item.weinstein_gate_passed === true && item.fundamentals_ok === true;
+        const trendTemplateOk = item.trend_template_ok === true && item.weinstein_gate_passed === true && item.fundamentals_ok === true;
         const vcpOk = item.vcp_ok === true || item.setup_path === "VCP_PATH";
         const pullbackOk = item.pullback_ok === true || item.setup_path === "PULLBACK_PATH";
-        if (!stage2Ok) return 0;
+        if (!trendTemplateOk) return 0;
         if (vcpOk && pullbackOk) return 3;
         if (vcpOk || pullbackOk) return 2;
         return 1;
@@ -2184,73 +2097,6 @@
         persistCardsState();
       }
 
-      function updateBulkScanProgress(scan) {
-        if (!scan || typeof scan !== "object") return;
-        const percent = Math.max(0, Math.min(100, Number(scan.percent) || 0));
-        bulkScanProgressBar.style.width = percent + "%";
-        const track = bulkScanProgressBar.parentElement;
-        if (track) track.setAttribute("aria-valuenow", String(percent));
-        bulkScanMessage.textContent = scan.message || "حالة الفحص غير متاحة.";
-        const running = scan.status === "running" || scan.status === "stopping";
-        bulkScanStart.disabled = running;
-        bulkScanStop.disabled = !running;
-        if (scan.status === "completed") bulkScanProgressBar.style.width = "100%";
-      }
-
-      async function startBulkScan() {
-        const symbols = String(bulkScanInput.value || "")
-          .split(/[\s,;]+/)
-          .map(value => value.trim().toUpperCase())
-          .filter(Boolean);
-        const uniqueSymbols = Array.from(new Set(symbols));
-        if (!uniqueSymbols.length) {
-          bulkScanMessage.textContent = "أدخل قائمة الأسهم أولاً.";
-          return;
-        }
-        if (uniqueSymbols.length > 1000) {
-          bulkScanMessage.textContent = "الحد الأقصى للفحص الواحد هو 1000 سهم.";
-          return;
-        }
-        try {
-          localStorage.setItem("minervini_scan_symbols_v1", uniqueSymbols.join("\n"));
-        } catch (_) {}
-        bulkScanStart.disabled = true;
-        bulkScanMessage.textContent = "جارٍ بدء الفحص...";
-        try {
-          const response = await fetch("/api/scan", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ symbols: uniqueSymbols })
-          });
-          const data = await response.json();
-          if (!response.ok) throw new Error(data.error || "تعذر بدء الفحص.");
-          updateBulkScanProgress(data.scan);
-        } catch (err) {
-          bulkScanStart.disabled = false;
-          bulkScanMessage.textContent = err.message || "تعذر بدء الفحص.";
-        }
-      }
-
-      async function stopBulkScan() {
-        bulkScanStop.disabled = true;
-        try {
-          const response = await fetch("/api/scan/stop", { method: "POST" });
-          const data = await response.json();
-          if (!response.ok) throw new Error(data.error || "تعذر إيقاف الفحص.");
-          updateBulkScanProgress(data.scan);
-        } catch (err) {
-          bulkScanMessage.textContent = err.message || "تعذر إيقاف الفحص.";
-          bulkScanStop.disabled = false;
-        }
-      }
-
-      bulkScanStart.addEventListener("click", startBulkScan);
-      bulkScanStop.addEventListener("click", stopBulkScan);
-      try {
-        const savedSymbols = localStorage.getItem("minervini_scan_symbols_v1");
-        if (savedSymbols) bulkScanInput.value = savedSymbols;
-      } catch (_) {}
-
       function handleWsMessage(rawText) {
         let msg;
         try {
@@ -2262,9 +2108,7 @@
 
         if (msg.session) setMarketStatus(msg.session);
 
-        if (msg.type === "scan_progress") {
-          updateBulkScanProgress(msg.scan);
-        } else if (msg.type === "market_session") {
+        if (msg.type === "market_session") {
           if (msg.session) setMarketStatus(msg.session);
           resetLiveQuoteCardsForSession();
         } else if (msg.type === "snapshot") {

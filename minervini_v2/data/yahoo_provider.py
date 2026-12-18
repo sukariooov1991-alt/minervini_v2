@@ -3,9 +3,12 @@ Yahoo Finance historical daily-candle provider.
 """
 
 import random
+import logging
 import time
 import threading
 import pandas as pd
+
+logger = logging.getLogger(__name__)
 
 
 def _yahoo_symbol(symbol: str) -> str:
@@ -35,7 +38,7 @@ def _flatten_yahoo_columns(df: pd.DataFrame, requested_symbol: str) -> pd.DataFr
             out = out.xs(requested, axis=1, level=level, drop_level=True)
             break
     if isinstance(out.columns, pd.MultiIndex):
-        canonical = {"OPEN", "HIGH", "LOW", "CLOSE", "VOLUME", "ADJ CLOSE"}
+        canonical = {"OPEN", "HIGH", "LOW", "CLOSE", "VOLUME", "ADJ CLOSE", "STOCK SPLITS"}
         best_level = max(
             range(out.columns.nlevels),
             key=lambda level: len(canonical.intersection(
@@ -86,6 +89,8 @@ def fetch_yahoo(
             "    pip install yfinance"
         ) from exc
 
+    if not isinstance(auto_adjust, bool):
+        raise ValueError("auto_adjust must be bool")
     if interval != "1d":
         raise ValueError(
             "Yahoo provider supports historical daily candles only: "
@@ -102,15 +107,23 @@ def fetch_yahoo(
             with _YAHOO_DOWNLOAD_SEMAPHORE:
                 _wait_for_yahoo_cooldown()
                 ticker = yf.Ticker(yahoo_symbol)
-                df = ticker.history(
-                    period=period,
-                    interval=interval,
-                    auto_adjust=auto_adjust,
-                    actions=False,
-                    prepost=False,
-                    timeout=20,
-                    raise_errors=True,
-                )
+                history_kwargs = {
+                    "period": period,
+                    "interval": interval,
+                    "auto_adjust": auto_adjust,
+                    "actions": True,
+                    "prepost": False,
+                    "timeout": 20,
+                    "raise_errors": True,
+                    "repair": True,
+                }
+                try:
+                    df = ticker.history(**history_kwargs)
+                except TypeError as exc:
+                    if "repair" not in str(exc).lower():
+                        raise
+                    history_kwargs.pop("repair")
+                    df = ticker.history(**history_kwargs)
 
             if df is None or df.empty:
                 history_error = getattr(
@@ -184,6 +197,17 @@ def fetch_yahoo(
 _FUNDAMENTALS_CACHE: dict[str, tuple[float, pd.DataFrame]] = {}
 _FUNDAMENTALS_CACHE_LOCK = threading.Lock()
 _FUNDAMENTALS_CACHE_TTL_SECONDS = 6 * 60 * 60
+
+
+def get_cached_yahoo_quarterly_fundamentals(symbol: str) -> pd.DataFrame | None:
+    """Return a fresh in-memory quarterly statement without making a network request."""
+    canonical = _yahoo_symbol(symbol)
+    now = time.monotonic()
+    with _FUNDAMENTALS_CACHE_LOCK:
+        cached = _FUNDAMENTALS_CACHE.get(canonical)
+        if cached and now - cached[0] < _FUNDAMENTALS_CACHE_TTL_SECONDS:
+            return cached[1].copy()
+    return None
 
 
 def fetch_yahoo_quarterly_fundamentals(symbol: str) -> pd.DataFrame:
@@ -282,8 +306,15 @@ def fetch_yahoo_quarterly_fundamentals(symbol: str) -> pd.DataFrame:
                                          {"epsestimate", "eps estimate", "estimated eps"}), None)
                     if estimate_col is not None:
                         estimate = pd.to_numeric(earnings[estimate_col], errors="coerce")
-                        surprise_pct = ((actual / estimate) - 1.0) * 100.0
-                        surprise_pct = surprise_pct.where(estimate > 0)
+                        yahoo_surprise_col = next(
+                            (c for c in earnings.columns if str(c).casefold() == "surprisepercent"),
+                            None,
+                        )
+                        if yahoo_surprise_col is not None:
+                            surprise_pct = pd.to_numeric(earnings[yahoo_surprise_col], errors="coerce") * 100.0
+                        else:
+                            surprise_pct = ((actual / estimate) - 1.0) * 100.0
+                            surprise_pct = surprise_pct.where(estimate > 0)
                         surprise_data = pd.DataFrame({
                             "reported_at": dates,
                             "actual": actual.to_numpy(),
@@ -313,7 +344,84 @@ def fetch_yahoo_quarterly_fundamentals(symbol: str) -> pd.DataFrame:
             else:
                 _time.sleep(RETRY_DELAY_SECONDS)
 
+    annual_fundamentals = pd.DataFrame(columns=["period", "eps", "revenue"])
+    annual_request_rate_limited = False
+    try:
+        with _YAHOO_DOWNLOAD_SEMAPHORE:
+            _wait_for_yahoo_cooldown()
+            annual_statement = ticker.get_income_stmt(freq="yearly")
+        if isinstance(annual_statement, pd.DataFrame) and not annual_statement.empty:
+            annual_rows = {
+                str(label).strip().casefold(): label
+                for label in annual_statement.index
+            }
+            annual_revenue_label = next(
+                (annual_rows[name] for name in ("total revenue", "operating revenue", "revenue")
+                 if name in annual_rows),
+                None,
+            )
+            annual_eps_label = next(
+                (annual_rows[name] for name in ("diluted eps", "basic eps", "normalized diluted eps")
+                 if name in annual_rows),
+                None,
+            )
+            if annual_revenue_label is not None and annual_eps_label is not None:
+                annual_periods = pd.to_datetime(annual_statement.columns, errors="coerce")
+                annual_fundamentals = pd.DataFrame({
+                    "period": annual_periods,
+                    "eps": pd.to_numeric(
+                        annual_statement.loc[annual_eps_label].to_numpy(), errors="coerce"
+                    ),
+                    "revenue": pd.to_numeric(
+                        annual_statement.loc[annual_revenue_label].to_numpy(), errors="coerce"
+                    ),
+                }).dropna().sort_values("period").reset_index(drop=True)
+    except Exception as exc:
+        error_text = str(exc).lower()
+        annual_request_rate_limited = (
+            "429" in error_text or "too many requests" in error_text or "rate limited" in error_text
+        )
+        if annual_request_rate_limited:
+            _extend_yahoo_cooldown(60)
+        logger.debug(
+            "Yahoo annual financial statement unavailable | symbol=%s | error=%s",
+            symbol, exc,
+        )
+
+    analyst_estimates: dict[str, pd.DataFrame] = {}
+    for method_name in (
+        "get_eps_revisions",
+        "get_eps_trend",
+        "get_earnings_estimate",
+        "get_revenue_estimate",
+        "get_growth_estimates",
+    ):
+        if annual_request_rate_limited:
+            break
+        method = getattr(ticker, method_name, None)
+        if not callable(method):
+            continue
+        try:
+            with _YAHOO_DOWNLOAD_SEMAPHORE:
+                _wait_for_yahoo_cooldown()
+                table = method()
+            if isinstance(table, pd.DataFrame) and not table.empty:
+                analyst_estimates[method_name] = table.copy()
+        except Exception as exc:
+            error_text = str(exc).lower()
+            if "429" in error_text or "too many requests" in error_text or "rate limited" in error_text:
+                _extend_yahoo_cooldown(60)
+                break
+            logger.debug(
+                "Yahoo optional analyst table unavailable | symbol=%s | table=%s | error=%s",
+                symbol,
+                method_name,
+                exc,
+            )
+
     out.attrs["earnings_surprises"] = surprise_data.sort_values("reported_at").reset_index(drop=True)
+    out.attrs["annual_fundamentals"] = annual_fundamentals
+    out.attrs["analyst_estimates"] = analyst_estimates
     with _FUNDAMENTALS_CACHE_LOCK:
         _FUNDAMENTALS_CACHE[canonical] = (now, out.copy())
     return out.copy()

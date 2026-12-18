@@ -2,6 +2,7 @@
 Historical data provider router.
 """
 
+import numpy as np
 import pandas as pd
 
 from .yahoo_provider import fetch_yahoo
@@ -24,7 +25,7 @@ def _normalize_dt_index(index: pd.Index) -> pd.DatetimeIndex:
     return pd.DatetimeIndex(dt_idx.normalize())
 
 
-def _validate_ohlcv(df: pd.DataFrame) -> pd.DataFrame:
+def _validate_ohlcv(df: pd.DataFrame, *, strict: bool = False) -> pd.DataFrame:
     invalid = (
         (df["open"] <= 0)
         | (df["high"] <= 0)
@@ -38,6 +39,11 @@ def _validate_ohlcv(df: pd.DataFrame) -> pd.DataFrame:
         | (df["open"] < df["low"])
     )
 
+    if strict and invalid.any():
+        raise ValueError(
+            f"Provider returned {int(invalid.sum())} invalid OHLCV row(s); "
+            "refusing to silently change the indicator history."
+        )
     return df[~invalid]
 
 
@@ -57,15 +63,43 @@ def normalize_ohlcv(df: pd.DataFrame) -> pd.DataFrame:
 
     if "date" in out.columns:
         out["date"] = pd.to_datetime(out["date"], errors="coerce")
-        out = out.dropna(subset=["date"]).set_index("date")
+        if out["date"].isna().any():
+            raise ValueError("Provider returned invalid daily candle dates.")
+        out = out.set_index("date")
     else:
         out.index = pd.to_datetime(out.index, errors="coerce")
-        out = out[out.index.notna()]
+        if out.index.isna().any():
+            raise ValueError("Provider returned invalid daily candle timestamps.")
 
     out.index = _normalize_dt_index(out.index)
     out.index.name = "date"
-    out = out[out.index.notna()]
     out = out.sort_index()
+    if out.index.has_duplicates:
+        raise ValueError("Provider returned multiple daily bars for the same session.")
+    split_events = []
+    split_column = next(
+        (
+            column for column in out.columns
+            if str(column).strip().lower().replace(" ", "_") == "stock_splits"
+        ),
+        None,
+    )
+    if split_column is not None:
+        split_values = pd.to_numeric(out[split_column], errors="coerce").fillna(0.0)
+        split_events = [
+            {"date": str(session_date.date()), "ratio": float(ratio)}
+            for session_date, ratio in split_values.items()
+            if float(ratio) != 0.0
+        ]
+    non_trading_dates = [
+        session_date for session_date in out.index.date
+        if not is_trading_day(session_date)
+    ]
+    if non_trading_dates:
+        raise ValueError(
+            "Provider returned candles on non-trading US sessions: "
+            + ", ".join(str(day) for day in non_trading_dates[:5])
+        )
 
     missing = [
         column
@@ -80,27 +114,21 @@ def normalize_ohlcv(df: pd.DataFrame) -> pd.DataFrame:
         )
 
     for column in REQUIRED_COLUMNS:
+        if out[column].map(lambda value: isinstance(value, (bool, np.bool_))).any():
+            raise ValueError(f"Provider returned boolean values in {column}.")
         out[column] = pd.to_numeric(out[column], errors="coerce")
 
-    out = out.dropna(subset=list(REQUIRED_COLUMNS))
-    finite_mask = pd.Series(True, index=out.index)
-    for column in REQUIRED_COLUMNS:
-        finite_mask &= out[column].map(
-            lambda value: pd.notna(value) and abs(float(value)) != float("inf")
-        )
-    out = out[finite_mask]
+    if out[list(REQUIRED_COLUMNS)].isna().any().any():
+        raise ValueError("Provider returned missing or non-numeric OHLCV values.")
+    values = out[list(REQUIRED_COLUMNS)].to_numpy(dtype=float)
+    if not pd.notna(values).all() or not np.isfinite(values).all():
+        raise ValueError("Provider returned non-finite OHLCV values.")
 
-    if out.empty:
-        raise ValueError("DataFrame is empty after normalization.")
+    out = _validate_ohlcv(out, strict=True)
 
-    out = _validate_ohlcv(out)
-
-    if out.empty:
-        raise ValueError("DataFrame is empty after OHLCV validation.")
-
-    out = out[~out.index.duplicated(keep="last")]
-
-    return out[list(REQUIRED_COLUMNS)]
+    normalized = out[list(REQUIRED_COLUMNS)].copy()
+    normalized.attrs["stock_splits"] = split_events
+    return normalized
 
 
 def fetch_ohlcv(

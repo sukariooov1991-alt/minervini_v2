@@ -7,47 +7,15 @@ import numpy as np
 import pandas as pd
 
 from minervini_v2.data.market_time import last_trading_day_of_week
+from .ohlcv_validation import validate_daily_ohlcv
 
 def _normalise_daily_ohlcv(data: pd.DataFrame) -> pd.DataFrame:
-    if not isinstance(data, pd.DataFrame):
-        raise TypeError("data must be a pandas DataFrame")
-    if not isinstance(data.index, pd.DatetimeIndex):
-        raise ValueError("data must have a pandas DatetimeIndex")
-
-    names = {str(col).strip().lower(): col for col in data.columns}
-    required = ("open", "high", "low", "close", "volume")
-    missing = [name for name in required if name not in names]
-    if missing:
-        raise ValueError(f"Missing required OHLCV columns: {missing}")
-
-    frame = data[[names[name] for name in required]].copy()
-    frame.columns = ["Open", "High", "Low", "Close", "Volume"]
-
-    # Make timestamps consistently timezone-naive without changing their
-    # displayed wall-clock dates. Yahoo daily bars are date-labelled sessions.
+    frame = validate_daily_ohlcv(data, min_rows=2)
     if frame.index.tz is not None:
         frame.index = frame.index.tz_convert("America/New_York").tz_localize(None)
-
-    frame = frame[~frame.index.isna()]
-    frame = frame[~frame.index.duplicated(keep="last")].sort_index()
-
-    for column in frame.columns:
-        frame[column] = pd.to_numeric(frame[column], errors="coerce")
-
-    frame = frame.dropna(subset=["Open", "High", "Low", "Close", "Volume"])
-    if not np.isfinite(frame.to_numpy(dtype=float)).all():
-        raise ValueError("OHLCV values must be finite")
-    positive_prices = (frame[["Open", "High", "Low", "Close"]] > 0).all(axis=1)
-    nonnegative_volume = frame["Volume"] >= 0
-    valid_high = frame["High"] >= frame[["Open", "Low", "Close"]].max(axis=1)
-    valid_low = frame["Low"] <= frame[["Open", "High", "Close"]].min(axis=1)
-    if not (valid_high & valid_low).all():
-        raise ValueError("Invalid OHLC relationship")
-    frame = frame[positive_prices & nonnegative_volume]
-
-    if frame.empty:
-        raise ValueError("No valid OHLCV rows remain after data validation")
+    frame.columns = ["Open", "High", "Low", "Close", "Volume"]
     return frame
+
 
 def _make_weekly(daily: pd.DataFrame) -> pd.DataFrame:
     return daily.resample("W-FRI", label="right", closed="right").agg(

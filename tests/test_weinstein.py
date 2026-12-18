@@ -25,6 +25,37 @@ def daily_frame(weeks=90, trend=0.006):
 
 
 class WeinsteinStageFilterTests(unittest.TestCase):
+    def test_weinstein_rejects_invalid_ohlc_instead_of_silently_dropping_it(self):
+        dates = pd.bdate_range("2023-01-02", periods=300)
+        close = np.linspace(40.0, 100.0, len(dates))
+        frame = pd.DataFrame({
+            "open": close * 0.999,
+            "high": close * 1.01,
+            "low": close * 0.99,
+            "close": close,
+            "volume": np.full(len(close), 100_000.0),
+        }, index=dates)
+        frame.iloc[150, frame.columns.get_loc("high")] = 1.0
+        with self.assertRaisesRegex(ValueError, "Invalid OHLC relationship"):
+            analyze_weinstein_stages(frame, market_session="CLOSED")
+
+    def test_weinstein_rejects_intraday_bars_instead_of_collapsing_to_daily(self):
+        dates = pd.bdate_range("2023-01-02", periods=300)
+        intraday_index = pd.DatetimeIndex([
+            timestamp + pd.Timedelta(hours=hour)
+            for timestamp in dates for hour in (10, 15)
+        ])
+        close = np.linspace(40.0, 100.0, len(intraday_index))
+        frame = pd.DataFrame({
+            "open": close * 0.999,
+            "high": close * 1.01,
+            "low": close * 0.99,
+            "close": close,
+            "volume": np.full(len(close), 100_000.0),
+        }, index=intraday_index)
+        with self.assertRaisesRegex(ValueError, "multiple bars"):
+            analyze_weinstein_stages(frame, market_session="CLOSED")
+
     def test_all_four_stages_are_reported_independently(self):
         result = analyze_weinstein_stages(daily_frame())
         self.assertEqual(
@@ -61,7 +92,7 @@ class WeinsteinStageFilterTests(unittest.TestCase):
         market_now = datetime.combine(
             frame.index[-1].date(), datetime.min.time()
         ).replace(tzinfo=ZoneInfo("America/New_York"))
-        with patch("minervini_v2.analysis.weinstein.now_et", return_value=market_now):
+        with patch("minervini_v2.analysis.weinstein._core.now_et", return_value=market_now):
             result = analyze_weinstein_stages(frame, market_session="REGULAR")
         self.assertEqual(result["completed_weekly_bars"], 69)
 

@@ -8,49 +8,13 @@ import math
 from typing import Any
 
 import pandas as pd
+import numpy as np
 
-
-_REQUIRED = ("open", "high", "low", "close", "volume")
+from .ohlcv_validation import validate_daily_ohlcv
 
 
 def _prepare_trade_data(df: pd.DataFrame) -> pd.DataFrame:
-    if not isinstance(df, pd.DataFrame):
-        raise TypeError("df must be a pandas DataFrame")
-
-    aliases = {
-        str(column).strip().lower().replace(" ", "_"): column
-        for column in df.columns
-    }
-    missing = [column for column in _REQUIRED if column not in aliases]
-    if missing:
-        raise ValueError(f"OHLCV data is missing columns: {missing}")
-
-    data = df[[aliases[column] for column in _REQUIRED]].copy()
-    data.columns = list(_REQUIRED)
-    if isinstance(data.index, pd.DatetimeIndex):
-        data = data.sort_index()
-        data = data[~data.index.duplicated(keep="last")]
-    for column in _REQUIRED:
-        data[column] = pd.to_numeric(data[column], errors="coerce")
-    data = data.dropna(subset=list(_REQUIRED))
-
-    if len(data) < 50:
-        raise ValueError("At least 50 OHLCV bars are required")
-    if not all(
-        math.isfinite(float(value))
-        for value in data[list(_REQUIRED)].to_numpy().ravel()
-    ):
-        raise ValueError("OHLCV data contains non-finite values")
-    if (data[["open", "high", "low", "close"]] <= 0).any().any():
-        raise ValueError("OHLC prices must be positive")
-    if (data["volume"] < 0).any():
-        raise ValueError("Volume must be non-negative")
-    if (
-        (data["high"] < data[["open", "close", "low"]].max(axis=1))
-        | (data["low"] > data[["open", "close", "high"]].min(axis=1))
-    ).any():
-        raise ValueError("Invalid OHLC relationship")
-    return data
+    return validate_daily_ohlcv(df, min_rows=50)
 
 
 def generate_trade_plan(
@@ -61,9 +25,13 @@ def generate_trade_plan(
     atr_period: int = 14,
     vcp_pivot_price: float | None = None,
     vcp_stop_price: float | None = None,
+    pullback_entry_price: float | None = None,
+    pullback_stop_loss: float | None = None,
 ) -> dict[str, Any]:
     """Generate the project's configured trade plan for a VCP or Pullback setup."""
     invalid = {"valid_plan": False, "status": "Invalid_Plan"}
+    if isinstance(max_risk_pct, (bool, np.bool_)) or isinstance(buy_zone_pct, (bool, np.bool_)):
+        return {**invalid, "reason": "Risk and buy-zone limits must be numeric, not booleans"}
     try:
         max_risk_pct = float(max_risk_pct)
         buy_zone_pct = float(buy_zone_pct)
@@ -73,7 +41,7 @@ def generate_trade_plan(
         return {**invalid, "reason": "max_risk_pct must be positive"}
     if not math.isfinite(buy_zone_pct) or buy_zone_pct <= 0:
         return {**invalid, "reason": "buy_zone_pct must be positive"}
-    if isinstance(atr_period, bool) or not isinstance(atr_period, int) or atr_period <= 0:
+    if isinstance(atr_period, (bool, np.bool_)) or not isinstance(atr_period, (int, np.integer)) or atr_period < 2:
         return {**invalid, "reason": "atr_period must be a positive integer"}
 
     try:
@@ -92,6 +60,8 @@ def generate_trade_plan(
                 "reason": "VCP pivot and final-contraction stop must be supplied together",
             }
         if vcp_pivot_price is not None:
+            if isinstance(vcp_pivot_price, (bool, np.bool_)) or isinstance(vcp_stop_price, (bool, np.bool_)):
+                return {**invalid, "reason": "VCP pivot and stop must be numeric prices"}
             try:
                 entry_price = float(vcp_pivot_price)
                 final_contraction_low = float(vcp_stop_price)
@@ -111,8 +81,29 @@ def generate_trade_plan(
                 "reason": "A detected VCP pivot and final-contraction low are required; a fixed ten-bar high is not a VCP pivot.",
             }
     elif normalized_setup == "PULLBACK":
-        entry_price = float(previous["high"])
-        stop_loss = min(float(current["low"]), float(previous["low"])) * 0.98
+        if (pullback_entry_price is None) != (pullback_stop_loss is None):
+            return {
+                **invalid,
+                "reason": "Pullback entry and stop levels must be supplied together",
+            }
+        if pullback_entry_price is not None:
+            if isinstance(pullback_entry_price, (bool, np.bool_)) or isinstance(pullback_stop_loss, (bool, np.bool_)):
+                return {**invalid, "reason": "Pullback entry and stop must be numeric prices"}
+            try:
+                entry_price = float(pullback_entry_price)
+                stop_loss = float(pullback_stop_loss)
+            except (TypeError, ValueError):
+                return {**invalid, "reason": "Pullback entry and stop must be numeric"}
+            if (
+                not math.isfinite(entry_price)
+                or not math.isfinite(stop_loss)
+                or entry_price <= 0
+                or stop_loss <= 0
+            ):
+                return {**invalid, "reason": "Pullback entry and stop must be positive finite prices"}
+        else:
+            entry_price = float(previous["high"])
+            stop_loss = min(float(current["low"]), float(previous["low"])) * 0.98
     else:
         return {**invalid, "reason": "setup_type must be VCP or PULLBACK"}
 

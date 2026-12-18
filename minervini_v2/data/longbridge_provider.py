@@ -8,7 +8,6 @@ import os
 import threading
 from datetime import datetime, timezone
 from typing import Callable, Dict, Optional
-from zoneinfo import ZoneInfo
 
 from minervini_v2.data.market_time import next_trading_day, now_et, session_for_time
 
@@ -385,93 +384,54 @@ class LongbridgeLiveProvider:
         with self._subscription_lock:
             monitor = self._monitors.get(normalized)
 
+        # PushQuote.timestamp is the time of the latest price, not necessarily
+        # the time this sparse field update was delivered. Use receive time for
+        # session assignment and daily-bar placement.
+        received_at = now_et()
+        session = session_for_time(received_at)
+        session_date = received_at.date()
+        if session in {"OVERNIGHT", "MAINTENANCE"} and received_at.hour >= 20:
+            session_date = next_trading_day(session_date)
+        if session in {"CLOSED", "MAINTENANCE"}:
+            logger.debug(
+                "LONGBRIDGE_QUOTE_OUTSIDE_ACTIVE_SESSION | symbol=%s | session=%s | received_at=%s",
+                normalized, session, received_at.isoformat(),
+            )
+            return None
+
         raw_timestamp = self._value(raw_quote, "timestamp")
         if raw_timestamp is None:
-            timestamp = datetime.now(timezone.utc)
-        elif isinstance(raw_timestamp, (int, float)):
-            timestamp = datetime.fromtimestamp(raw_timestamp, tz=timezone.utc)
+            quote_timestamp = received_at.astimezone(timezone.utc)
+        elif isinstance(raw_timestamp, datetime):
+            quote_timestamp = raw_timestamp
+            if quote_timestamp.tzinfo is None:
+                quote_timestamp = quote_timestamp.replace(tzinfo=timezone.utc)
+            quote_timestamp = quote_timestamp.astimezone(timezone.utc)
+        elif isinstance(raw_timestamp, (int, float)) and not isinstance(raw_timestamp, bool):
+            quote_timestamp = datetime.fromtimestamp(float(raw_timestamp), tz=timezone.utc)
         else:
-            timestamp = raw_timestamp
-            if timestamp.tzinfo is None:
-                timestamp = timestamp.replace(tzinfo=timezone.utc)
+            try:
+                timestamp_text = str(raw_timestamp).replace("Z", "+00:00")
+                quote_timestamp = datetime.fromisoformat(timestamp_text)
+                if quote_timestamp.tzinfo is None:
+                    quote_timestamp = quote_timestamp.replace(tzinfo=timezone.utc)
+                quote_timestamp = quote_timestamp.astimezone(timezone.utc)
+            except (TypeError, ValueError, OverflowError):
+                quote_timestamp = received_at.astimezone(timezone.utc)
 
-        # Some SDK builds may expose an optional sequence. The documented
-        # PushQuote model does not require it, so timestamp ordering remains
-        # the primary guard and sequence is used only when actually present.
         raw_sequence = self._value(raw_quote, "sequence")
         sequence = None
         if raw_sequence is not None:
             try:
                 sequence = int(raw_sequence)
-            except (TypeError, ValueError):
+            except (TypeError, ValueError, OverflowError):
                 sequence = None
-        previous_timestamp = self._latest_quote_timestamps.get(normalized)
-        # Timestamps are checked even when sequence is present so a delayed
-        # event from a prior session cannot reset the current session state.
-        if previous_timestamp is not None and timestamp < previous_timestamp:
-            logger.warning(
-                "LONGBRIDGE_OUT_OF_ORDER_QUOTE_IGNORED | symbol=%s | timestamp=%s | latest_timestamp=%s",
-                normalized, timestamp.isoformat(), previous_timestamp.isoformat(),
-            )
-            return None
 
-        local_timestamp = timestamp.astimezone(ZoneInfo("America/New_York"))
-        session_date = local_timestamp.date()
-        session = session_for_time(local_timestamp)
-        if session in {"OVERNIGHT", "MAINTENANCE"} and local_timestamp.hour >= 20:
-            session_date = next_trading_day(session_date)
+        raw_tag = self._value(raw_quote, "tag")
+        tag_value = getattr(raw_tag, "value", raw_tag)
+        revised_after_close = str(tag_value) in {"1", "1.0"}
 
-        # A process restart clears the per-symbol timestamp history. Without
-        # this guard, the first delayed quote from yesterday could be accepted
-        # and labeled live during today's session. Accept only quotes belonging
-        # to the exchange session currently in progress.
-        current_local = now_et()
-        current_session = session_for_time(current_local)
-        current_session_date = current_local.date()
-        if current_session in {"OVERNIGHT", "MAINTENANCE"} and current_local.hour >= 20:
-            current_session_date = next_trading_day(current_session_date)
-        if (
-            current_session in {"CLOSED", "MAINTENANCE"}
-            or session != current_session
-            or session_date != current_session_date
-        ):
-            logger.warning(
-                "LONGBRIDGE_STALE_SESSION_QUOTE_IGNORED | symbol=%s | quote_session=%s | quote_session_date=%s | current_session=%s | current_session_date=%s | timestamp=%s",
-                normalized, session, session_date, current_session,
-                current_session_date, timestamp.isoformat(),
-            )
-            return None
-
-        previous_session_date = self._session_dates.get(normalized)
-        previous_session = self._sessions.get(normalized)
-        if (
-            previous_session_date is not None
-            and (previous_session_date != session_date or previous_session != session)
-        ):
-            # Quote fields and sequence numbers are session-scoped, not merely
-            # date-scoped. Clear them at pre-market/regular/after-hours changes
-            # so a prior session's cumulative volume or range cannot be reused.
-            self._latest_fields[normalized] = {}
-            self._latest_quote_sequences.pop(normalized, None)
-            self._latest_quote_timestamps.pop(normalized, None)
-        self._session_dates[normalized] = session_date
-        self._sessions[normalized] = session
-
-        previous_sequence = self._latest_quote_sequences.get(normalized)
-        if sequence is not None and previous_sequence is not None and sequence <= previous_sequence:
-            logger.warning(
-                "LONGBRIDGE_OUT_OF_ORDER_SEQUENCE_IGNORED | symbol=%s | sequence=%s | latest_sequence=%s",
-                normalized, sequence, previous_sequence,
-            )
-            return None
-        fields = self._latest_fields.setdefault(normalized, {})
-        canonical = self._symbol_aliases.get(normalized, self.canonical_symbol(normalized))
-        event_meta = {"timestamp": timestamp.isoformat(), "session": session}
-
-        # Parse and dispatch each field independently. Sparse Longbridge pushes
-        # must reach the corresponding field path immediately, even when no
-        # last_done price accompanies them.
-        changed = {}
+        incoming = {}
         for source_name, field_name in (
             ("last_done", "price"),
             ("open", "open"),
@@ -484,7 +444,7 @@ class LongbridgeLiveProvider:
                 continue
             try:
                 numeric_value = float(raw_value)
-            except (TypeError, ValueError):
+            except (TypeError, ValueError, OverflowError):
                 continue
             valid = math.isfinite(numeric_value) and (
                 numeric_value >= 0 if field_name == "volume" else numeric_value > 0
@@ -495,20 +455,123 @@ class LongbridgeLiveProvider:
                     normalized, field_name, raw_value,
                 )
                 continue
-            fields[source_name] = numeric_value
-            changed[field_name] = numeric_value
+            incoming[field_name] = numeric_value
 
-        # Invalid/empty pushes must not advance the ordering watermark; doing
-        # so could cause a later valid quote with an earlier timestamp to drop.
-        if not changed:
+        if not incoming:
             logger.warning(
-                "LONGBRIDGE_EMPTY_OR_INVALID_QUOTE_IGNORED | symbol=%s | timestamp=%s",
-                normalized, timestamp.isoformat(),
+                "LONGBRIDGE_EMPTY_OR_INVALID_QUOTE_IGNORED | symbol=%s | quote_timestamp=%s",
+                normalized, quote_timestamp.isoformat(),
             )
             return None
-        if sequence is not None:
-            self._latest_quote_sequences[normalized] = sequence
-        self._latest_quote_timestamps[normalized] = timestamp
+
+        with self._subscription_lock:
+            previous_session_date = self._session_dates.get(normalized)
+            previous_session = self._sessions.get(normalized)
+            if (
+                previous_session_date is not None
+                and (previous_session_date != session_date or previous_session != session)
+            ):
+                # Quote fields and sequence numbers are session-scoped.
+                self._latest_fields[normalized] = {}
+                self._latest_quote_sequences.pop(normalized, None)
+                self._latest_quote_timestamps.pop(normalized, None)
+            self._session_dates[normalized] = session_date
+            self._sessions[normalized] = session
+
+            previous_sequence = self._latest_quote_sequences.get(normalized)
+            if sequence is not None and previous_sequence is not None and sequence <= previous_sequence:
+                logger.warning(
+                    "LONGBRIDGE_OUT_OF_ORDER_SEQUENCE_IGNORED | symbol=%s | sequence=%s | latest_sequence=%s",
+                    normalized, sequence, previous_sequence,
+                )
+                return None
+            if sequence is not None:
+                self._latest_quote_sequences[normalized] = sequence
+
+            fields = self._latest_fields.setdefault(normalized, {})
+            changed = {}
+
+            if "price" in incoming:
+                previous_price_timestamp = self._latest_quote_timestamps.get(normalized)
+                stale_price = (
+                    sequence is None
+                    and previous_price_timestamp is not None
+                    and quote_timestamp < previous_price_timestamp
+                    and not revised_after_close
+                )
+                if stale_price:
+                    logger.warning(
+                        "LONGBRIDGE_STALE_PRICE_FIELD_IGNORED | symbol=%s | quote_timestamp=%s | latest_price_timestamp=%s",
+                        normalized, quote_timestamp.isoformat(),
+                        previous_price_timestamp.isoformat(),
+                    )
+                else:
+                    fields["last_done"] = incoming["price"]
+                    self._latest_quote_timestamps[normalized] = quote_timestamp
+                    changed["price"] = incoming["price"]
+
+            if "open" in incoming:
+                previous_open = fields.get("open")
+                fields["open"] = incoming["open"]
+                if previous_open != incoming["open"]:
+                    changed["open"] = incoming["open"]
+
+            if "high" in incoming:
+                previous_high = fields.get("high")
+                next_high = (
+                    incoming["high"]
+                    if revised_after_close or previous_high is None
+                    else max(float(previous_high), incoming["high"])
+                )
+                fields["high"] = next_high
+                if previous_high != next_high:
+                    changed["high"] = next_high
+
+            if "low" in incoming:
+                previous_low = fields.get("low")
+                next_low = (
+                    incoming["low"]
+                    if revised_after_close or previous_low is None
+                    else min(float(previous_low), incoming["low"])
+                )
+                fields["low"] = next_low
+                if previous_low != next_low:
+                    changed["low"] = next_low
+
+            if "volume" in incoming:
+                previous_volume = fields.get("volume")
+                next_volume = (
+                    incoming["volume"]
+                    if revised_after_close or previous_volume is None
+                    else max(float(previous_volume), incoming["volume"])
+                )
+                fields["volume"] = next_volume
+                if previous_volume != next_volume:
+                    changed["volume"] = next_volume
+
+            if not changed:
+                return None
+
+            canonical = self._symbol_aliases.get(
+                normalized, self.canonical_symbol(normalized)
+            )
+            event_meta = {
+                "timestamp": received_at.isoformat(),
+                "quote_timestamp": quote_timestamp.isoformat(),
+                "session": session,
+                "sequence": sequence,
+            }
+            price = fields.get("last_done")
+            high = max(float(fields.get("high", price or 0)), float(price or 0))
+            low = min(float(fields.get("low", price or 0)), float(price or 0))
+            if price is not None:
+                fields["high"] = high
+                fields["low"] = low
+            volume = float(fields.get("volume", 0) or 0)
+            volume_available = "volume" in fields
+            open_price = (
+            float(fields["open"]) if fields.get("open") is not None else None
+        )
 
         callbacks = {
             "price": self.on_price,
@@ -530,12 +593,11 @@ class LongbridgeLiveProvider:
                 )
 
         # Preserve the former aggregate observer for existing integrations.
-        # Dashboard delivery no longer uses this combined callback.
         if "price" in changed and self.on_quote is not None:
             try:
                 self.on_quote(canonical, {
-                    "price": float(fields["last_done"]),
-                    "volume": float(fields.get("volume", 0) or 0),
+                    "price": float(price),
+                    "volume": volume,
                     **event_meta,
                 })
             except Exception:
@@ -544,22 +606,15 @@ class LongbridgeLiveProvider:
                     normalized,
                 )
 
-        # Recalculate the live model on either a price or volume update. The
-        # latest cached values of the other OHLCV fields keep the model coherent.
-        price = fields.get("last_done")
+        # A sparse volume/high/low push still refreshes the model with the
+        # latest cached price; the price timestamp is not used as receive time.
         if price is None:
             logger.info(
-                "LONGBRIDGE_SPARSE_QUOTE_FIELDS_DISPATCHED | symbol=%s | fields=%s | timestamp=%s",
-                normalized, ",".join(changed), timestamp.isoformat(),
+                "LONGBRIDGE_SPARSE_QUOTE_FIELDS_DISPATCHED | symbol=%s | fields=%s | received_at=%s",
+                normalized, ",".join(changed), received_at.isoformat(),
             )
             return None
 
-        price = float(price)
-        high = max(float(fields.get("high", price)), price)
-        low = min(float(fields.get("low", price)), price)
-        fields["high"] = high
-        fields["low"] = low
-        volume = float(fields.get("volume", 0) or 0)
         if normalized not in self._first_quote_logged:
             self._first_quote_logged.add(normalized)
             logger.info("تم استلام أول تحديث سعر من Longbridge | الرمز: %s", normalized)
@@ -567,20 +622,24 @@ class LongbridgeLiveProvider:
         if monitor is None:
             logger.info(
                 "LONGBRIDGE_QUOTE_NO_MODEL_MONITOR | symbol=%s | subscribed=%s | price=%.6f",
-                normalized, normalized in self._subscribed_symbols, price,
+                normalized, normalized in self._subscribed_symbols, float(price),
             )
             return None
 
         try:
             alert = monitor.update_live(
-                timestamp=timestamp,
-                price=price,
-                high=high,
-                low=low,
-                volume=volume,
-                open_price=float(fields.get("open", price)),
+                timestamp=received_at,
+                price=float(price),
+                high=float(high),
+                low=float(low),
+                volume=float(volume),
+                open_price=open_price,
                 session=session,
-                volume_available=("volume" in fields),
+                session_date=session_date,
+                quote_timestamp=quote_timestamp,
+                sequence=sequence,
+                volume_available=volume_available,
+                revised_after_close=revised_after_close,
             )
         except Exception:
             logger.exception(
@@ -590,8 +649,9 @@ class LongbridgeLiveProvider:
             return None
 
         logger.info(
-            "LONGBRIDGE_MONITOR_UPDATED | symbol=%s | price=%.6f | volume=%.0f | changed_fields=%s | quote_timestamp=%s",
-            normalized, price, volume, ",".join(changed), timestamp.isoformat(),
+            "LONGBRIDGE_MONITOR_UPDATED | symbol=%s | price=%.6f | volume=%.0f | changed_fields=%s | quote_timestamp=%s | received_at=%s | session=%s",
+            normalized, float(price), float(volume), ",".join(changed),
+            quote_timestamp.isoformat(), received_at.isoformat(), session,
         )
         if self.on_alert is not None:
             try:

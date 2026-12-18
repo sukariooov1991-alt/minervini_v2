@@ -15,11 +15,32 @@ from minervini_v2.analysis.accumulation import (
     analyze_institutional_accumulation,
     _completed_weekly_bars,
 )
-from minervini_v2.analysis.stage2 import analyze_stage2, _weekly_bars
+from minervini_v2.analysis.trend_template import analyze_trend_template, _weekly_bars
 from minervini_v2.data.longbridge_provider import LongbridgeLiveProvider
+from minervini_v2.server import _origin_is_allowed
 from minervini_v2.data.yahoo_provider import _yahoo_symbol, fetch_yahoo, fetch_yahoo_quarterly_fundamentals
 from minervini_v2.scanner import MinerviniScanner, _card_status_label
 from minervini_v2.data.market_time import ET, session_for_time
+
+
+class WebSocketOriginGuardTests(unittest.TestCase):
+    def test_same_host_websocket_origin_is_allowed(self):
+        handler = SimpleNamespace(headers={
+            "Origin": "https://scanner.example.com",
+            "Host": "scanner.example.com",
+        })
+        self.assertTrue(_origin_is_allowed(handler))
+
+    def test_cross_host_websocket_origin_is_rejected(self):
+        handler = SimpleNamespace(headers={
+            "Origin": "https://attacker.example",
+            "Host": "scanner.example.com",
+        })
+        self.assertFalse(_origin_is_allowed(handler))
+
+    def test_non_browser_websocket_without_origin_remains_supported(self):
+        handler = SimpleNamespace(headers={"Host": "scanner.example.com"})
+        self.assertTrue(_origin_is_allowed(handler))
 
 
 class FakeQuoteContext:
@@ -67,6 +88,23 @@ class MarketSessionTests(unittest.TestCase):
 
 
 class MarketDiagnosticTests(unittest.TestCase):
+    def test_market_regime_rejects_invalid_index_ohlc_instead_of_scoring_it(self):
+        dates = pd.bdate_range("2025-01-02", periods=260)
+        close = np.linspace(100.0, 150.0, len(dates))
+        index_data = pd.DataFrame({
+            "open": close * 0.999,
+            "high": close * 1.01,
+            "low": close * 0.99,
+            "close": close,
+            "volume": np.full(len(close), 100_000.0),
+        }, index=dates)
+        index_data.iloc[100, index_data.columns.get_loc("high")] = 1.0
+        result = check_market_regime(index_data)
+        self.assertEqual(result["regime"], "UNKNOWN")
+        self.assertIsNone(result["market_favorable"])
+        self.assertIn("failed validation", result["reasons"][0])
+
+
     def test_insufficient_index_data_is_unknown_not_bearish(self):
         empty = pd.DataFrame(columns=["open", "high", "low", "close", "volume"])
         result = check_market_regime(empty)
@@ -233,6 +271,8 @@ class ProviderIntegrationContractTests(unittest.TestCase):
                 self.symbol = symbol
 
             def get_income_stmt(self, freq="quarterly"):
+                if freq != "quarterly":
+                    return pd.DataFrame()
                 attempts["count"] += 1
                 if attempts["count"] == 1:
                     raise ValueError("HTTP 401 Invalid Crumb")
@@ -347,6 +387,20 @@ class LongbridgeLiveQuoteDispatchTests(unittest.TestCase):
             provider.close()
 
 
+    def test_received_live_quote_confirms_subscription_state_on_card(self):
+        scanner = object.__new__(MinerviniScanner)
+        scanner.results = {"AAPL": {"stage": "WAITING", "live_monitor_subscribed": False}}
+        scanner.live_monitors = {}
+        scanner._stock_data = {}
+        scanner.on_live_alert = None
+        scanner._handle_live_alert("AAPL", {
+            "latest_alert": {"last_price": 100.0, "price_is_live": True}
+        })
+        result = scanner.results["AAPL"]
+        self.assertTrue(result["live_monitor_created"])
+        self.assertTrue(result["live_monitor_subscribed"])
+        self.assertNotIn("live_monitor_error", result)
+
 class CardStatusLabelTests(unittest.TestCase):
     def test_failed_qualification_is_not_hidden_by_live_subscription(self):
         label = _card_status_label(
@@ -375,7 +429,7 @@ class ScannerCardMappingTests(unittest.TestCase):
         scanner.results["AAPL"] = {
             "stage": "WAITING",
             "institutional_accumulation": diagnostic,
-            "stage2": {},
+            "trend_template": {},
             "vcp": {},
             "pullback": {},
         }
@@ -413,11 +467,11 @@ class Stage2SourceAlignmentTests(unittest.TestCase):
 
     def test_trend_template_uses_30_percent_advance_not_25(self):
         frame = self.rising_history(periods=252)
-        at_25 = analyze_stage2(
+        at_25 = analyze_trend_template(
             frame, current_price=125.0, current_high=125.0,
             current_low=125.0, include_current_range=False,
         )
-        at_30 = analyze_stage2(
+        at_30 = analyze_trend_template(
             frame, current_price=130.0, current_high=130.0,
             current_low=130.0, include_current_range=False,
         )
@@ -433,7 +487,7 @@ class Stage2SourceAlignmentTests(unittest.TestCase):
     def test_live_moving_averages_include_current_price(self):
         frame = self.rising_history(periods=252)
         live_price = 200.0
-        result = analyze_stage2(
+        result = analyze_trend_template(
             frame, current_price=live_price, current_high=live_price,
             current_low=live_price, include_current_range=False,
         )
@@ -458,7 +512,7 @@ class Stage2SourceAlignmentTests(unittest.TestCase):
         frame = self.rising_history(periods=252)
         frame.iloc[0, frame.columns.get_loc("low")] = 90.0
         live_price = 200.0
-        result = analyze_stage2(
+        result = analyze_trend_template(
             frame, current_price=live_price, current_high=live_price,
             current_low=live_price, include_current_range=False,
         )
@@ -468,7 +522,7 @@ class Stage2SourceAlignmentTests(unittest.TestCase):
     def test_live_price_replaces_existing_completed_session_close(self):
         frame = self.rising_history(periods=252)
         live_price = 200.0
-        result = analyze_stage2(
+        result = analyze_trend_template(
             frame, current_price=live_price, current_high=live_price,
             current_low=live_price, include_current_range=False,
             live_bar_in_frame=True,
@@ -481,7 +535,7 @@ class Stage2SourceAlignmentTests(unittest.TestCase):
         self.assertTrue(result["metrics"]["live_bar_in_frame"])
 
     def test_four_to_five_month_ma200_rise_is_reported_as_non_gating_context(self):
-        result = analyze_stage2(self.rising_history(periods=350))
+        result = analyze_trend_template(self.rising_history(periods=350))
         self.assertEqual(result["metrics"]["ma200_preferred_slope_lookback_sessions"], 100)
         self.assertGreater(result["metrics"]["ma200_preferred_slope_pct"], 0)
         self.assertTrue(result["metrics"]["ma200_preferred_uptrend"])
@@ -512,7 +566,7 @@ class PipelineSetupConfirmationTests(unittest.TestCase):
             },
             index=dates,
         )
-        stage2 = {"passed": True, "score": 7, "total_criteria": 7, "status": "STAGE2_CONFIRMED"}
+        trend_template = {"passed": True, "score": 7, "total_criteria": 7, "status": "TREND_TEMPLATE_CONFIRMED"}
         candidate = {
             "path": "VCP_PATH",
             "kwargs": {"setup_type": "VCP"},
@@ -525,7 +579,7 @@ class PipelineSetupConfirmationTests(unittest.TestCase):
                 "stage": "STAGE_2", "label": "Stage 2", "available": True,
                 "is_confirmed": True, "stage_results": {},
             }),
-            patch("minervini_v2.analysis.pipeline.check_stage2", return_value=stage2),
+            patch("minervini_v2.analysis.pipeline.check_trend_template", return_value=trend_template),
             patch("minervini_v2.analysis.pipeline.fetch_yahoo_quarterly_fundamentals", return_value=pd.DataFrame()),
             patch("minervini_v2.analysis.pipeline.evaluate_fundamentals", return_value={
                 "available": True, "passed": True, "score": 100,
@@ -588,10 +642,18 @@ class InstitutionalAccumulationDiagnosticTests(unittest.TestCase):
         prompt = _build_prompt(
             "TEST",
             pd.DataFrame(),
-            {"stage2": {}, "vcp": {}, "pullback": {}},
+            {"trend_template": {}, "vcp": {}, "pullback": {}},
         )
         self.assertIn(
             "final contraction's average volume is below the average Volume of prior.tail(50)",
+            prompt,
+        )
+        self.assertIn(
+            "volume_multiple_required",
+            prompt,
+        )
+        self.assertIn(
+            ">= the configured breakout volume multiple",
             prompt,
         )
         self.assertNotIn("relative-strength rating", prompt.lower())
@@ -599,7 +661,7 @@ class InstitutionalAccumulationDiagnosticTests(unittest.TestCase):
 
 
 class DashboardStage2LabelTests(unittest.TestCase):
-    def test_dashboard_translates_the_two_first_current_stage2_criteria(self):
+    def test_dashboard_translates_the_two_first_current_trend_template_criteria(self):
         dashboard = (
             Path(__file__).resolve().parents[1]
             / "minervini_v2"
@@ -610,16 +672,33 @@ class DashboardStage2LabelTests(unittest.TestCase):
         self.assertIn('"2_ma150_above_ma200"', dashboard)
 
 
+    def test_trend_template_rejects_multiple_intraday_bars_per_session(self):
+        dates = pd.bdate_range("2025-01-02", periods=252)
+        intraday_index = pd.DatetimeIndex([
+            timestamp + pd.Timedelta(hours=hour)
+            for timestamp in dates for hour in (10, 15)
+        ])
+        close = np.linspace(40.0, 100.0, len(intraday_index))
+        frame = pd.DataFrame({
+            "open": close * 0.999,
+            "high": close * 1.01,
+            "low": close * 0.99,
+            "close": close,
+            "volume": np.full(len(close), 100_000.0),
+        }, index=intraday_index)
+        with self.assertRaisesRegex(ValueError, "multiple bars"):
+            analyze_trend_template(frame)
+
 class VCPVolumeContractionTests(unittest.TestCase):
     def test_intermediate_volume_rebound_is_diagnostic_not_a_hard_gate(self):
-        dates = pd.bdate_range(end="2026-12-11", periods=60)
+        dates = pd.bdate_range(end="2026-12-11", periods=90)
         frame = pd.DataFrame(
             {
-                "open": np.full(60, 50.0),
-                "high": np.full(60, 51.0),
-                "low": np.full(60, 49.0),
-                "close": np.full(60, 50.0),
-                "volume": np.full(60, 1_000_000.0),
+                "open": np.full(90, 50.0),
+                "high": np.full(90, 51.0),
+                "low": np.full(90, 49.0),
+                "close": np.full(90, 50.0),
+                "volume": np.full(90, 1_000_000.0),
             },
             index=dates,
         )
@@ -642,14 +721,14 @@ class VCPVolumeContractionTests(unittest.TestCase):
         self.assertTrue(result["volume_contraction"]["final_contraction_below_first"])
 
     def test_final_contraction_above_50_session_average_fails_dry_up(self):
-        dates = pd.bdate_range(end="2026-12-11", periods=60)
+        dates = pd.bdate_range(end="2026-12-11", periods=90)
         frame = pd.DataFrame(
             {
-                "open": np.full(60, 50.0),
-                "high": np.full(60, 51.0),
-                "low": np.full(60, 49.0),
-                "close": np.full(60, 50.0),
-                "volume": np.full(60, 1_000_000.0),
+                "open": np.full(90, 50.0),
+                "high": np.full(90, 51.0),
+                "low": np.full(90, 49.0),
+                "close": np.full(90, 50.0),
+                "volume": np.full(90, 1_000_000.0),
             },
             index=dates,
         )
@@ -671,14 +750,14 @@ class VCPVolumeContractionTests(unittest.TestCase):
 
 
     def test_monotonically_declining_contraction_volume_passes_volume_test(self):
-        dates = pd.bdate_range(end="2026-12-11", periods=60)
+        dates = pd.bdate_range(end="2026-12-11", periods=90)
         frame = pd.DataFrame(
             {
-                "open": np.full(60, 50.0),
-                "high": np.full(60, 51.0),
-                "low": np.full(60, 49.0),
-                "close": np.full(60, 50.0),
-                "volume": np.full(60, 1_000_000.0),
+                "open": np.full(90, 50.0),
+                "high": np.full(90, 51.0),
+                "low": np.full(90, 49.0),
+                "close": np.full(90, 50.0),
+                "volume": np.full(90, 1_000_000.0),
             },
             index=dates,
         )
@@ -697,6 +776,42 @@ class VCPVolumeContractionTests(unittest.TestCase):
             result = analyze_vcp(frame)
         self.assertTrue(result["conditions"]["contract"])
         self.assertTrue(result["conditions"]["dry"])
+
+
+    def test_vcp_breakout_requires_configured_volume_expansion_multiple(self):
+        dates = pd.bdate_range(end="2026-12-11", periods=90)
+        frame = pd.DataFrame(
+            {
+                "open": np.full(90, 50.0),
+                "high": np.full(90, 51.0),
+                "low": np.full(90, 49.0),
+                "close": np.full(90, 50.0),
+                "volume": np.full(90, 1_000_000.0),
+            },
+            index=dates,
+        )
+        frame.iloc[-1, frame.columns.get_loc("open")] = 51.0
+        frame.iloc[-1, frame.columns.get_loc("high")] = 53.0
+        frame.iloc[-1, frame.columns.get_loc("low")] = 50.0
+        frame.iloc[-1, frame.columns.get_loc("close")] = 52.0
+        frame.iloc[-1, frame.columns.get_loc("volume")] = 1_200_000.0
+        contractions = [
+            {"high_index": 5, "low_index": 10, "high_date": str(dates[5]),
+             "low_date": str(dates[10]), "high_price": 60.0, "low_price": 48.0,
+             "depth_pct": 20.0, "average_volume": 900_000.0, "volume": 4_500_000.0},
+            {"high_index": 15, "low_index": 20, "high_date": str(dates[15]),
+             "low_date": str(dates[20]), "high_price": 55.0, "low_price": 49.5,
+             "depth_pct": 10.0, "average_volume": 700_000.0, "volume": 3_500_000.0},
+            {"high_index": 25, "low_index": 30, "high_date": str(dates[25]),
+             "low_date": str(dates[30]), "high_price": 53.0, "low_price": 50.35,
+             "depth_pct": 5.0, "average_volume": 600_000.0, "volume": 3_000_000.0},
+        ]
+        with patch("minervini_v2.analysis.vcp._contraction_sequence", return_value=contractions):
+            default_result = analyze_vcp(frame)
+            lower_threshold_result = analyze_vcp(frame, breakout_volume_multiple=1.1)
+        self.assertFalse(default_result["breakout"]["confirmed"])
+        self.assertFalse(default_result["breakout"]["volume_expanding_vs_reference"])
+        self.assertTrue(lower_threshold_result["breakout"]["confirmed"])
 
 
 

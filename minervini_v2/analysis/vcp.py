@@ -12,8 +12,10 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
+from .ohlcv_validation import validate_daily_ohlcv
 
-VERSION = "6.0.0"
+
+VERSION = "6.1.0"
 LOOKBACK_BARS = 300  # Up to 60 weeks of daily bars, matching Minervini's described footprint range.
 MINIMUM_CONTRACTIONS = 2
 MAXIMUM_CONTRACTIONS = 6
@@ -23,41 +25,7 @@ VOLUME_BASELINE_WINDOW = 50
 
 
 def _prepare_ohlcv(data: Any) -> pd.DataFrame:
-    if not isinstance(data, pd.DataFrame):
-        raise TypeError("data must be a pandas DataFrame")
-    aliases = {
-        str(column).strip().lower().replace(" ", "_"): column
-        for column in data.columns
-    }
-    required = ("open", "high", "low", "close", "volume")
-    missing = [column for column in required if column not in aliases]
-    if missing:
-        raise ValueError(f"Missing OHLCV columns: {missing}")
-    frame = data[[aliases[column] for column in required]].copy()
-    frame.columns = list(required)
-    if isinstance(frame.index, pd.DatetimeIndex):
-        frame = frame.sort_index()
-        frame = frame[~frame.index.duplicated(keep="last")]
-    for column in required:
-        frame[column] = pd.to_numeric(frame[column], errors="coerce")
-    frame = frame.dropna(subset=list(required))
-    if len(frame) < VOLUME_BASELINE_WINDOW + 1:
-        raise ValueError(
-            f"At least {VOLUME_BASELINE_WINDOW + 1} daily OHLCV bars are required; "
-            f"received {len(frame)}."
-        )
-    if not np.isfinite(frame[list(required)].to_numpy(dtype=float)).all():
-        raise ValueError("OHLCV data contains non-finite values")
-    if (frame[["open", "high", "low", "close"]] <= 0).any().any():
-        raise ValueError("OHLC prices must be positive")
-    if (frame["volume"] < 0).any():
-        raise ValueError("Volume must be non-negative")
-    if (
-        (frame["high"] < frame[["open", "close", "low"]].max(axis=1))
-        | (frame["low"] > frame[["open", "close", "high"]].min(axis=1))
-    ).any():
-        raise ValueError("Invalid OHLC relationship")
-    return frame
+    return validate_daily_ohlcv(data, min_rows=81)
 
 
 def _confirmed_swings(
@@ -130,13 +98,31 @@ def _decreasing_suffix(
     return []
 
 
-def analyze_vcp(data: Any, allow_breakout: bool = True) -> dict[str, Any]:
+def analyze_vcp(
+    data: Any,
+    allow_breakout: bool = True,
+    *,
+    breakout_volume_multiple: float = 1.5,
+    max_total_depth_pct: float = 35.0,
+    max_final_contraction_depth_pct: float = 10.0,
+) -> dict[str, Any]:
     """Detect forming and confirmed VCP structures from completed prior bars.
 
     Current bar data is excluded from swing construction, pivot calculation,
     and the 50-bar volume reference. It is used only for the current price
     and, when session-eligible, breakout-volume confirmation.
     """
+    if not isinstance(allow_breakout, bool):
+        raise ValueError("allow_breakout must be a boolean")
+    for name, value in (
+        ("breakout_volume_multiple", breakout_volume_multiple),
+        ("max_total_depth_pct", max_total_depth_pct),
+        ("max_final_contraction_depth_pct", max_final_contraction_depth_pct),
+    ):
+        if isinstance(value, (bool, np.bool_)) or not isinstance(value, (int, float, np.integer, np.floating)) or not np.isfinite(value) or value <= 0:
+            raise ValueError(f"{name} must be a positive finite number")
+    if breakout_volume_multiple <= 1.0:
+        raise ValueError("breakout_volume_multiple must be > 1.0")
     frame = _prepare_ohlcv(data)
     prior = frame.iloc[:-1]
     lookback = prior.tail(LOOKBACK_BARS)
@@ -159,15 +145,23 @@ def analyze_vcp(data: Any, allow_breakout: bool = True) -> dict[str, Any]:
         final_low = float(contractions[-1]["low_price"])
         depths = [float(item["depth_pct"]) for item in contractions]
         volumes = [float(item["average_volume"]) for item in contractions]
-        contract = bool(len(depths) >= MINIMUM_CONTRACTIONS and all(
-            left > right for left, right in zip(depths, depths[1:])
-        ))
-        # Minervini describes successive contractions in both price
-        # volatility and volume. Checking only the final contraction against
-        # the first would incorrectly accept an intermediate volume rebound.
-        # The book explicitly calls for volume on the final contraction
-        # to fall below its 50-day average. Relative declines between every
-        # contraction are reported as diagnostics, not invented hard gates.
+        decreasing_depths = bool(
+            len(depths) >= MINIMUM_CONTRACTIONS
+            and all(left > right for left, right in zip(depths, depths[1:]))
+        )
+        final_contraction_tight = bool(
+            depths and depths[-1] <= max_final_contraction_depth_pct
+        )
+        total_depth_pct = (
+            (float(contractions[0]["high_price"]) / final_low - 1.0) * 100.0
+            if final_low > 0 else float("inf")
+        )
+        total_depth_within_limit = bool(total_depth_pct <= max_total_depth_pct)
+        contract = bool(
+            decreasing_depths and final_contraction_tight and total_depth_within_limit
+        )
+        # Depth limits are configurable screening proxies, not fixed
+        # percentages mandated by Minervini.
         dry_up = bool(
             len(volumes) >= MINIMUM_CONTRACTIONS
             and volumes[-1] < volume_reference
@@ -178,6 +172,10 @@ def analyze_vcp(data: Any, allow_breakout: bool = True) -> dict[str, Any]:
         final_low = None
         depths = []
         volumes = []
+        decreasing_depths = False
+        final_contraction_tight = False
+        total_depth_pct = None
+        total_depth_within_limit = False
         contract = False
         dry_up = False
 
@@ -189,20 +187,25 @@ def analyze_vcp(data: Any, allow_breakout: bool = True) -> dict[str, Any]:
         and close >= final_low
     )
     breakout_close_above = bool(pivot is not None and close > pivot)
+    breakout_volume_ratio = current_volume / volume_reference if volume_reference > 0 else None
     breakout_volume_expanding = bool(
-        volume_reference > 0 and current_volume > volume_reference
+        breakout_volume_ratio is not None
+        and breakout_volume_ratio >= breakout_volume_multiple
     )
-    breakout = bool(
-        allow_breakout
-        and breakout_close_above
+    breakout_candidate = bool(
+        breakout_close_above
         and breakout_volume_expanding
         and contract
         and dry_up
         and above_sma50
     )
+    breakout = bool(allow_breakout and breakout_candidate)
 
     conditions = {
         "contract": contract,
+        "decreasing_contraction_depths": decreasing_depths,
+        "final_contraction_tight": final_contraction_tight,
+        "total_base_depth_within_limit": total_depth_within_limit,
         "dry": dry_up,
         "near": near_pivot,
         "above": above_sma50,
@@ -237,25 +240,22 @@ def analyze_vcp(data: Any, allow_breakout: bool = True) -> dict[str, Any]:
         }
         for index, item in enumerate(contractions)
     ]
-    failed = [name for name, passed in conditions.items() if not passed]
+    failed = [name for name in ("contract", "dry", "above", "breakout") if not conditions[name]]
     reason = (
-        "Two to six progressively shallower contractions, declining volume "
-        "during the contractions, price above SMA50, and a pivot breakout "
-        "with expanding volume were confirmed."
+        "Two to six progressively shallower contractions, a tight final "
+        "contraction, final-contraction volume below its 50-bar average, "
+        "price above SMA50, and a pivot breakout with the configured volume "
+        "multiple were confirmed."
         if is_vcp
         else (
-            "The VCP structure and price move above the pivot are present; "
-            "breakout confirmation is deferred until the regular US session."
-            if (
-                not allow_breakout and contract and dry_up
-                and above_sma50 and breakout_close_above
-            )
+            "The VCP structure and price/volume breakout candidate are present; "
+            "final confirmation is deferred until the daily candle closes."
+            if not allow_breakout and breakout_candidate
             else (
-                "Price is above the VCP pivot, but breakout volume confirmation is still missing."
+                "Price is above the VCP pivot, but breakout volume has not reached "
+                f"{breakout_volume_multiple:.2f}x the prior 50-bar average."
                 if (
-                    allow_breakout and contract and dry_up
-                    and above_sma50 and breakout_close_above
-                    and not breakout_volume_expanding
+                    breakout_close_above and not breakout_volume_expanding
                 )
                 else "VCP is not fully confirmed; unmet conditions: " + ", ".join(failed)
             )
@@ -267,6 +267,7 @@ def analyze_vcp(data: Any, allow_breakout: bool = True) -> dict[str, Any]:
         "is_vcp": is_vcp,
         "pattern_state": state,
         "breakout_triggered_today": is_vcp,
+        "intraday_breakout_candidate": breakout_candidate,
         "close": close,
         "pivot_resistance": round(pivot, 4) if pivot is not None else None,
         "contractions_pct": [round(value, 4) for value in depths],
@@ -275,7 +276,10 @@ def analyze_vcp(data: Any, allow_breakout: bool = True) -> dict[str, Any]:
         "final_contraction_low": round(final_low, 4) if final_low is not None else None,
         "conditions": conditions,
         "price_contraction": {
-            "successive_depths_decrease": contract,
+            "successive_depths_decrease": decreasing_depths,
+            "final_contraction_at_most_limit": final_contraction_tight,
+            "total_base_depth_pct": round(total_depth_pct, 4) if total_depth_pct is not None else None,
+            "total_base_depth_within_limit": total_depth_within_limit,
             "depths_pct": [round(value, 4) for value in depths],
         },
         "volume_contraction": {
@@ -299,16 +303,17 @@ def analyze_vcp(data: Any, allow_breakout: bool = True) -> dict[str, Any]:
         "breakout": {
             "evaluated": bool(allow_breakout),
             "session_eligible": bool(allow_breakout),
+            "candidate": breakout_candidate,
             "close_above_pivot": breakout_close_above,
             "volume_expanding_vs_reference": breakout_volume_expanding,
-            "volume_ratio": (
-                round(current_volume / volume_reference, 4)
-                if volume_reference > 0 else None
-            ),
+            "volume_multiple_required": float(breakout_volume_multiple),
+            "volume_ratio": round(breakout_volume_ratio, 4) if breakout_volume_ratio is not None else None,
             "confirmed": breakout,
         },
         "metrics": {
             "sma50": round(sma50, 4),
+            "total_base_depth_pct": round(total_depth_pct, 4) if total_depth_pct is not None else None,
+            "final_contraction_depth_pct": round(depths[-1], 4) if depths else None,
             "distance_from_pivot_pct": (
                 round((pivot - close) / pivot * 100.0, 4)
                 if pivot is not None else None

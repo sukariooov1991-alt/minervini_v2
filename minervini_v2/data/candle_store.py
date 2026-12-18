@@ -30,7 +30,7 @@ from .market_time import (
 logger = logging.getLogger("minervini_v2.data.candle_store")
 
 WINDOW_SIZE = 600
-CACHE_VERSION = "2-split-adjusted-raw-prices"
+CACHE_VERSION = "3-split-event-aware-raw-prices"
 _CACHE_VERSION_LOCK = threading.Lock()
 _CACHE_VERSION_CHECKED: set[str] = set()
 _SYMBOL_SYNC_LOCKS: dict[tuple[str, str], threading.Lock] = {}
@@ -50,7 +50,7 @@ def _symbol_path(symbol: str, store_dir: str) -> str:
 
 
 def _ensure_cache_version(store_dir: str) -> None:
-    """Invalidate legacy dividend-adjusted caches after switching price basis."""
+    """Invalidate old caches once split-event-aware history refresh is enabled."""
     os.makedirs(store_dir, exist_ok=True)
     cache_key = os.path.abspath(store_dir)
     with _CACHE_VERSION_LOCK:
@@ -93,6 +93,10 @@ def _load_raw(symbol: str, store_dir: str) -> pd.DataFrame:
     df.index = _normalize_dt_index(df.index)
     df.index.name = "date"
     df = df[~df.index.duplicated(keep="last")].sort_index()
+    # A cache row on a weekend or exchange holiday is not a valid daily bar.
+    # Drop it so sync_symbol detects the repair and performs a full refresh.
+    trading_session_mask = [is_trading_day(day) for day in df.index.date]
+    df = df.loc[trading_session_mask]
 
     missing = [column for column in REQUIRED_COLUMNS if column not in df.columns]
     if missing:
@@ -268,6 +272,25 @@ def _sync_symbol_unlocked(
         fresh = _completed_only(fresh)
         if fresh.empty:
             raise ValueError(f"No completed daily candles returned for {symbol!r}")
+        split_events = fresh.attrs.get("stock_splits") or []
+        if fetch_period != "3y" and split_events:
+            # Yahoo's split-adjusted prices change the entire pre-split history.
+            # A short incremental merge would mix old and new price bases.
+            cache_needs_repair = True
+            logger.warning(
+                "CANDLE_SPLIT_DETECTED_FULL_REFRESH | symbol=%s | events=%s",
+                symbol, split_events,
+            )
+            fetch_period = "3y"
+            fresh = fetch_ohlcv(
+                symbol,
+                period=fetch_period,
+                interval="1d",
+                auto_adjust=False,
+            )
+            fresh = _completed_only(fresh)
+            if fresh.empty:
+                raise ValueError(f"No completed daily candles returned for {symbol!r} after split refresh")
         logger.info("CANDLE_YAHOO_FETCH_SUCCESS | symbol=%s | rows=%d | latest=%s | period=%s", symbol, len(fresh), fresh.index.max(), fetch_period)
     except Exception as exc:
         logger.exception("CANDLE_YAHOO_FETCH_FAILED | symbol=%s | period=%s | error=%s", symbol, fetch_period, exc)

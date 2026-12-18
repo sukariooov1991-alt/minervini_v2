@@ -9,6 +9,8 @@ from typing import Optional
 import math
 import pandas as pd
 
+from .ohlcv_validation import validate_daily_ohlcv
+
 from minervini_v2.data.market_time import session_for_time, next_trading_day
 from .trade_plan import generate_trade_plan
 
@@ -62,34 +64,15 @@ def _normalize_dt_index(index: pd.Index) -> pd.DatetimeIndex:
 
 
 def _prepare_df(df: pd.DataFrame) -> pd.DataFrame:
-    required = ["open", "high", "low", "close", "volume"]
-    missing = [
-        column
-        for column in required
-        if column not in df.columns
-    ]
-
-    if missing:
-        raise ValueError(f"Missing OHLCV columns: {missing}")
-
+    if not isinstance(df, pd.DataFrame):
+        raise TypeError("df must be a pandas DataFrame")
     out = df.copy()
-
     if isinstance(out.index, pd.DatetimeIndex):
         out.index = _normalize_dt_index(out.index)
         out.index.name = "date"
         out = out.sort_index()
         out = out[~out.index.duplicated(keep="last")]
-
-    for column in required:
-        out[column] = pd.to_numeric(out[column], errors="coerce")
-
-    out = out.dropna(subset=required)
-    if not all(
-        math.isfinite(float(value))
-        for value in out[required].to_numpy().ravel()
-    ):
-        raise ValueError("OHLCV data must contain only finite values")
-    return out
+    return validate_daily_ohlcv(out, min_rows=50)
 
 
 def _round_price(price: float, tick: float = 0.01) -> float:
@@ -142,7 +125,7 @@ def _detect_nearest_resistance(
 def _merge_live_bar(
     base_df: pd.DataFrame,
     session_date: pd.Timestamp,
-    open_price: float,
+    open_price: Optional[float],
     high: float,
     low: float,
     price: float,
@@ -157,15 +140,20 @@ def _merge_live_bar(
         historical = base.loc[session_date]
         if isinstance(historical, pd.DataFrame):
             historical = historical.iloc[-1]
-        open_price = float(historical["open"])
+        open_price = (
+            float(open_price)
+            if open_price is not None
+            else float(historical["open"])
+        )
         high = max(high, float(historical["high"]), price, open_price)
         low = min(low, float(historical["low"]), price, open_price)
         volume = max(volume, float(historical["volume"]))
         base = base.drop(index=session_date)
 
+    open_value = float(open_price) if open_price is not None else float(price)
     live_row = pd.DataFrame(
         {
-            "open": [float(open_price)],
+            "open": [open_value],
             "high": [float(high)],
             "low": [float(low)],
             "close": [float(price)],
@@ -194,6 +182,9 @@ def calculate_entry_alert(
     volume_is_live: bool = False,
     vcp_pivot_price: float | None = None,
     vcp_stop_price: float | None = None,
+    pullback_entry_price: float | None = None,
+    pullback_stop_loss: float | None = None,
+    indicator_df: pd.DataFrame | None = None,
 ) -> EntryAlert:
     if volume_lookback < 1 or resistance_lookback < 1:
         raise ValueError("Volume and resistance lookbacks must be positive")
@@ -204,14 +195,17 @@ def calculate_entry_alert(
     buy_zone_pct = float(buy_zone_pct)
 
     data = _prepare_df(df)
+    indicator_data = _prepare_df(indicator_df) if indicator_df is not None else data
     plan = generate_trade_plan(
-        data,
+        indicator_data,
         setup_type=setup_type,
         max_risk_pct=max_risk_pct,
         buy_zone_pct=buy_zone_pct,
         atr_period=atr_period,
         vcp_pivot_price=vcp_pivot_price,
         vcp_stop_price=vcp_stop_price,
+        pullback_entry_price=pullback_entry_price,
+        pullback_stop_loss=pullback_stop_loss,
     )
     if "entry" not in plan or "risk_management" not in plan:
         raise ValueError(plan.get("reason") or "Unable to calculate a trade plan")
@@ -244,11 +238,18 @@ def calculate_entry_alert(
         buy_zone_max = entry_price * (1 + buy_zone_pct / 100.0)
     entry_zone_high = float(buy_zone_max)
 
-    average_volume = data["volume"].shift(1).rolling(
-        volume_lookback,
-        min_periods=volume_lookback,
-    ).mean()
-    average_volume_value = float(average_volume.iloc[-1])
+    if indicator_df is not None:
+        volume_history = indicator_data["volume"].tail(volume_lookback)
+        average_volume_value = (
+            float(volume_history.mean())
+            if len(volume_history) >= volume_lookback else float("nan")
+        )
+    else:
+        average_volume = data["volume"].shift(1).rolling(
+            volume_lookback,
+            min_periods=volume_lookback,
+        ).mean()
+        average_volume_value = float(average_volume.iloc[-1])
     volume_ratio = (
         last_volume / average_volume_value
         if math.isfinite(average_volume_value) and average_volume_value > 0
@@ -266,7 +267,7 @@ def calculate_entry_alert(
     )
 
     nearest_resistance = _detect_nearest_resistance(
-        df=data,
+        df=indicator_data,
         entry_price=entry_price,
         target=target_3,
         lookback=resistance_lookback,
@@ -291,18 +292,25 @@ def calculate_entry_alert(
         if risk_per_share > 0 else 0.0
     )
     target_gain_pct = (target_1 - entry_price) / entry_price * 100.0
-    status = str(plan.get("status") or "Invalid_Plan")
     valid_plan = bool(plan.get("valid_plan"))
+    if not valid_plan:
+        status = "Invalid_Plan"
+    elif last_price < entry_price:
+        status = "Waiting_Trigger"
+    elif last_price <= entry_zone_high:
+        status = "In_Buy_Zone"
+    else:
+        status = "Extended"
 
-    if last_price <= stop_loss:
+    if not valid_plan:
+        alert_type = "INVALID_PLAN"
+        alert_message = str(plan.get("reason") or "Trade plan exceeds the maximum risk.")
+    elif last_price <= stop_loss:
         alert_type = "STOP_LOSS_REACHED"
         alert_message = f"Price reached the reference stop loss {stop_loss:.2f}."
     elif last_price >= target_1:
         alert_type = "TARGET_1_REACHED"
         alert_message = f"Price reached the first ATR target {target_1:.2f}."
-    elif not valid_plan:
-        alert_type = "INVALID_PLAN"
-        alert_message = str(plan.get("reason") or "Trade plan exceeds the maximum risk.")
     elif status == "Waiting_Trigger":
         alert_type = "WAITING_TRIGGER"
         alert_message = f"Waiting for price to reach the entry trigger {entry_price:.2f}."
@@ -435,11 +443,12 @@ class LiveEntryAlertMonitor:
         )
         if reset_base:
             self.base_df = self.last_regular_df.copy()
-            self.historical_df = self.last_regular_df.copy()
+            # Keep indicator inputs anchored to completed Yahoo candles.
+            # The exchange's live daily bar is used only for quote fields.
         self.current_session_date = ts
         self.current_session = session
 
-        open_value = float(open_price) if open_price is not None else float(price)
+        open_value = float(open_price) if open_price is not None else None
         combined = _merge_live_bar(
             self.base_df,
             ts,
@@ -484,6 +493,7 @@ class LiveEntryAlertMonitor:
 
         alert = calculate_entry_alert(
             df=live_df,
+            indicator_df=self.historical_df,
             symbol=self.symbol,
             **effective_kwargs,
         )

@@ -8,7 +8,7 @@ import time
 import pandas as pd
 
 from .accumulation import analyze_institutional_accumulation
-from .stage2 import check_stage2
+from .trend_template import check_trend_template
 from .vcp import analyze_vcp, vcp_path_passed
 from .pullback import detect_pullback, pullback_path_passed
 from .market_filter import check_market_regime
@@ -27,6 +27,7 @@ def _setup_entry_candidates(
     stock_df: pd.DataFrame,
     vcp: Dict[str, Any],
     pullback,
+    indicator_df: Optional[pd.DataFrame] = None,
 ) -> list[Dict[str, Any]]:
     """Build entry previews for every confirmed setup path."""
     candidates: list[Dict[str, Any]] = []
@@ -56,6 +57,7 @@ def _setup_entry_candidates(
         try:
             alert = calculate_entry_alert(
                 df=stock_df,
+                indicator_df=indicator_df if indicator_df is not None else stock_df,
                 symbol=symbol,
                 **candidate["kwargs"],
             )
@@ -82,18 +84,19 @@ def evaluate_stock(
     stock_df: pd.DataFrame,
     index_df: pd.DataFrame,
     breadth_pct: float = None,
-    stage2_override: Optional[Dict[str, Any]] = None,
+    trend_template_override: Optional[Dict[str, Any]] = None,
     market_session: Optional[str] = None,
     completed_history_df: Optional[pd.DataFrame] = None,
     allow_completed_signal_confirmation: Optional[bool] = None,
     quarterly_fundamentals: Optional[pd.DataFrame] = None,
+    allow_fundamentals_fetch: bool = True,
 ) -> Dict[str, Any]:
     """Route Weinstein Stage 2 -> seven-rule Trend Template -> SEPA -> VCP or Pullback."""
 
     result = {
         "symbol": symbol,
         "stage": "UNKNOWN",
-        "stage2": None,
+        "trend_template": None,
         "weinstein": None,
         "institutional_accumulation": None,
         "vcp": None,
@@ -144,19 +147,19 @@ def evaluate_stock(
     # conditions are unchanged; relative strength remains deliberately absent.
     stage_started = time.perf_counter()
     if weinstein_stage2_passed:
-        stage2 = dict(stage2_override) if stage2_override is not None else check_stage2(stock_df)
+        trend_template = dict(trend_template_override) if trend_template_override is not None else check_trend_template(stock_df)
     else:
-        stage2 = {
+        trend_template = {
             "passed": False, "score": None, "total_criteria": 7,
             "status": "SKIPPED_WEINSTEIN_GATE",
             "criteria": {}, "conditions": {}, "metrics": {},
             "reason": "لم يتأكد Weinstein Stage 2؛ لم يتم تشغيل Trend Template.",
             "qualification_role": "not_reached",
         }
-    result["stage2"] = stage2
+    result["trend_template"] = trend_template
     logger.info(
-        "STAGE2_RESULT | symbol=%s | passed=%s | score=%s/7 | elapsed_seconds=%.3f",
-        symbol, stage2.get("passed"), stage2.get("score"),
+        "TREND_TEMPLATE_RESULT | symbol=%s | passed=%s | score=%s/7 | elapsed_seconds=%.3f",
+        symbol, trend_template.get("passed"), trend_template.get("score"),
         time.perf_counter() - stage_started,
     )
     # Weekly institutional-demand clues remain diagnostic and cannot alter
@@ -173,9 +176,9 @@ def evaluate_stock(
             "reason": str(exc),
         }
     result["institutional_accumulation"] = accumulation
-    result["stage2"]["institutional_accumulation"] = accumulation
+    result["trend_template"]["institutional_accumulation"] = accumulation
 
-    stage2_passed = bool(stage2.get("passed", False)) and weinstein_stage2_passed
+    trend_template_passed = bool(trend_template.get("passed", False)) and weinstein_stage2_passed
     if not weinstein_stage2_passed:
         result["stage"] = "WEINSTEIN_NOT_STAGE2"
         result["reason"] = (
@@ -183,13 +186,13 @@ def evaluate_stock(
             or "السهم لم يتأكد ضمن Weinstein Stage 2؛ لم ينتقل إلى Trend Template."
         )
         result["diagnostic_only"] = True
-    elif not stage2_passed:
-        result["stage"] = "STAGE2_FAILED"
+    elif not trend_template_passed:
+        result["stage"] = "TREND_TEMPLATE_FAILED"
         result["reason"] = (
-            stage2.get("reason") or
+            trend_template.get("reason") or
             ("بيانات غير كافية لتأكيد شروط Trend Template السبعة."
-             if stage2.get("status") == "INSUFFICIENT_DATA"
-             else f"نتيجة Trend Template هي {stage2.get('score')}/7؛ يجب اجتياز الشروط السبعة.")
+             if trend_template.get("status") == "INSUFFICIENT_DATA"
+             else f"نتيجة Trend Template هي {trend_template.get('score')}/7؛ يجب اجتياز الشروط السبعة.")
         )
         result["diagnostic_only"] = True
     else:
@@ -198,10 +201,15 @@ def evaluate_stock(
     # SEPA fundamentals are fetched only after both technical gates pass.
     # A provider outage is visible as unavailable and never fabricates growth.
     fundamentals = None
-    if stage2_passed:
+    if trend_template_passed:
         try:
             quarterly = quarterly_fundamentals
             if quarterly is None:
+                if not allow_fundamentals_fetch:
+                    raise RuntimeError(
+                        "Quarterly fundamentals are not loaded in the live path; "
+                        "a background refresh is required."
+                    )
                 quarterly = fetch_yahoo_quarterly_fundamentals(symbol)
             fundamentals = evaluate_fundamentals(quarterly)
         except Exception as exc:
@@ -223,7 +231,7 @@ def evaluate_stock(
     result["fundamentals"] = fundamentals
     fundamentals_passed = bool(fundamentals.get("available") and fundamentals.get("passed"))
     result["fundamentals_gate_passed"] = fundamentals_passed
-    if stage2_passed and not fundamentals_passed:
+    if trend_template_passed and not fundamentals_passed:
         result["stage"] = (
             "FUNDAMENTALS_FAILED" if fundamentals.get("available") is True
             else "FUNDAMENTALS_UNAVAILABLE"
@@ -242,16 +250,18 @@ def evaluate_stock(
     # upstream gates. Their diagnostics are still shown when an earlier gate fails.
     # Historical manual scans use completed daily candles, even when the
     # search is made after the exchange closes. Live monitors pass the actual
-    # exchange session and therefore cannot confirm from a partial extended-
-    # hours bar.
-    regular_session = (
-        market_session is None
-        or str(market_session).upper() in {"REGULAR", "CLOSED"}
-        if allow_completed_signal_confirmation is None
-        else str(market_session).upper() == "REGULAR" or allow_completed_signal_confirmation
-    )
+    # exchange session and therefore cannot confirm from an incomplete daily candle.
+    if allow_completed_signal_confirmation is None:
+        # Unknown session state is not proof that the daily candle is complete.
+        # Only an explicit CLOSED state may confirm a daily VCP/Pullback signal.
+        signal_confirmation_allowed = (
+            market_session is not None
+            and str(market_session).upper() == "CLOSED"
+        )
+    else:
+        signal_confirmation_allowed = bool(allow_completed_signal_confirmation)
     try:
-        vcp = analyze_vcp(stock_df, allow_breakout=regular_session)
+        vcp = analyze_vcp(stock_df, allow_breakout=signal_confirmation_allowed)
     except Exception as exc:
         logger.exception("VCP_DIAGNOSTIC_FAILED | symbol=%s", symbol)
         vcp = {
@@ -266,7 +276,7 @@ def evaluate_stock(
     try:
         pullback_result = detect_pullback(
             stock_df,
-            allow_resume=regular_session,
+            allow_resume=signal_confirmation_allowed,
         )
         pullback = pullback_result
         result["pullback"] = pullback_result.to_dict()
@@ -286,8 +296,9 @@ def evaluate_stock(
             stock_df=stock_df,
             vcp=vcp,
             pullback=pullback,
+            indicator_df=completed_history_df if completed_history_df is not None else stock_df,
         )
-        if stage2_passed and fundamentals_passed else []
+        if trend_template_passed and fundamentals_passed else []
     )
     result["setup_candidates"] = [
         {
@@ -299,12 +310,12 @@ def evaluate_stock(
         for item in candidates
     ]
 
-    if stage2_passed and fundamentals_passed and not candidates:
+    if trend_template_passed and fundamentals_passed and not candidates:
         result["reason"] = (
-            "اجتاز السهم شروط Stage 2 السبعة؛ "
+            "اجتاز السهم شروط Trend Template السبعة؛ "
             "بانتظار تأكيد أحد مساري VCP أو Pullback."
         )
-    elif stage2_passed and fundamentals_passed:
+    elif trend_template_passed and fundamentals_passed:
         # A confirmed VCP/Pullback is a strategy result. The project's
         # risk cap may invalidate the trade plan, but must not erase the setup.
         selected = max(

@@ -19,8 +19,9 @@ def is_configured() -> bool:
 
 
 def build_candidate_message(symbol: str, result: dict, audit: dict | None = None) -> str:
-    stage1 = result.get("stage1") or {}
-    stage2 = result.get("stage2") or {}
+    weinstein = result.get("weinstein") or {}
+    trend_template = result.get("trend_template") or {}
+    fundamentals = result.get("fundamentals") or {}
     vcp = result.get("vcp") or {}
     pullback = result.get("pullback") or {}
     stage = result.get("stage", "UNKNOWN")
@@ -32,31 +33,50 @@ def build_candidate_message(symbol: str, result: dict, audit: dict | None = None
         if stage == "READY_FOR_LIVE_MONITORING"
         else "MINERVINI V2 — مرشح قيد المراقبة"
     )
-    stage2_label = (
+    trend_template_label = (
         "اجتاز"
-        if stage2.get("passed")
+        if trend_template.get("passed")
+        else "لم يُشغّل لأن Weinstein لم يؤكد المرحلة الثانية"
+        if trend_template.get("status") in {"NOT_REACHED", "SKIPPED"} or not trend_template
         else "بيانات غير كافية"
-        if stage2.get("status") == "INSUFFICIENT_DATA"
+        if trend_template.get("status") == "INSUFFICIENT_DATA"
         else "لم يجتز"
     )
-    stage2_score = stage2.get("score_text")
-    if not stage2_score:
-        stage2_score = f"{stage2['score']}/7" if stage2.get("score") is not None else "غير متاح"
+    fundamentals_label = (
+        "اجتازت"
+        if fundamentals.get("passed")
+        else "قيد جلب البيانات في الخلفية"
+        if result.get("fundamentals_fetch_pending")
+        else "لم تُشغّل بعد"
+        if fundamentals.get("status") == "NOT_REACHED"
+        else "البيانات غير متاحة"
+        if not fundamentals.get("available")
+        else "لم تجتز"
+    )
+    trend_template_score = trend_template.get("score_text")
+    if not trend_template_score:
+        trend_template_score = f"{trend_template['score']}/7" if trend_template.get("score") is not None else "غير متاح"
+    pullback_state = (
+        "نشط" if pullback.get("pullback_active") is True
+        else "غير نشط" if pullback.get("pullback_active") is False
+        else "غير متاح"
+    )
     lines = [
         headline,
         f"الرمز: {symbol}",
         f"الحالة: {stage}",
         f"المسار: {setup_path}",
-        f"Stage 1 — سياق المرحلة الأولى: {'متاح للمراجعة الوصفية' if stage1.get('available') else 'بيانات غير كافية'}",
-        f"Stage 2: {stage2_label} ({stage2_score})",
+        f"Weinstein: {weinstein.get('stage', 'غير متاح')} — {weinstein.get('reason', 'لا يوجد تشخيص')}",
+        f"Minervini Trend Template: {trend_template_label} ({trend_template_score})",
+        f"SEPA Fundamentals: {fundamentals_label}",
         f"VCP: {vcp.get('pattern_state', 'غير متاح')}",
-        f"Pullback: {'نشط' if pullback.get('pullback_active') else 'غير نشط'}",
+        f"Pullback: {pullback_state}",
         f"مراجعة Gemini: {audit_status}",
     ]
     if audit.get("scope"):
         lines.append(
-            "نطاق Gemini: تمت مراجعة شروط Stage 2 وVCP وPullback؛ "
-            "المرحلة الأولى سياق فقط ولم تتم مراجعتها مستقلاً."
+            "نطاق Gemini: تمت مراجعة شروط Trend Template وVCP وPullback؛ "
+            "تصنيف Weinstein والأساسيات SEPA لم تتم مراجعتهما مستقلاً."
         )
     discrepancies = audit.get("discrepancies") or []
     if discrepancies:
