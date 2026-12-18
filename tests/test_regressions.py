@@ -11,14 +11,13 @@ from minervini_v2.ai.gemini_auditor import _build_interaction_request_body, _bui
 from minervini_v2.analysis.market_filter import check_market_regime
 from minervini_v2.analysis.pipeline import evaluate_stock
 from minervini_v2.analysis.vcp import analyze_vcp
-from minervini_v2.analysis.stage1 import (
+from minervini_v2.analysis.accumulation import (
     analyze_institutional_accumulation,
-    find_prior_stage1_base,
     _completed_weekly_bars,
 )
 from minervini_v2.analysis.stage2 import analyze_stage2, _weekly_bars
 from minervini_v2.data.longbridge_provider import LongbridgeLiveProvider
-from minervini_v2.data.yahoo_provider import _yahoo_symbol, fetch_yahoo
+from minervini_v2.data.yahoo_provider import _yahoo_symbol, fetch_yahoo, fetch_yahoo_quarterly_fundamentals
 from minervini_v2.scanner import MinerviniScanner
 from minervini_v2.data.market_time import ET, session_for_time
 
@@ -87,7 +86,11 @@ class MarketDiagnosticTests(unittest.TestCase):
             },
             index=dates,
         )
-        result = evaluate_stock("SMOKE", frame, index_df=None)
+        with patch(
+            "minervini_v2.analysis.pipeline.fetch_yahoo_quarterly_fundamentals",
+            side_effect=ValueError("mock quarterly fundamentals unavailable"),
+        ):
+            result = evaluate_stock("SMOKE", frame, index_df=None)
         self.assertIsNone(result["market_filter"]["market_favorable"])
         self.assertFalse(result["market_warning"])
 
@@ -151,6 +154,59 @@ class ProviderIntegrationContractTests(unittest.TestCase):
         self.assertEqual(attempts["count"], 3)
         self.assertEqual(ticker_factory.call_args_list[-1].args[0], "BRK-B")
         self.assertEqual(float(result["Close"].iloc[-1]), 100.5)
+
+    def test_quarterly_fundamentals_401_retries_with_normalized_share_class(self):
+        periods = pd.to_datetime([
+            "2025-06-30", "2025-09-30", "2025-12-31",
+            "2026-03-31", "2026-06-30",
+        ])
+        statement = pd.DataFrame(
+            {
+                periods[0]: [100.0, 1.0],
+                periods[1]: [105.0, 1.1],
+                periods[2]: [110.0, 1.2],
+                periods[3]: [115.0, 1.3],
+                periods[4]: [120.0, 1.4],
+            },
+            index=["Total Revenue", "Diluted EPS"],
+        )
+        earnings = pd.DataFrame(
+            {"epsActual": [1.0, 1.1, 1.2, 1.3, 1.4]},
+            index=pd.to_datetime([
+                "2025-08-05", "2025-11-05", "2026-02-05",
+                "2026-05-05", "2026-08-05",
+            ]),
+        )
+        attempts = {"count": 0}
+
+        class FakeTicker:
+            def __init__(self, symbol):
+                self.symbol = symbol
+
+            def get_income_stmt(self, freq="quarterly"):
+                attempts["count"] += 1
+                if attempts["count"] == 1:
+                    raise ValueError("HTTP 401 Invalid Crumb")
+                return statement
+
+            def get_earnings_history(self):
+                return earnings
+
+        from minervini_v2.data import yahoo_provider
+
+        with yahoo_provider._FUNDAMENTALS_CACHE_LOCK:
+            yahoo_provider._FUNDAMENTALS_CACHE.pop("BRK-B", None)
+        with (
+            patch("yfinance.Ticker", side_effect=FakeTicker) as ticker_factory,
+            patch("minervini_v2.data.yahoo_provider._wait_for_yahoo_cooldown"),
+            patch("minervini_v2.data.yahoo_provider._extend_yahoo_cooldown"),
+            patch("minervini_v2.data.yahoo_provider.time.sleep"),
+        ):
+            result = fetch_yahoo_quarterly_fundamentals("BRK.B")
+
+        self.assertEqual(attempts["count"], 2)
+        self.assertEqual(ticker_factory.call_args_list[-1].args[0], "BRK-B")
+        self.assertEqual(result["reported_at"].iloc[-1], pd.Timestamp("2026-08-05"))
 
     def test_yahoo_429_uses_shared_cooldown_before_retry(self):
         sample = pd.DataFrame(
@@ -252,14 +308,13 @@ class ScannerCardMappingTests(unittest.TestCase):
         scanner.results["AAPL"] = {
             "stage": "WAITING",
             "institutional_accumulation": diagnostic,
-            "stage1": {},
             "stage2": {},
             "vcp": {},
             "pullback": {},
         }
         try:
             card = scanner.build_card_for_symbol("AAPL")
-            self.assertEqual(card["stage1_accumulation"], diagnostic)
+            self.assertEqual(card["institutional_accumulation"], diagnostic)
         finally:
             scanner.close()
 
@@ -365,21 +420,6 @@ class Stage2SourceAlignmentTests(unittest.TestCase):
         self.assertTrue(result["metrics"]["ma200_preferred_uptrend"])
         self.assertNotIn("ma200_preferred_uptrend", result["criteria"])
 
-    def test_stage1_compatibility_output_keeps_the_completed_week(self):
-        frame = self.rising_history(end="2026-12-11", periods=350)
-        frame = frame.rename(columns={name: name.title() for name in frame.columns})
-        completed_weekly = _completed_weekly_bars(frame)
-        expected_ma40 = completed_weekly["Close"].rolling(40, min_periods=40).mean().iloc[-1]
-        result = find_prior_stage1_base(frame)
-        self.assertEqual(
-            result["moving_averages"]["ma40_weekly"],
-            round(float(expected_ma40), 4),
-        )
-        self.assertEqual(
-            result["conditions"]["volume_contracts"],
-            result["checks"]["volume_non_expanding_core_pass"],
-        )
-
     def test_completed_final_week_is_kept_but_incomplete_week_is_dropped(self):
         completed = self.rising_history(end="2026-12-11", periods=80)
         incomplete = self.rising_history(end="2026-12-10", periods=80)
@@ -414,8 +454,16 @@ class PipelineSetupConfirmationTests(unittest.TestCase):
             "entry_preview": {"valid_plan": False, "status": "Invalid_Plan"},
         }
         with (
-            patch("minervini_v2.analysis.pipeline.evaluate_stage1_accumulation", return_value={"available": True}),
+            patch("minervini_v2.analysis.pipeline.analyze_weinstein_stages", return_value={
+                "stage": "STAGE_2", "label": "Stage 2", "available": True,
+                "is_confirmed": True, "stage_results": {},
+            }),
             patch("minervini_v2.analysis.pipeline.check_stage2", return_value=stage2),
+            patch("minervini_v2.analysis.pipeline.fetch_yahoo_quarterly_fundamentals", return_value=pd.DataFrame()),
+            patch("minervini_v2.analysis.pipeline.evaluate_fundamentals", return_value={
+                "available": True, "passed": True, "score": 100,
+                "conditions": {"eps": True, "sales": True}, "metrics": {},
+            }),
             patch("minervini_v2.analysis.pipeline.analyze_institutional_accumulation", return_value={"qualification_role": "diagnostic_only"}),
             patch("minervini_v2.analysis.pipeline.analyze_vcp", return_value={"is_vcp": True, "pattern_state": "VCP_BREAKOUT"}),
             patch("minervini_v2.analysis.pipeline.detect_pullback", return_value=SimpleNamespace(to_dict=lambda: {"pullback_active": False, "resume_signal": False})),

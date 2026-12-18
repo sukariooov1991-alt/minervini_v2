@@ -31,7 +31,7 @@ class WeinsteinStageFilterTests(unittest.TestCase):
             set(result["stage_results"]),
             {"STAGE_1", "STAGE_2", "STAGE_3", "STAGE_4"},
         )
-        self.assertEqual(result["qualification_role"], "diagnostic_only")
+        self.assertEqual(result["qualification_role"], "qualification_gate")
         self.assertIn("stage", result)
         for report in result["stage_results"].values():
             self.assertIn("is_stage", report)

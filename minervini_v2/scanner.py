@@ -203,7 +203,6 @@ class _WaitingCandidateMonitor:
         self.data_quality = _data_quality_from_frame(self.base_df)
         initial_result = scanner.results.get(self.symbol) or {}
         self.confirmed_setup = self._confirmed_setup_snapshot(initial_result)
-        self.stage1 = dict(initial_result.get("stage1") or {})
         initial_trend = initial_result.get("stage2")
         self.stage2 = dict(initial_trend) if initial_trend is not None else None
         if self.stage2 is None:
@@ -226,16 +225,14 @@ class _WaitingCandidateMonitor:
                 allow_completed_signal_confirmation=True,
             )
             self.confirmed_setup = self._confirmed_setup_snapshot(daily_result)
-            self.stage1 = dict(daily_result.get("stage1") or {})
             daily_trend = daily_result.get("stage2")
             if daily_trend is None:
                 daily_trend = check_stage2(self.base_df)
             self.stage2 = dict(daily_trend) if daily_trend is not None else None
             self.data_quality = _data_quality_from_frame(self.base_df)
             logger.info(
-                "LIVE_MONITOR_DAILY_FILTERS_REFRESHED | symbol=%s | stage1=%s | stage2=%s",
+                "LIVE_MONITOR_DAILY_FILTERS_REFRESHED | symbol=%s | stage2=%s",
                 self.symbol,
-                self.stage1.get("available"),
                 (self.stage2 or {}).get("score_text"),
             )
         except Exception:
@@ -404,7 +401,6 @@ class _WaitingCandidateMonitor:
             stock_df=combined,
             index_df=self.scanner.index_df,
             breadth_pct=self.scanner.breadth_pct,
-            stage1_override=self.stage1,
             stage2_override=self.stage2,
             market_session=market_session,
             completed_history_df=self.base_df,
@@ -463,9 +459,9 @@ class _WaitingCandidateMonitor:
                 )
                 self.entry_monitor_kwargs = dict(entry_kwargs)
             result["live_monitor_created"] = True
-            # Keep this waiting-candidate monitor registered with Longbridge.
-            # It must continue rechecking Stage 1/2, Trend Template, VCP and
-            # Pullback on every push; the entry monitor is only its calculator.
+            # Keep every visible card registered with Longbridge.
+            # Recheck price-dependent qualification and setup logic on every
+            # quote; the entry monitor is only the trade-plan calculator.
             try:
                 alert = self.entry_monitor.update_live(
                     timestamp=timestamp,
@@ -813,33 +809,32 @@ class MinerviniScanner:
                 logger.exception("SCANNER_RESULT_CALLBACK_FAILED | symbol=%s", canonical)
         return result
 
-    def scan_symbol(self, symbol: str) -> Dict[str, Any]:
+    def scan_symbol(self, symbol: str, *, refresh_market: bool = True) -> Dict[str, Any]:
         canonical = self._canonical_symbol(symbol)
         # A fresh manual search is an explicit request to show this symbol
         # again, even if the user dismissed its previous card.
         self._dismissed_symbols.discard(canonical)
-        try:
-            # CandleStore returns a cache hit when the index is current, and
-            # refreshes it when a new completed session is available. This
-            # prevents the market warning from freezing at process startup.
-            self.load_market_data()
-        except Exception as market_exc:
-            # Market context is warning-only; an index-data outage must not
-            # block the manually requested stock's own analysis. Retain the
-            # last index snapshot but explicitly mark it stale.
-            logger.warning(
-                "MARKET_FILTER_DATA_REFRESH_FAILED | symbol=%s | error=%s",
-                canonical,
-                market_exc,
-            )
-            if self.index_df is None:
-                self.refresh_market_filter()
-            else:
-                self.market_status["market_favorable"] = None
-                self.market_status["data_stale"] = True
-                reasons = list(self.market_status.get("reasons") or [])
-                reasons.append("market index refresh failed; using the last available snapshot")
-                self.market_status["reasons"] = reasons
+        if refresh_market:
+            try:
+                # CandleStore returns a cache hit when the index is current,
+                # and refreshes it when a new completed session is available.
+                self.load_market_data()
+            except Exception as market_exc:
+                # Market context is warning-only; an index-data outage must
+                # not block the stock's own analysis. Retain the last snapshot.
+                logger.warning(
+                    "MARKET_FILTER_DATA_REFRESH_FAILED | symbol=%s | error=%s",
+                    canonical,
+                    market_exc,
+                )
+                if self.index_df is None:
+                    self.refresh_market_filter()
+                else:
+                    self.market_status["market_favorable"] = None
+                    self.market_status["data_stale"] = True
+                    reasons = list(self.market_status.get("reasons") or [])
+                    reasons.append("market index refresh failed; using the last available snapshot")
+                    self.market_status["reasons"] = reasons
         try:
             stock_df = sync_symbol(canonical)
         except Exception as exc:
@@ -1056,11 +1051,9 @@ class MinerviniScanner:
                 "status_label": "خطأ في البيانات",
                 "ready_title": "تعذر إكمال التحليل",
                 "ready_subtitle": item.get("reason") or "تعذر جلب البيانات أو تحليلها.",
-                "stage1_ok": False,
                 "stage2_ok": False,
                 "vcp_ok": False,
                 "pullback_ok": False,
-                "stage1_label": "غير متاح",
                 "weinstein_evaluated": False,
                 "weinstein_stage": "UNAVAILABLE",
                 "weinstein_label": "بيانات Weinstein غير متاحة",
@@ -1091,7 +1084,6 @@ class MinerviniScanner:
         latest_alert_price_is_live = bool(
             latest_alert.get("price_is_live", latest_alert.get("last_price") is not None)
         )
-        stage1 = item.get("stage1") or {}
         stage2 = item.get("stage2") or {}
         weinstein = item.get("weinstein") or {}
         vcp = item.get("vcp") or {}
@@ -1150,15 +1142,31 @@ class MinerviniScanner:
 
         alert_data = latest_alert or alert_preview or {}
         retained_setup_path = item.get("retained_setup_path")
-        vcp_ok = (
-            item.get("setup_path") == "VCP_PATH"
-            or retained_setup_path == "VCP_PATH"
-            or bool(vcp.get("is_vcp"))
+        setup_gates_passed = bool(
+            item.get("weinstein_gate_passed")
+            and stage2.get("passed") is True
+            and (item.get("fundamentals") or {}).get("passed") is True
         )
-        pullback_confirmed = (
-            item.get("setup_path") == "PULLBACK_PATH"
-            or retained_setup_path == "PULLBACK_PATH"
-            or bool(pullback.get("resume_signal"))
+        candidate_paths = {
+            candidate.get("path")
+            for candidate in (item.get("setup_candidates") or [])
+            if isinstance(candidate, dict)
+        }
+        vcp_ok = bool(
+            setup_gates_passed
+            and (
+                item.get("setup_path") == "VCP_PATH"
+                or retained_setup_path == "VCP_PATH"
+                or "VCP_PATH" in candidate_paths
+            )
+        )
+        pullback_confirmed = bool(
+            setup_gates_passed
+            and (
+                item.get("setup_path") == "PULLBACK_PATH"
+                or retained_setup_path == "PULLBACK_PATH"
+                or "PULLBACK_PATH" in candidate_paths
+            )
         )
         pullback_ok = pullback_confirmed
         is_ready = stage == "READY_FOR_LIVE_MONITORING"
@@ -1178,12 +1186,25 @@ class MinerviniScanner:
             "stage": stage,
             "setup_path": item.get("setup_path"),
             "market_filter": dict(item.get("market_filter") or self.market_status),
-            # Independent Weinstein filter group; display-only, never a card gate.
+            # Weinstein is the first qualification gate; card visibility remains independent.
+            "weinstein_gate_passed": bool(item.get("weinstein_gate_passed")),
             "weinstein_evaluated": bool(weinstein.get("available")),
             "weinstein_stage": weinstein.get("stage", "UNAVAILABLE"),
             "weinstein_label": weinstein.get("label", "بيانات Weinstein غير متاحة"),
             "weinstein_confirmed": bool(weinstein.get("is_confirmed")),
             "weinstein_reason": weinstein.get("reason"),
+            "fundamentals_evaluated": bool((item.get("fundamentals") or {}).get("available")),
+            "fundamentals_ok": bool((item.get("fundamentals") or {}).get("passed")),
+            "fundamentals_status": (item.get("fundamentals") or {}).get("status"),
+            "fundamentals_label": (
+                "نمو الأرباح والمبيعات مؤكد ✓" if (item.get("fundamentals") or {}).get("passed") is True
+                else "لم يتم الفحص — المراحل السابقة لم تجتز" if (item.get("fundamentals") or {}).get("status") == "NOT_REACHED"
+                else "بيانات الأساسيات غير متاحة" if (item.get("fundamentals") or {}).get("available") is not True
+                else "نمو الأرباح والمبيعات دون العتبة"
+            ),
+            "fundamentals_reason": (item.get("fundamentals") or {}).get("reason"),
+            "fundamentals_conditions": (item.get("fundamentals") or {}).get("conditions") or {},
+            "fundamentals_metrics": (item.get("fundamentals") or {}).get("metrics") or {},
             "weinstein_weekly_bars": weinstein.get("completed_weekly_bars"),
             "weinstein_as_of_week": weinstein.get("as_of_week"),
             "weinstein_results": weinstein.get("stage_results") or {},
@@ -1198,7 +1219,7 @@ class MinerviniScanner:
             "confirmed": bool(is_ready),
             "diagnostic_only": bool(
                 item.get("diagnostic_only")
-                or stage == "STAGE2_FAILED"
+                or stage in {"WEINSTEIN_NOT_STAGE2", "STAGE2_FAILED", "FUNDAMENTALS_FAILED", "FUNDAMENTALS_UNAVAILABLE"}
             ),
             "status_label": (
                 "تعذر اشتراك Longbridge" if item.get("live_monitor_error")
@@ -1208,8 +1229,11 @@ class MinerviniScanner:
                 else "جاهز للمراقبة — دون سعر حي" if is_ready
                 else "تم قبول الاشتراك — بانتظار أول سعر" if live_monitor_active and not live_quote_received
                 else "مراقبة لحظية" if live_monitor_active
-                else "تشخيص فقط — غير مؤهل" if stage == "STAGE2_FAILED"
-                else "تحليل مستمر" if stage == "WAITING"
+                else "لم يجتز Weinstein Stage 2" if stage == "WEINSTEIN_NOT_STAGE2"
+                else "لم يجتز Trend Template" if stage == "STAGE2_FAILED"
+                else "تعذر التحقق من بيانات الأساسيات" if stage == "FUNDAMENTALS_UNAVAILABLE"
+                else "لم يجتز فلتر الأساسيات" if stage == "FUNDAMENTALS_FAILED"
+                else "تحليل مستمر" if stage in {"WAITING", "FUNDAMENTALS_PENDING"}
                 else "نتيجة التحليل"
             ),
             "live_monitor_active": live_monitor_active,
@@ -1220,30 +1244,19 @@ class MinerviniScanner:
             "live_monitor_created": live_monitor_created,
             "live_monitor_subscribed": live_monitor_active,
             "live_monitor_error": item.get("live_monitor_error"),
-            "stage1_ok": stage1.get("passed") is True,
-            "stage1_evaluated": stage1.get("passed") is not None,
-            "stage1_status": stage1.get("status"),
-            "stage1_label": (
-                "مرشح تماسك Stage 1 وفق المؤشرات الداخلية ✓" if stage1.get("passed") is True
-                else "مرشح تماسك قيد المراقبة" if stage1.get("status") == "STAGE1_WATCH"
-                else "لم تجتز مؤشرات التماسك الداخلية" if stage1.get("passed") is False
-                else "بيانات غير كافية لتقييم التماسك"
-            ),
-            "stage1_reason": stage1.get("reason"),
-            "stage1_conditions": stage1.get("conditions") or {},
-            "stage1_metrics": stage1.get("metrics") or {},
-            "stage1_proxy_thresholds": stage1.get("proxy_thresholds") or {},
-            "stage1_accumulation": (
+            "institutional_accumulation": (
                 item.get("institutional_accumulation")
                 or stage2.get("institutional_accumulation")
                 or {}
             ),
+            "stage2_status": stage2.get("status"),
             "stage2_ok": stage2.get("passed") is True,
             "stage2_evaluated": (stage2.get("score") is not None or stage2.get("status") == "INSUFFICIENT_DATA"),
             "stage2_label": (
                 "مرحلة الصعود مؤكدة ✓" if stage2.get("passed") is True
-                else "بيانات غير كافية لتصنيف Stage 2" if stage2.get("status") == "INSUFFICIENT_DATA"
-                else "مرحلة الصعود غير مكتملة الشروط"
+                else "لم يتم التشغيل — Weinstein Stage 2 غير مؤكد" if stage2.get("status") == "SKIPPED_WEINSTEIN_GATE"
+                else "بيانات غير كافية لتصنيف Trend Template" if stage2.get("status") == "INSUFFICIENT_DATA"
+                else "شروط Trend Template السبعة غير مكتملة"
             ),
             "stage2_reason": stage2.get("reason"),
             "stage2_conditions": stage2.get("conditions") or {},
@@ -1254,6 +1267,7 @@ class MinerviniScanner:
             "vcp_evaluated": item.get("vcp") is not None,
             "vcp_label": (
                 "اختراق مؤكد ✓" if vcp_ok else
+                "نموذج VCP مرصود — بانتظار اجتياز المراحل السابقة" if vcp.get("is_vcp") else
                 (
                     "السعر تجاوز Pivot — بانتظار الجلسة النظامية"
                     if not (vcp.get("breakout") or {}).get("evaluated")
@@ -1276,6 +1290,7 @@ class MinerviniScanner:
             "pullback_evaluated": item.get("pullback") is not None,
             "pullback_label": (
                 "إشارة ارتداد مؤكدة ✓" if pullback_ok
+                else "إشارة Pullback مرصودة — بانتظار اجتياز المراحل السابقة" if pullback.get("resume_signal")
                 else "تراجع نشط" if pullback.get("pullback_active")
                 else "تعذر التقييم" if pullback.get("diagnostic_error")
                 else "لم يتحقق"

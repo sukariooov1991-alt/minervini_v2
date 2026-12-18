@@ -7,13 +7,15 @@ import logging
 import time
 import pandas as pd
 
-from .stage1 import evaluate_stage1_accumulation, analyze_institutional_accumulation
+from .accumulation import analyze_institutional_accumulation
 from .stage2 import check_stage2
 from .vcp import analyze_vcp, vcp_path_passed
 from .pullback import detect_pullback, pullback_path_passed
 from .market_filter import check_market_regime
 from .entry_alerts import LiveEntryAlertMonitor, calculate_entry_alert
 from .weinstein import analyze_weinstein_stages
+from .fundamentals import evaluate_fundamentals
+from minervini_v2.data.yahoo_provider import fetch_yahoo_quarterly_fundamentals
 
 logger = logging.getLogger("minervini_v2.scanner")
 
@@ -81,16 +83,16 @@ def evaluate_stock(
     index_df: pd.DataFrame,
     breadth_pct: float = None,
     stage2_override: Optional[Dict[str, Any]] = None,
-    stage1_override: Optional[Dict[str, Any]] = None,
     market_session: Optional[str] = None,
     completed_history_df: Optional[pd.DataFrame] = None,
     allow_completed_signal_confirmation: Optional[bool] = None,
+    quarterly_fundamentals: Optional[pd.DataFrame] = None,
 ) -> Dict[str, Any]:
-    """Evaluate Stage 1, Stage 2, VCP, Pullback and market context independently."""
+    """Route Weinstein Stage 2 -> seven-rule Trend Template -> SEPA -> VCP or Pullback."""
+
     result = {
         "symbol": symbol,
         "stage": "UNKNOWN",
-        "stage1": None,
         "stage2": None,
         "weinstein": None,
         "institutional_accumulation": None,
@@ -106,44 +108,9 @@ def evaluate_stock(
 
     started_at = time.perf_counter()
     logger.info("بدء تحليل السهم | الرمز: %s | عدد الشموع: %d", symbol, len(stock_df))
-    # Stage 1 is numerically classified using documented operational proxies;
-    # its result is diagnostic and never gates Stage 2 or card visibility.
-    stage_started = time.perf_counter()
-    try:
-        stage1 = (
-            dict(stage1_override)
-            if stage1_override is not None
-            else evaluate_stage1_accumulation(stock_df)
-        )
-    except Exception as exc:
-        # Stage 1 is diagnostic context only. Its failure must never suppress
-        # the mandatory Stage 2 evaluation or hide the requested stock card.
-        logger.exception("STAGE1_DIAGNOSTIC_FAILED | symbol=%s", symbol)
-        stage1 = {
-            "available": False,
-            "passed": None,
-            "status": "DIAGNOSTIC_ERROR",
-            "qualification_role": "diagnostic_only",
-            "reason": str(exc),
-        }
-    result["stage1"] = stage1
-    logger.info(
-        "STAGE1_MINERVINI_CONTEXT | symbol=%s | available=%s | status=%s | elapsed_seconds=%.3f",
-        symbol, stage1.get("available"), stage1.get("status"),
-        time.perf_counter() - stage_started,
-    )
-    # Stage 2 is the single seven-condition qualification gate.
-    stage_started = time.perf_counter()
-    stage2 = (
-        dict(stage2_override)
-        if stage2_override is not None
-        else check_stage2(stock_df)
-    )
-    result["stage2"] = stage2
-
-    # Weinstein's four weekly stages are independent diagnostic filters.
-    # They are evaluated for every symbol and never gate Minervini, VCP,
-    # Pullback, entry planning, card visibility or live monitoring.
+    # Weinstein Stage 1-4 is the first routing layer. The four reports are
+    # always computed so the card can explain the stock's actual market stage.
+    # Only a uniquely confirmed Weinstein Stage 2 advances to Minervini TT.
     try:
         weinstein = analyze_weinstein_stages(
             completed_history_df if completed_history_df is not None else stock_df,
@@ -156,7 +123,7 @@ def evaluate_stock(
             "label": "بيانات Weinstein غير متاحة",
             "available": False,
             "is_confirmed": False,
-            "qualification_role": "diagnostic_only",
+            "qualification_role": "qualification_gate",
             "stage_results": {},
             "reason": str(exc),
             "error": str(exc),
@@ -167,7 +134,26 @@ def evaluate_stock(
         symbol, weinstein.get("stage"), weinstein.get("is_confirmed"),
         weinstein.get("completed_weekly_bars"),
     )
+    weinstein_stage2_passed = (
+        weinstein.get("stage") == "STAGE_2"
+        and weinstein.get("is_confirmed") is True
+    )
+    result["weinstein_gate_passed"] = bool(weinstein_stage2_passed)
 
+    # Trend Template is evaluated only after Weinstein Stage 2. Its seven
+    # conditions are unchanged; relative strength remains deliberately absent.
+    stage_started = time.perf_counter()
+    if weinstein_stage2_passed:
+        stage2 = dict(stage2_override) if stage2_override is not None else check_stage2(stock_df)
+    else:
+        stage2 = {
+            "passed": False, "score": None, "total_criteria": 7,
+            "status": "SKIPPED_WEINSTEIN_GATE",
+            "criteria": {}, "conditions": {}, "metrics": {},
+            "reason": "لم يتأكد Weinstein Stage 2؛ لم يتم تشغيل Trend Template.",
+            "qualification_role": "not_reached",
+        }
+    result["stage2"] = stage2
     logger.info(
         "STAGE2_RESULT | symbol=%s | passed=%s | score=%s/7 | elapsed_seconds=%.3f",
         symbol, stage2.get("passed"), stage2.get("score"),
@@ -189,35 +175,71 @@ def evaluate_stock(
     result["institutional_accumulation"] = accumulation
     result["stage2"]["institutional_accumulation"] = accumulation
 
-    stage2_passed = bool(stage2.get("passed", False))
-    if not stage2_passed:
-        result["stage"] = "STAGE2_FAILED"
+    stage2_passed = bool(stage2.get("passed", False)) and weinstein_stage2_passed
+    if not weinstein_stage2_passed:
+        result["stage"] = "WEINSTEIN_NOT_STAGE2"
         result["reason"] = (
-            stage2.get("reason") or "بيانات غير كافية لتأكيد شروط Stage 2 السبعة."
-            if stage2.get("status") == "INSUFFICIENT_DATA"
-            else (
-                f"نتيجة Stage 2 هي {stage2.get('score')}/"
-                f"{stage2.get('total_criteria', 7)}؛ يجب اجتياز الشروط السبعة."
-            )
+            weinstein.get("reason")
+            or "السهم لم يتأكد ضمن Weinstein Stage 2؛ لم ينتقل إلى Trend Template."
         )
         result["diagnostic_only"] = True
-        logger.info(
-            "STAGE2_NOT_QUALIFIED_CONTINUE_DIAGNOSTICS | symbol=%s | score=%s",
-            symbol, stage2.get("score"),
+    elif not stage2_passed:
+        result["stage"] = "STAGE2_FAILED"
+        result["reason"] = (
+            stage2.get("reason") or
+            ("بيانات غير كافية لتأكيد شروط Trend Template السبعة."
+             if stage2.get("status") == "INSUFFICIENT_DATA"
+             else f"نتيجة Trend Template هي {stage2.get('score')}/7؛ يجب اجتياز الشروط السبعة.")
         )
+        result["diagnostic_only"] = True
     else:
-        result["stage"] = "WAITING"
-        logger.info(
-            "DAILY_QUALIFICATION_PASSED | symbol=%s | stage1_context=%s | stage2=%s | stage2_score=%s",
-            symbol,
-            stage1.get("status"),
-            stage2.get("status"),
-            stage2.get("score_text"),
+        result["stage"] = "FUNDAMENTALS_PENDING"
+
+    # SEPA fundamentals are fetched only after both technical gates pass.
+    # A provider outage is visible as unavailable and never fabricates growth.
+    fundamentals = None
+    if stage2_passed:
+        try:
+            quarterly = quarterly_fundamentals
+            if quarterly is None:
+                quarterly = fetch_yahoo_quarterly_fundamentals(symbol)
+            fundamentals = evaluate_fundamentals(quarterly)
+        except Exception as exc:
+            logger.warning("FUNDAMENTALS_UNAVAILABLE | symbol=%s | error=%s", symbol, exc)
+            fundamentals = {
+                "stage": "MINERVINI_FUNDAMENTALS", "available": False,
+                "passed": False, "score": None, "conditions": {}, "metrics": {},
+                "status": "UNAVAILABLE", "qualification_role": "qualification_gate",
+                "reason": f"تعذر التحقق من بيانات الأرباح الفصلية الفعلية: {exc}",
+                "error": str(exc),
+            }
+    else:
+        fundamentals = {
+            "stage": "MINERVINI_FUNDAMENTALS", "available": False,
+            "passed": False, "score": None, "conditions": {}, "metrics": {},
+            "status": "NOT_REACHED", "qualification_role": "not_reached",
+            "reason": "لم تجتز المراحل التقنية السابقة؛ لم يتم تشغيل فلتر الأساسيات.",
+        }
+    result["fundamentals"] = fundamentals
+    fundamentals_passed = bool(fundamentals.get("available") and fundamentals.get("passed"))
+    result["fundamentals_gate_passed"] = fundamentals_passed
+    if stage2_passed and not fundamentals_passed:
+        result["stage"] = (
+            "FUNDAMENTALS_FAILED" if fundamentals.get("available") is True
+            else "FUNDAMENTALS_UNAVAILABLE"
         )
+        result["reason"] = fundamentals.get("reason") or (
+            "تعذر التحقق من بيانات الأساسيات الفصلية."
+            if fundamentals.get("available") is not True
+            else "لم يجتز السهم فلتر نمو EPS والمبيعات."
+        )
+        result["diagnostic_only"] = True
+    elif fundamentals_passed:
+        result["stage"] = "WAITING"
 
     # Evaluate VCP and Pullback independently for every visible stock.
-    # Stage 2 remains the qualification prerequisite for activating an entry
-    # path, but a failed Stage 2 result must never suppress the diagnostics.
+    # They are separate entry paths; either one is sufficient after all
+    # upstream gates. Their diagnostics are still shown when an earlier gate fails.
     # Historical manual scans use completed daily candles, even when the
     # search is made after the exchange closes. Live monitors pass the actual
     # exchange session and therefore cannot confirm from a partial extended-
@@ -265,7 +287,7 @@ def evaluate_stock(
             vcp=vcp,
             pullback=pullback,
         )
-        if stage2_passed else []
+        if stage2_passed and fundamentals_passed else []
     )
     result["setup_candidates"] = [
         {
@@ -277,12 +299,12 @@ def evaluate_stock(
         for item in candidates
     ]
 
-    if stage2_passed and not candidates:
+    if stage2_passed and fundamentals_passed and not candidates:
         result["reason"] = (
             "اجتاز السهم شروط Stage 2 السبعة؛ "
             "بانتظار تأكيد أحد مساري VCP أو Pullback."
         )
-    elif stage2_passed:
+    elif stage2_passed and fundamentals_passed:
         # A confirmed VCP/Pullback is a strategy result. The project's
         # risk cap may invalidate the trade plan, but must not erase the setup.
         selected = max(

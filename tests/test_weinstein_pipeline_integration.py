@@ -38,8 +38,7 @@ class WeinsteinPipelineIntegrationTests(unittest.TestCase):
             "stage_results": {"STAGE_3": {"is_stage": True, "score": 70}},
         }
         with (
-            patch("minervini_v2.analysis.pipeline.evaluate_stage1_accumulation", return_value={"available": True}),
-            patch("minervini_v2.analysis.pipeline.check_stage2", return_value=stage2),
+            patch("minervini_v2.analysis.pipeline.check_stage2", return_value=stage2) as trend_template,
             patch("minervini_v2.analysis.pipeline.analyze_weinstein_stages", return_value=weinstein),
             patch("minervini_v2.analysis.pipeline.analyze_institutional_accumulation", return_value={"qualification_role": "diagnostic_only"}),
             patch("minervini_v2.analysis.pipeline.analyze_vcp", return_value={"is_vcp": False}),
@@ -53,9 +52,13 @@ class WeinsteinPipelineIntegrationTests(unittest.TestCase):
         ):
             result = evaluate_stock("TEST", frame, index_df=None, market_session="CLOSED")
 
-        self.assertEqual(result["stage"], "STAGE2_FAILED")
+        self.assertEqual(result["stage"], "WEINSTEIN_NOT_STAGE2")
         self.assertEqual(result["weinstein"]["stage"], "STAGE_3")
-        self.assertEqual(result["weinstein"]["qualification_role"], "diagnostic_only")
+        self.assertFalse(result["weinstein_gate_passed"])
+        self.assertEqual(result["stage2"]["status"], "SKIPPED_WEINSTEIN_GATE")
+        self.assertEqual(result["fundamentals"]["status"], "NOT_REACHED")
+        trend_template.assert_not_called()
+        self.assertTrue(result["diagnostic_only"])
 
 
 if __name__ == "__main__":

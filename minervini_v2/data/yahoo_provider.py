@@ -178,3 +178,118 @@ def fetch_yahoo(
         f"Yahoo Finance failed for {symbol!r} after "
         f"{attempts_made} attempts: {last_error}"
     )
+
+
+# Quarterly reported fundamentals are fetched separately from daily candles.
+_FUNDAMENTALS_CACHE: dict[str, tuple[float, pd.DataFrame]] = {}
+_FUNDAMENTALS_CACHE_LOCK = threading.Lock()
+_FUNDAMENTALS_CACHE_TTL_SECONDS = 6 * 60 * 60
+
+
+def fetch_yahoo_quarterly_fundamentals(symbol: str) -> pd.DataFrame:
+    """Fetch reported quarterly EPS/revenue with shared Yahoo throttling and retries."""
+    import time as _time
+
+    canonical = _yahoo_symbol(symbol)
+    now = _time.monotonic()
+    with _FUNDAMENTALS_CACHE_LOCK:
+        cached = _FUNDAMENTALS_CACHE.get(canonical)
+        if cached and now - cached[0] < _FUNDAMENTALS_CACHE_TTL_SECONDS:
+            return cached[1].copy()
+
+    try:
+        import yfinance as yf
+    except ImportError as exc:
+        raise ImportError("yfinance is required for Yahoo quarterly fundamentals") from exc
+
+    ticker = None
+    statement = None
+    last_error = None
+    for attempt in range(1, MAX_RETRIES + 1):
+        try:
+            with _YAHOO_DOWNLOAD_SEMAPHORE:
+                _wait_for_yahoo_cooldown()
+                ticker = yf.Ticker(canonical)
+                try:
+                    statement = ticker.get_income_stmt(freq="quarterly")
+                except (AttributeError, TypeError):
+                    statement = getattr(ticker, "quarterly_income_stmt", None)
+            if isinstance(statement, pd.DataFrame) and not statement.empty:
+                break
+            raise ValueError(f"Yahoo has no quarterly income statement for {symbol}")
+        except Exception as exc:
+            last_error = exc
+            error_text = str(exc).lower()
+            is_auth = "401" in error_text or "unauthorized" in error_text or "invalid crumb" in error_text
+            is_rate = "429" in error_text or "too many requests" in error_text or "rate limited" in error_text
+            if "no quarterly income statement" in error_text:
+                break
+            if attempt >= MAX_RETRIES or (is_auth and attempt >= 3):
+                break
+            delay = 30 * (2 ** (attempt - 1)) if is_auth or is_rate else RETRY_DELAY_SECONDS * (2 ** (attempt - 1))
+            if is_auth or is_rate:
+                _extend_yahoo_cooldown(delay)
+            else:
+                _time.sleep(delay)
+    if not isinstance(statement, pd.DataFrame) or statement.empty:
+        raise ValueError(f"Yahoo quarterly financials failed for {symbol} after retries: {last_error}")
+
+    rows = {str(label).strip().casefold(): label for label in statement.index}
+    def find_row(candidates):
+        for candidate in candidates:
+            if candidate.casefold() in rows:
+                return statement.loc[rows[candidate.casefold()]]
+        raise ValueError("Yahoo quarterly statement is missing " + " / ".join(candidates))
+
+    revenue = find_row(("Total Revenue", "Operating Revenue", "Revenue"))
+    eps = find_row(("Diluted EPS", "Basic EPS", "Normalized Diluted EPS"))
+    periods = pd.to_datetime(statement.columns, errors="coerce")
+    out = pd.DataFrame({
+        "period": periods,
+        "eps": pd.to_numeric(eps.to_numpy(), errors="coerce"),
+        "revenue": pd.to_numeric(revenue.to_numpy(), errors="coerce"),
+    }).dropna(subset=["period", "eps", "revenue"]).sort_values("period").reset_index(drop=True)
+    if out.empty:
+        raise ValueError(f"Yahoo quarterly EPS/revenue rows are unusable for {symbol}")
+
+    # Only map unambiguous actual release dates; do not guess from fiscal period ends.
+    out["reported_at"] = pd.NaT
+    for attempt in range(1, 3):
+        try:
+            with _YAHOO_DOWNLOAD_SEMAPHORE:
+                _wait_for_yahoo_cooldown()
+                earnings = ticker.get_earnings_history()
+            if isinstance(earnings, pd.DataFrame) and not earnings.empty:
+                actual_col = next((c for c in earnings.columns if str(c).casefold() in
+                                   {"epsactual", "reported eps", "eps actual"}), None)
+                if actual_col is not None:
+                    dates = pd.DatetimeIndex(
+                        pd.to_datetime(earnings.index, errors="coerce", utc=True)
+                    ).tz_convert(None).normalize()
+                    actual = pd.to_numeric(earnings[actual_col], errors="coerce")
+                    release_dates = sorted(set(dates[actual.notna() & ~dates.isna()]))
+                    used = set()
+                    for i, period_end in enumerate(out["period"]):
+                        upper = out["period"].iloc[i + 1] if i + 1 < len(out) else period_end + pd.Timedelta(days=120)
+                        matches = [
+                            d for d in release_dates
+                            if period_end.normalize() < d <= upper.normalize() and d not in used
+                        ]
+                        if len(matches) == 1:
+                            out.loc[i, "reported_at"] = matches[0]
+                            used.add(matches[0])
+            break
+        except Exception as exc:
+            error_text = str(exc).lower()
+            is_auth = "401" in error_text or "unauthorized" in error_text or "invalid crumb" in error_text
+            is_rate = "429" in error_text or "too many requests" in error_text or "rate limited" in error_text
+            if attempt >= 2:
+                break
+            if is_auth or is_rate:
+                _extend_yahoo_cooldown(30)
+            else:
+                _time.sleep(RETRY_DELAY_SECONDS)
+
+    with _FUNDAMENTALS_CACHE_LOCK:
+        _FUNDAMENTALS_CACHE[canonical] = (now, out.copy())
+    return out.copy()
