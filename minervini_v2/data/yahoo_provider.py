@@ -3,9 +3,12 @@ Yahoo Finance historical daily-candle provider.
 """
 
 import random
+import logging
 import time
 import threading
 import pandas as pd
+
+logger = logging.getLogger(__name__)
 
 
 def _yahoo_symbol(symbol: str) -> str:
