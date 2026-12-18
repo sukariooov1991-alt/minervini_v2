@@ -1111,7 +1111,7 @@ class MinerviniScanner:
             }
         # Card visibility is independent of qualification. A manually searched
         # symbol remains visible for diagnostics and receives live quote updates
-        # even when Stage 1, Trend Template, or Trend Template conditions fail.
+        # even when Weinstein Stage 1, the Trend Template, or later conditions fail.
         if not include_waiting and stage != "READY_FOR_LIVE_MONITORING":
             return None
 
