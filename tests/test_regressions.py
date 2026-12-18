@@ -18,7 +18,7 @@ from minervini_v2.analysis.accumulation import (
 from minervini_v2.analysis.stage2 import analyze_stage2, _weekly_bars
 from minervini_v2.data.longbridge_provider import LongbridgeLiveProvider
 from minervini_v2.data.yahoo_provider import _yahoo_symbol, fetch_yahoo, fetch_yahoo_quarterly_fundamentals
-from minervini_v2.scanner import MinerviniScanner
+from minervini_v2.scanner import MinerviniScanner, _card_status_label
 from minervini_v2.data.market_time import ET, session_for_time
 
 
@@ -296,6 +296,24 @@ class LongbridgeLiveQuoteDispatchTests(unittest.TestCase):
             self.assertEqual(price_events[0][0], "AAPL")
         finally:
             provider.close()
+
+
+class CardStatusLabelTests(unittest.TestCase):
+    def test_failed_qualification_is_not_hidden_by_live_subscription(self):
+        label = _card_status_label(
+            "WEINSTEIN_NOT_STAGE2", False, True, True, True
+        )
+        self.assertEqual(label, "لم يجتز Weinstein Stage 2")
+
+    def test_waiting_candidate_status_explains_vcp_or_pullback(self):
+        label = _card_status_label("WAITING", False, True, True, True)
+        self.assertEqual(label, "مراقبة لحظية — بانتظار VCP أو Pullback")
+
+    def test_ready_status_distinguishes_subscription_without_first_quote(self):
+        label = _card_status_label(
+            "READY_FOR_LIVE_MONITORING", True, True, True, False
+        )
+        self.assertEqual(label, "جاهز — الاشتراك مقبول وبانتظار أول سعر")
 
 
 class ScannerCardMappingTests(unittest.TestCase):

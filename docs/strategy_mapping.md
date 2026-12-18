@@ -59,6 +59,7 @@ The current application calculates a technical stop preview, risk per share, rew
 - `POST /api/scan/stop` requests a stop after the currently downloading/analyzing symbol finishes.
 - `GET /api/status` includes the current scan state; WebSocket clients receive `scan_progress` updates.
 - The dashboard stores the pasted symbol list locally and shows current symbol, completed/total count, success/error totals, progress, and final/stopped messages.
+- Longbridge allows up to 500 simultaneous quote subscriptions. If the active subscription capacity is exhausted, cards remain visible and show the subscription error instead of disappearing.
 - The repository does not currently contain the earlier 493-symbol universe file; the dashboard accepts a pasted symbol list until that source is restored.
 
 ## Code paths
