@@ -1061,6 +1061,11 @@ class MinerviniScanner:
                 "vcp_ok": False,
                 "pullback_ok": False,
                 "stage1_label": "غير متاح",
+                "weinstein_evaluated": False,
+                "weinstein_stage": "UNAVAILABLE",
+                "weinstein_label": "بيانات Weinstein غير متاحة",
+                "weinstein_confirmed": False,
+                "weinstein_results": {},
                 "trend_label": "غير متاح",
                 "vcp_label": "غير متاح",
                 "pullback_label": "غير متاح",
@@ -1088,6 +1093,7 @@ class MinerviniScanner:
         )
         stage1 = item.get("stage1") or {}
         stage2 = item.get("stage2") or {}
+        weinstein = item.get("weinstein") or {}
         vcp = item.get("vcp") or {}
         pullback = item.get("pullback") or {}
 
@@ -1172,6 +1178,15 @@ class MinerviniScanner:
             "stage": stage,
             "setup_path": item.get("setup_path"),
             "market_filter": dict(item.get("market_filter") or self.market_status),
+            # Independent Weinstein filter group; display-only, never a card gate.
+            "weinstein_evaluated": bool(weinstein.get("available")),
+            "weinstein_stage": weinstein.get("stage", "UNAVAILABLE"),
+            "weinstein_label": weinstein.get("label", "بيانات Weinstein غير متاحة"),
+            "weinstein_confirmed": bool(weinstein.get("is_confirmed")),
+            "weinstein_reason": weinstein.get("reason"),
+            "weinstein_weekly_bars": weinstein.get("completed_weekly_bars"),
+            "weinstein_as_of_week": weinstein.get("as_of_week"),
+            "weinstein_results": weinstein.get("stage_results") or {},
             "retained_setup_path": retained_setup_path,
             "retained_setup_reason": item.get("retained_setup_reason"),
             "price": price,
