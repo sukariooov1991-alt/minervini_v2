@@ -1,4 +1,8 @@
 import unittest
+from datetime import datetime
+from zoneinfo import ZoneInfo
+from unittest.mock import patch
+
 import numpy as np
 import pandas as pd
 
@@ -54,7 +58,11 @@ class WeinsteinStageFilterTests(unittest.TestCase):
 
     def test_regular_session_excludes_current_week_even_on_friday(self):
         frame = daily_frame(weeks=70)
-        result = analyze_weinstein_stages(frame, market_session="REGULAR")
+        market_now = datetime.combine(
+            frame.index[-1].date(), datetime.min.time()
+        ).replace(tzinfo=ZoneInfo("America/New_York"))
+        with patch("minervini_v2.analysis.weinstein.now_et", return_value=market_now):
+            result = analyze_weinstein_stages(frame, market_session="REGULAR")
         self.assertEqual(result["completed_weekly_bars"], 69)
 
     def test_short_history_returns_explicit_insufficient_data_not_exception(self):
