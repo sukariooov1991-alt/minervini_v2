@@ -36,12 +36,18 @@ def evaluate_fundamentals(
     if len(quarterly_data) < needed:
         raise ValueError(f"at least {needed} quarterly observations are required")
 
-    columns = ["period", "eps", "revenue"] + (["reported_at"] if "reported_at" in quarterly_data else [])
+    optional_columns = [
+        name for name in ("gross_profit", "operating_income", "net_income")
+        if name in quarterly_data.columns
+    ]
+    columns = ["period", "eps", "revenue"] + optional_columns + (
+        ["reported_at"] if "reported_at" in quarterly_data else []
+    )
     q = quarterly_data.loc[:, columns].copy()
     q["period"] = pd.to_datetime(q["period"], errors="coerce", utc=True).dt.tz_convert(None)
     if "reported_at" in q:
         q["reported_at"] = pd.to_datetime(q["reported_at"], errors="coerce", utc=True).dt.tz_convert(None)
-    for column in ("eps", "revenue"):
+    for column in ("eps", "revenue", *optional_columns):
         q[column] = pd.to_numeric(q[column], errors="coerce")
     if q[["period", "eps", "revenue"]].isna().any().any():
         raise ValueError("quarterly fundamentals contain missing values")
@@ -90,6 +96,59 @@ def evaluate_fundamentals(
         if prior_eps_base > 0:
             eps_accel = eps_growth - (prior_eps / prior_eps_base - 1) * 100 if eps_growth is not None else None
         sales_accel = sales_growth - (prior_sales / prior_sales_base - 1) * 100
+    def margin_pct(column: str, row_index: int) -> float | None:
+        if column not in q.columns:
+            return None
+        value = q[column].iloc[row_index]
+        revenue_value = q["revenue"].iloc[row_index]
+        if pd.isna(value) or pd.isna(revenue_value) or revenue_value <= 0:
+            return None
+        return float(value / revenue_value * 100.0)
+
+    gross_margin = margin_pct("gross_profit", -1)
+    operating_margin = margin_pct("operating_income", -1)
+    net_margin = margin_pct("net_income", -1)
+    margin_yoy_changes = {}
+    for label, column in (
+        ("gross_margin_yoy_change_pp", "gross_profit"),
+        ("operating_margin_yoy_change_pp", "operating_income"),
+        ("net_margin_yoy_change_pp", "net_income"),
+    ):
+        current_margin = margin_pct(column, -1)
+        prior_margin = margin_pct(column, -5)
+        margin_yoy_changes[label] = (
+            current_margin - prior_margin
+            if current_margin is not None and prior_margin is not None else None
+        )
+
+    ttm_eps_growth = ttm_sales_growth = None
+    if len(q) >= 8:
+        prior_ttm_eps = float(q["eps"].iloc[-8:-4].sum())
+        current_ttm_eps = float(q["eps"].iloc[-4:].sum())
+        prior_ttm_sales = float(q["revenue"].iloc[-8:-4].sum())
+        current_ttm_sales = float(q["revenue"].iloc[-4:].sum())
+        if prior_ttm_eps > 0:
+            ttm_eps_growth = (current_ttm_eps / prior_ttm_eps - 1.0) * 100.0
+        if prior_ttm_sales > 0:
+            ttm_sales_growth = (current_ttm_sales / prior_ttm_sales - 1.0) * 100.0
+
+    surprises = quarterly_data.attrs.get("earnings_surprises")
+    positive_surprises = average_surprise = None
+    if isinstance(surprises, pd.DataFrame) and {"reported_at", "surprise_pct"}.issubset(surprises.columns):
+        recent_surprises = surprises.copy()
+        recent_surprises["reported_at"] = pd.to_datetime(
+            recent_surprises["reported_at"], errors="coerce", utc=True
+        ).dt.tz_convert(None)
+        recent_surprises["surprise_pct"] = pd.to_numeric(
+            recent_surprises["surprise_pct"], errors="coerce"
+        )
+        recent_surprises = recent_surprises.dropna(
+            subset=["reported_at", "surprise_pct"]
+        ).sort_values("reported_at").tail(4)
+        if not recent_surprises.empty:
+            positive_surprises = int((recent_surprises["surprise_pct"] > 0).sum())
+            average_surprise = float(recent_surprises["surprise_pct"].mean())
+
     conditions = {
         "quarterly_eps_yoy_growth_meets_threshold": eps_growth is not None and eps_growth >= float(min_eps_yoy_growth_pct),
         "quarterly_sales_yoy_growth_meets_threshold": sales_growth >= float(min_sales_yoy_growth_pct),
@@ -113,6 +172,14 @@ def evaluate_fundamentals(
             "sales_yoy_growth_pct": sales_growth,
             "eps_growth_acceleration_pp": eps_accel,
             "sales_growth_acceleration_pp": sales_accel,
+            "ttm_eps_yoy_growth_pct": ttm_eps_growth,
+            "ttm_sales_yoy_growth_pct": ttm_sales_growth,
+            "gross_margin_pct": gross_margin,
+            "operating_margin_pct": operating_margin,
+            "net_margin_pct": net_margin,
+            **margin_yoy_changes,
+            "positive_eps_surprises_last_4q": positive_surprises,
+            "average_eps_surprise_pct_last_4q": average_surprise,
             "min_eps_yoy_growth_pct": float(min_eps_yoy_growth_pct),
             "min_sales_yoy_growth_pct": float(min_sales_yoy_growth_pct),
             "require_acceleration": bool(require_acceleration),

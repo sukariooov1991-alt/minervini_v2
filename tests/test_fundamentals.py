@@ -24,6 +24,40 @@ class FundamentalsGrowthTests(unittest.TestCase):
         self.assertAlmostEqual(result["metrics"]["eps_yoy_growth_pct"], (1.6 / 1.1 - 1) * 100)
         self.assertAlmostEqual(result["metrics"]["sales_yoy_growth_pct"], (130 / 105 - 1) * 100)
 
+    def test_ttm_growth_margins_and_surprises_are_diagnostics_not_gates(self):
+        periods = pd.to_datetime([
+            "2024-09-30", "2024-12-31", "2025-03-31", "2025-06-30",
+            "2025-09-30", "2025-12-31", "2026-03-31", "2026-06-30",
+        ])
+        data = pd.DataFrame({
+            "period": periods,
+            "reported_at": periods + pd.Timedelta(days=35),
+            "eps": [0.8, 0.9, 1.0, 1.1, 1.2, 1.3, 1.4, 1.6],
+            "revenue": [80, 90, 100, 105, 110, 120, 130, 140],
+            "gross_profit": [32, 36, 40, 42, 44, 50, 55, 60],
+            "operating_income": [8, 9, 10, 11, 12, 14, 15, 17],
+            "net_income": [5, 6, 7, 8, 9, 10, 11, 12],
+        })
+        data.attrs["earnings_surprises"] = pd.DataFrame({
+            "reported_at": pd.to_datetime([
+                "2025-08-05", "2025-11-05", "2026-02-05", "2026-08-05",
+            ]),
+            "actual": [1.0, 1.1, 1.2, 1.4],
+            "estimate": [0.98, 1.11, 1.15, 1.3],
+            "surprise_pct": [2.0, -1.0, 3.0, 4.0],
+        })
+        result = evaluate_fundamentals(
+            data, as_of_date="2026-12-18",
+            min_eps_yoy_growth_pct=20, min_sales_yoy_growth_pct=20,
+        )
+        self.assertTrue(result["passed"])
+        self.assertEqual(result["total_criteria"], 2)
+        self.assertIsNotNone(result["metrics"]["ttm_eps_yoy_growth_pct"])
+        self.assertIsNotNone(result["metrics"]["gross_margin_pct"])
+        self.assertEqual(result["metrics"]["positive_eps_surprises_last_4q"], 3)
+        self.assertNotIn("ttm_eps_yoy_growth_pct", result["conditions"])
+        self.assertNotIn("gross_margin_pct", result["conditions"])
+
     def test_ambiguous_release_date_fails_closed(self):
         data = self.data.copy()
         data.loc[5, "reported_at"] = pd.NaT
