@@ -2,6 +2,7 @@
 Historical data provider router.
 """
 
+import numpy as np
 import pandas as pd
 
 from .yahoo_provider import fetch_yahoo
@@ -89,14 +90,14 @@ def normalize_ohlcv(df: pd.DataFrame) -> pd.DataFrame:
         )
 
     for column in REQUIRED_COLUMNS:
-        if out[column].map(lambda value: isinstance(value, bool)).any():
+        if out[column].map(lambda value: isinstance(value, (bool, np.bool_))).any():
             raise ValueError(f"Provider returned boolean values in {column}.")
         out[column] = pd.to_numeric(out[column], errors="coerce")
 
     if out[list(REQUIRED_COLUMNS)].isna().any().any():
         raise ValueError("Provider returned missing or non-numeric OHLCV values.")
     values = out[list(REQUIRED_COLUMNS)].to_numpy(dtype=float)
-    if not pd.notna(values).all() or not __import__("numpy").isfinite(values).all():
+    if not pd.notna(values).all() or not np.isfinite(values).all():
         raise ValueError("Provider returned non-finite OHLCV values.")
 
     out = _validate_ohlcv(out, strict=True)
