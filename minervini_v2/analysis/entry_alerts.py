@@ -125,7 +125,7 @@ def _detect_nearest_resistance(
 def _merge_live_bar(
     base_df: pd.DataFrame,
     session_date: pd.Timestamp,
-    open_price: float,
+    open_price: Optional[float],
     high: float,
     low: float,
     price: float,
