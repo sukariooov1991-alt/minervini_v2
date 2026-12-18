@@ -122,6 +122,16 @@ def evaluate_fundamentals(
         )
 
     ttm_eps_growth = ttm_sales_growth = None
+    three_year_eps_cagr = three_year_sales_cagr = None
+    if len(q) >= 12:
+        first_ttm_eps = float(q["eps"].iloc[-12:-8].sum())
+        last_ttm_eps = float(q["eps"].iloc[-4:].sum())
+        first_ttm_sales = float(q["revenue"].iloc[-12:-8].sum())
+        last_ttm_sales = float(q["revenue"].iloc[-4:].sum())
+        if first_ttm_eps > 0 and last_ttm_eps > 0:
+            three_year_eps_cagr = ((last_ttm_eps / first_ttm_eps) ** (1.0 / 3.0) - 1.0) * 100.0
+        if first_ttm_sales > 0 and last_ttm_sales > 0:
+            three_year_sales_cagr = ((last_ttm_sales / first_ttm_sales) ** (1.0 / 3.0) - 1.0) * 100.0
     if len(q) >= 8:
         prior_ttm_eps = float(q["eps"].iloc[-8:-4].sum())
         current_ttm_eps = float(q["eps"].iloc[-4:].sum())
@@ -178,6 +188,8 @@ def evaluate_fundamentals(
             "sales_growth_acceleration_pp": sales_accel,
             "ttm_eps_yoy_growth_pct": ttm_eps_growth,
             "ttm_sales_yoy_growth_pct": ttm_sales_growth,
+            "three_year_eps_cagr_pct": three_year_eps_cagr,
+            "three_year_sales_cagr_pct": three_year_sales_cagr,
             "gross_margin_pct": gross_margin,
             "operating_margin_pct": operating_margin,
             "net_margin_pct": net_margin,

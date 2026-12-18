@@ -1963,6 +1963,8 @@
         if (fundamentals.latest_report_age_days != null) fundamentalsDetails.push(`عمر التقرير: ${fundamentals.latest_report_age_days} يوم`);
         if (fundamentals.ttm_eps_yoy_growth_pct != null) fundamentalsDetails.push(`نمو EPS لآخر 4 أرباع مقابل الأرباع الأربعة السابقة: ${Number(fundamentals.ttm_eps_yoy_growth_pct).toFixed(1)}% (تشخيص)`);
         if (fundamentals.ttm_sales_yoy_growth_pct != null) fundamentalsDetails.push(`نمو المبيعات لآخر 4 أرباع: ${Number(fundamentals.ttm_sales_yoy_growth_pct).toFixed(1)}% (تشخيص)`);
+        if (fundamentals.three_year_eps_cagr_pct != null) fundamentalsDetails.push(`معدل نمو EPS السنوي المركب لثلاث سنوات: ${Number(fundamentals.three_year_eps_cagr_pct).toFixed(1)}% (تشخيص)`);
+        if (fundamentals.three_year_sales_cagr_pct != null) fundamentalsDetails.push(`معدل نمو المبيعات السنوي المركب لثلاث سنوات: ${Number(fundamentals.three_year_sales_cagr_pct).toFixed(1)}% (تشخيص)`);
         if (fundamentals.gross_margin_pct != null) fundamentalsDetails.push(`هامش الربح الإجمالي: ${Number(fundamentals.gross_margin_pct).toFixed(1)}%`);
         if (fundamentals.operating_margin_pct != null) fundamentalsDetails.push(`هامش التشغيل: ${Number(fundamentals.operating_margin_pct).toFixed(1)}%`);
         if (fundamentals.net_margin_pct != null) fundamentalsDetails.push(`هامش صافي الربح: ${Number(fundamentals.net_margin_pct).toFixed(1)}%`);

@@ -59,6 +59,27 @@ class FundamentalsGrowthTests(unittest.TestCase):
         self.assertNotIn("ttm_eps_yoy_growth_pct", result["conditions"])
         self.assertNotIn("gross_margin_pct", result["conditions"])
 
+    def test_three_year_eps_and_sales_cagr_requires_twelve_quarters(self):
+        periods = pd.to_datetime([
+            "2023-09-30", "2023-12-31", "2024-03-31", "2024-06-30",
+            "2024-09-30", "2024-12-31", "2025-03-31", "2025-06-30",
+            "2025-09-30", "2025-12-31", "2026-03-31", "2026-06-30",
+        ])
+        data = pd.DataFrame({
+            "period": periods,
+            "reported_at": periods + pd.Timedelta(days=35),
+            "eps": [0.5, 0.6, 0.7, 0.8, 0.9, 1.0, 1.0, 1.1, 1.2, 1.3, 1.4, 1.6],
+            "revenue": [50, 60, 70, 80, 90, 95, 100, 105, 110, 120, 130, 140],
+        })
+        result = evaluate_fundamentals(
+            data, as_of_date="2026-12-18",
+            min_eps_yoy_growth_pct=10, min_sales_yoy_growth_pct=10,
+        )
+        self.assertTrue(result["passed"])
+        self.assertGreater(result["metrics"]["three_year_eps_cagr_pct"], 0)
+        self.assertGreater(result["metrics"]["three_year_sales_cagr_pct"], 0)
+        self.assertNotIn("three_year_eps_cagr_pct", result["conditions"])
+
     def test_ambiguous_release_date_fails_closed(self):
         data = self.data.copy()
         data.loc[5, "reported_at"] = pd.NaT
