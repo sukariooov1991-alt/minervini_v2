@@ -186,7 +186,9 @@ def evaluate_fundamentals(
         annual["period"] = pd.to_datetime(annual["period"], errors="coerce", utc=True).dt.tz_convert(None)
         for column in ("eps", "revenue"):
             annual[column] = pd.to_numeric(annual[column], errors="coerce")
-        annual = annual.dropna().sort_values("period").reset_index(drop=True)
+        annual = annual.dropna()
+        annual = annual[annual["period"] <= reference]
+        annual = annual.sort_values("period").reset_index(drop=True)
         if (
             len(annual) >= 2
             and not annual["period"].duplicated().any()

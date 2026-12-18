@@ -161,7 +161,7 @@ class FundamentalsGrowthTests(unittest.TestCase):
     def test_annual_eps_and_sales_growth_are_exposed_as_diagnostics_only(self):
         data = self.data.copy()
         data.attrs["annual_fundamentals"] = pd.DataFrame({
-            "period": pd.to_datetime(["2023-12-31", "2024-12-31", "2025-12-31", "2026-12-31"]),
+            "period": pd.to_datetime(["2022-12-31", "2023-12-31", "2024-12-31", "2025-12-31"]),
             "eps": [1.0, 1.2, 1.5, 1.8],
             "revenue": [100.0, 110.0, 125.0, 140.0],
         })

@@ -345,6 +345,7 @@ def fetch_yahoo_quarterly_fundamentals(symbol: str) -> pd.DataFrame:
                 _time.sleep(RETRY_DELAY_SECONDS)
 
     annual_fundamentals = pd.DataFrame(columns=["period", "eps", "revenue"])
+    annual_request_rate_limited = False
     try:
         with _YAHOO_DOWNLOAD_SEMAPHORE:
             _wait_for_yahoo_cooldown()
@@ -376,6 +377,12 @@ def fetch_yahoo_quarterly_fundamentals(symbol: str) -> pd.DataFrame:
                     ),
                 }).dropna().sort_values("period").reset_index(drop=True)
     except Exception as exc:
+        error_text = str(exc).lower()
+        annual_request_rate_limited = (
+            "429" in error_text or "too many requests" in error_text or "rate limited" in error_text
+        )
+        if annual_request_rate_limited:
+            _extend_yahoo_cooldown(60)
         logger.debug(
             "Yahoo annual financial statement unavailable | symbol=%s | error=%s",
             symbol, exc,
@@ -389,6 +396,8 @@ def fetch_yahoo_quarterly_fundamentals(symbol: str) -> pd.DataFrame:
         "get_revenue_estimate",
         "get_growth_estimates",
     ):
+        if annual_request_rate_limited:
+            break
         method = getattr(ticker, method_name, None)
         if not callable(method):
             continue
