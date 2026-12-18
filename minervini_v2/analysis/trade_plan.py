@@ -61,6 +61,8 @@ def generate_trade_plan(
     atr_period: int = 14,
     vcp_pivot_price: float | None = None,
     vcp_stop_price: float | None = None,
+    pullback_entry_price: float | None = None,
+    pullback_stop_loss: float | None = None,
 ) -> dict[str, Any]:
     """Generate the project's configured trade plan for a VCP or Pullback setup."""
     invalid = {"valid_plan": False, "status": "Invalid_Plan"}
@@ -111,8 +113,27 @@ def generate_trade_plan(
                 "reason": "A detected VCP pivot and final-contraction low are required; a fixed ten-bar high is not a VCP pivot.",
             }
     elif normalized_setup == "PULLBACK":
-        entry_price = float(previous["high"])
-        stop_loss = min(float(current["low"]), float(previous["low"])) * 0.98
+        if (pullback_entry_price is None) != (pullback_stop_loss is None):
+            return {
+                **invalid,
+                "reason": "Pullback entry and stop levels must be supplied together",
+            }
+        if pullback_entry_price is not None:
+            try:
+                entry_price = float(pullback_entry_price)
+                stop_loss = float(pullback_stop_loss)
+            except (TypeError, ValueError):
+                return {**invalid, "reason": "Pullback entry and stop must be numeric"}
+            if (
+                not math.isfinite(entry_price)
+                or not math.isfinite(stop_loss)
+                or entry_price <= 0
+                or stop_loss <= 0
+            ):
+                return {**invalid, "reason": "Pullback entry and stop must be positive finite prices"}
+        else:
+            entry_price = float(previous["high"])
+            stop_loss = min(float(current["low"]), float(previous["low"])) * 0.98
     else:
         return {**invalid, "reason": "setup_type must be VCP or PULLBACK"}
 
