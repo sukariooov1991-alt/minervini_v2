@@ -24,7 +24,10 @@ class _FakeScanner:
     def _canonical_symbol(symbol):
         return symbol.strip().upper().replace(".", "-")
 
-    def scan_symbol(self, symbol):
+    def load_market_data(self):
+        return None
+
+    def scan_symbol(self, symbol, *, refresh_market=True):
         self.results[symbol] = {"stage": "WAITING"}
         return self.results[symbol]
 
@@ -66,7 +69,7 @@ class BulkScanProgressTests(unittest.TestCase):
         started = threading.Event()
         release = threading.Event()
 
-        def slow_scan(symbol):
+        def slow_scan(symbol, *, refresh_market=True):
             started.set()
             release.wait(timeout=3)
             state.scanner.results[symbol] = {"stage": "WAITING"}

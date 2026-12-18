@@ -616,6 +616,11 @@ class ScannerAppState:
 
     def _run_bulk_scan(self, symbols: list[str]) -> None:
         total = len(symbols)
+        try:
+            # Refresh the shared market index once, not once per ticker.
+            self.scanner.load_market_data()
+        except Exception:
+            logger.exception("BULK_SCAN_MARKET_INDEX_REFRESH_FAILED")
         for symbol in symbols:
             if self._scan_stop_event.is_set():
                 break
@@ -626,8 +631,12 @@ class ScannerAppState:
 
             failed = False
             try:
-                result = self.scanner.scan_symbol(symbol)
-                if result.get("stage") in {"DATA_ERROR", "ANALYSIS_ERROR"}:
+                result = self.scanner.scan_symbol(symbol, refresh_market=False)
+                fundamentals = result.get("fundamentals") or {}
+                if (
+                    result.get("stage") in {"DATA_ERROR", "ANALYSIS_ERROR"}
+                    or fundamentals.get("status") == "UNAVAILABLE"
+                ):
                     failed = True
                 if _should_auto_monitor(result):
                     try:
@@ -655,7 +664,7 @@ class ScannerAppState:
                 self._scan_progress["failed"] += int(failed)
                 self._scan_progress["succeeded"] += int(not failed)
                 self._scan_progress["percent"] = round(
-                    self._scan_progress["completed"] / total * 100
+                    self._scan_progress["completed"] / total * 100, 1
                 )
                 self._scan_progress["message"] = (
                     f"اكتمل {self._scan_progress['completed']} من {total} — "
