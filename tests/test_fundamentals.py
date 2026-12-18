@@ -133,7 +133,7 @@ class FundamentalsGrowthTests(unittest.TestCase):
 
     def test_loss_to_profit_turnaround_uses_absolute_base_and_requires_100_percent(self):
         data = self.data.copy()
-        data["eps"] = [-0.20, -0.15, -0.10, -0.08, -0.05, 0.02]
+        data["eps"] = [-0.20, -0.10, -0.10, -0.08, -0.05, 0.04]
         result = evaluate_fundamentals(
             data,
             as_of_date="2026-12-18",
