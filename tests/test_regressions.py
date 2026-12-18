@@ -233,6 +233,8 @@ class ProviderIntegrationContractTests(unittest.TestCase):
                 self.symbol = symbol
 
             def get_income_stmt(self, freq="quarterly"):
+                if freq != "quarterly":
+                    return pd.DataFrame()
                 attempts["count"] += 1
                 if attempts["count"] == 1:
                     raise ValueError("HTTP 401 Invalid Crumb")
