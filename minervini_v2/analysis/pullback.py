@@ -10,6 +10,8 @@ from typing import Optional
 import numpy as np
 import pandas as pd
 
+from .ohlcv_validation import validate_daily_ohlcv
+
 
 @dataclass
 class PullbackResult:
@@ -45,43 +47,7 @@ class PullbackResult:
 
 
 def _prepare_df(df: pd.DataFrame) -> pd.DataFrame:
-    if not isinstance(df, pd.DataFrame):
-        raise TypeError("df must be a pandas DataFrame")
-
-    aliases = {str(column).strip().lower(): column for column in df.columns}
-    required = ["open", "high", "low", "close", "volume"]
-    missing = [column for column in required if column not in aliases]
-    if missing:
-        raise ValueError(f"Missing OHLCV columns: {missing}")
-
-    data = df[[aliases[column] for column in required]].copy()
-    data.columns = required
-    if isinstance(data.index, pd.DatetimeIndex):
-        data = data.sort_index()
-        data = data[~data.index.duplicated(keep="last")]
-
-    for column in required:
-        data[column] = pd.to_numeric(data[column], errors="coerce")
-
-    data = data.dropna(subset=required)
-    if not np.isfinite(data[required].to_numpy(dtype=float)).all():
-        raise ValueError("OHLCV values must be finite")
-    if len(data) < 51:
-        raise ValueError(
-            f"Need at least 51 bars for the 50-bar prior volume baseline; received {len(data)}."
-        )
-
-    if (data[["open", "high", "low", "close"]] <= 0).any().any():
-        raise ValueError("OHLC prices must be positive")
-    if (data["volume"] < 0).any():
-        raise ValueError("Volume must be non-negative")
-    if (
-        (data["high"] < data[["open", "close", "low"]].max(axis=1))
-        | (data["low"] > data[["open", "close", "high"]].min(axis=1))
-    ).any():
-        raise ValueError("Invalid OHLC relationship")
-
-    return data
+    return validate_daily_ohlcv(df, min_rows=51)
 
 
 def detect_pullback(
@@ -139,10 +105,14 @@ def detect_pullback(
     if (
         proximity_pct <= 0
         or pullback_volume_contraction_ratio <= 0
-        or resume_volume_threshold <= 0
+        or pullback_volume_contraction_ratio >= 1.0
+        or resume_volume_threshold <= 1.0
         or min_sma50_price_ratio <= 0
     ):
-        raise ValueError("Pullback thresholds must be positive")
+        raise ValueError(
+            "Pullback proximity and price ratios must be positive, "
+            "volume contraction must be below 1.0, and resume volume must exceed 1.0"
+        )
 
     last = data.iloc[-1]
     previous = data.iloc[-2]

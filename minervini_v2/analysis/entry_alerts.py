@@ -9,6 +9,8 @@ from typing import Optional
 import math
 import pandas as pd
 
+from .ohlcv_validation import validate_daily_ohlcv
+
 from minervini_v2.data.market_time import session_for_time, next_trading_day
 from .trade_plan import generate_trade_plan
 
@@ -62,34 +64,15 @@ def _normalize_dt_index(index: pd.Index) -> pd.DatetimeIndex:
 
 
 def _prepare_df(df: pd.DataFrame) -> pd.DataFrame:
-    required = ["open", "high", "low", "close", "volume"]
-    missing = [
-        column
-        for column in required
-        if column not in df.columns
-    ]
-
-    if missing:
-        raise ValueError(f"Missing OHLCV columns: {missing}")
-
+    if not isinstance(df, pd.DataFrame):
+        raise TypeError("df must be a pandas DataFrame")
     out = df.copy()
-
     if isinstance(out.index, pd.DatetimeIndex):
         out.index = _normalize_dt_index(out.index)
         out.index.name = "date"
         out = out.sort_index()
         out = out[~out.index.duplicated(keep="last")]
-
-    for column in required:
-        out[column] = pd.to_numeric(out[column], errors="coerce")
-
-    out = out.dropna(subset=required)
-    if not all(
-        math.isfinite(float(value))
-        for value in out[required].to_numpy().ravel()
-    ):
-        raise ValueError("OHLCV data must contain only finite values")
-    return out
+    return validate_daily_ohlcv(out, min_rows=50)
 
 
 def _round_price(price: float, tick: float = 0.01) -> float:
