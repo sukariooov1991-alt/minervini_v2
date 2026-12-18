@@ -12,11 +12,19 @@ class _FakeLongbridge:
     on_low = None
     on_open = None
 
+    def __init__(self):
+        self.bulk_subscribe_calls = 0
+
+    def subscribe_many(self, symbols):
+        self.bulk_subscribe_calls += 1
+        return list(symbols)
+
 
 class _FakeScanner:
     def __init__(self):
         self.longbridge = _FakeLongbridge()
         self.results = {}
+        self.live_monitors = {}
         self._card_order = []
         self._saved_cards = {}
 
@@ -32,7 +40,8 @@ class _FakeScanner:
         return self.results[symbol]
 
     def start_live_monitoring(self, symbol, subscribe=True):
-        return True
+        self.live_monitors[symbol] = object()
+        return bool(subscribe)
 
     def close(self):
         return None
@@ -63,6 +72,7 @@ class BulkScanProgressTests(unittest.TestCase):
         self.assertEqual(progress["completed"], 2)
         self.assertEqual(progress["succeeded"], 2)
         self.assertEqual(progress["percent"], 100)
+        self.assertEqual(state.scanner.longbridge.bulk_subscribe_calls, 1)
 
     def test_stop_finishes_current_symbol_and_prevents_next_symbol(self):
         state = self._make_state()

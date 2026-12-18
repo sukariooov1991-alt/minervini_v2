@@ -621,6 +621,7 @@ class ScannerAppState:
             self.scanner.load_market_data()
         except Exception:
             logger.exception("BULK_SCAN_MARKET_INDEX_REFRESH_FAILED")
+        monitor_symbols = []
         for symbol in symbols:
             if self._scan_stop_event.is_set():
                 break
@@ -639,21 +640,10 @@ class ScannerAppState:
                 ):
                     failed = True
                 if _should_auto_monitor(result):
-                    try:
-                        subscribed = self.scanner.start_live_monitoring(symbol, subscribe=True)
-                        result = self.scanner.results.get(symbol, result)
-                        result["live_monitor_subscribed"] = bool(subscribed)
-                        if not subscribed:
-                            result["live_monitor_error"] = (
-                                "Longbridge subscription was not accepted."
-                            )
-                    except Exception as monitor_exc:
-                        result["live_monitor_subscribed"] = False
-                        result["live_monitor_error"] = str(monitor_exc)
-                        logger.exception(
-                            "BULK_SCAN_LONGBRIDGE_MONITOR_FAILED | symbol=%s",
-                            symbol,
-                        )
+                    # Register monitors during the scan, then subscribe them
+                    # in one batch after the historical analysis loop.
+                    self.scanner.start_live_monitoring(symbol, subscribe=False)
+                    monitor_symbols.append(symbol)
                 self._publish_symbol_update(symbol)
             except Exception:
                 failed = True
@@ -672,6 +662,41 @@ class ScannerAppState:
                     f"أخطاء: {self._scan_progress['failed']}."
                 )
             self._publish_scan_progress()
+
+        if monitor_symbols:
+            with self._scan_lock:
+                self._scan_progress["current_symbol"] = None
+                self._scan_progress["message"] = (
+                    f"اكتمل تحليل {self._scan_progress['completed']} سهم؛ "
+                    "جارٍ مزامنة اشتراكات Longbridge دفعة واحدة..."
+                )
+            self._publish_scan_progress()
+            try:
+                accepted = set(self.scanner.longbridge.subscribe_many(monitor_symbols))
+                for symbol in monitor_symbols:
+                    result = self.scanner.results.get(symbol)
+                    if result is None:
+                        continue
+                    subscribed = symbol in accepted
+                    result["live_monitor_subscribed"] = subscribed
+                    if subscribed:
+                        result.pop("live_monitor_error", None)
+                    else:
+                        result["live_monitor_error"] = (
+                            "Longbridge did not confirm this symbol in the accepted subscription set."
+                        )
+                logger.info(
+                    "BULK_SCAN_LONGBRIDGE_SUBSCRIPTIONS | requested=%d | accepted=%d",
+                    len(monitor_symbols), len(accepted),
+                )
+            except Exception as exc:
+                logger.exception("BULK_SCAN_LONGBRIDGE_BULK_SUBSCRIBE_FAILED")
+                for symbol in monitor_symbols:
+                    result = self.scanner.results.get(symbol)
+                    if result is not None:
+                        result["live_monitor_subscribed"] = False
+                        result["live_monitor_error"] = str(exc)
+            self._publish_all_symbol_updates()
 
         with self._scan_lock:
             stopped = self._scan_stop_event.is_set()
