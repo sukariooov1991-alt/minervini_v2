@@ -168,12 +168,30 @@ def detect_weinstein_stage2(weekly: pd.DataFrame, *, breakout_lookback: int = 26
     breakout = current > prior_high
     prior_volume = float(weekly["Volume"].iloc[-5:-1].mean())
     volume_ratio = float(weekly["Volume"].iloc[-1]) / prior_volume if prior_volume > 0 else None
+    prior_four_week_volume = float(weekly["Volume"].iloc[-8:-4].mean())
+    recent_four_week_volume = float(weekly["Volume"].iloc[-4:].mean())
+    buildup_ratio = (
+        recent_four_week_volume / prior_four_week_volume
+        if prior_four_week_volume > 0 else None
+    )
+    # Match the additional confirmation path in Stock Stage System 1.4.0:
+    # a sustained four-week build-up can confirm demand even without a single
+    # week reaching the 2x spike threshold.
+    volume_spike_confirmed = (
+        volume_ratio is not None and volume_ratio >= min_breakout_volume_ratio
+    )
+    volume_buildup_confirmed = (
+        buildup_ratio is not None
+        and buildup_ratio >= 2.0
+        and float(weekly["Volume"].iloc[-1]) > float(weekly["Volume"].iloc[-2])
+    )
+    volume_confirmed = breakout and (volume_spike_confirmed or volume_buildup_confirmed)
     conditions = {
         "price_above_30_week_average": current > average,
         "30_week_average_rising": slope is not None and slope > 0,
         "positive_13_week_price_trend": trend_13w is not None and trend_13w > 0,
         "breakout_above_prior_resistance": breakout,
-        "breakout_volume_expansion": breakout and volume_ratio is not None and volume_ratio >= min_breakout_volume_ratio,
+        "breakout_volume_expansion": volume_confirmed,
     }
     weights = {"price_above_30_week_average": 35, "30_week_average_rising": 35,
                "positive_13_week_price_trend": 20, "breakout_above_prior_resistance": 5,
@@ -182,7 +200,12 @@ def detect_weinstein_stage2(weekly: pd.DataFrame, *, breakout_lookback: int = 26
         "current_close": current, "ma30": average, "ma30_slope_13w_pct": slope,
         "price_return_13w_pct": trend_13w, "prior_resistance": prior_high,
         "breakout": breakout, "latest_volume_vs_previous_4_week_average": volume_ratio,
+        "recent_4w_vs_prior_4w_volume_ratio": buildup_ratio,
+        "breakout_volume_spike_confirmed": volume_spike_confirmed,
+        "breakout_volume_buildup_confirmed": volume_buildup_confirmed,
+        "breakout_volume_confirmed": volume_confirmed,
         "breakout_volume_ratio_threshold": min_breakout_volume_ratio,
+        "breakout_volume_buildup_ratio_threshold": 2.0,
     }, threshold, ("price_above_30_week_average", "30_week_average_rising",
                    "positive_13_week_price_trend"))
 
