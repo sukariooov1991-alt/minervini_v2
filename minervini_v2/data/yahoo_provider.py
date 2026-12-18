@@ -187,7 +187,7 @@ _FUNDAMENTALS_CACHE_TTL_SECONDS = 6 * 60 * 60
 
 
 def fetch_yahoo_quarterly_fundamentals(symbol: str) -> pd.DataFrame:
-    """Fetch reported quarterly EPS/revenue with shared Yahoo throttling and retries."""
+    """Fetch reported quarterly EPS/revenue plus optional margin/surprise diagnostics."""
     import time as _time
 
     canonical = _yahoo_symbol(symbol)
@@ -244,16 +244,27 @@ def fetch_yahoo_quarterly_fundamentals(symbol: str) -> pd.DataFrame:
     revenue = find_row(("Total Revenue", "Operating Revenue", "Revenue"))
     eps = find_row(("Diluted EPS", "Basic EPS", "Normalized Diluted EPS"))
     periods = pd.to_datetime(statement.columns, errors="coerce")
+
+    def optional_row(candidates):
+        for candidate in candidates:
+            if candidate.casefold() in rows:
+                return pd.to_numeric(statement.loc[rows[candidate.casefold()]].to_numpy(), errors="coerce")
+        return [float("nan")] * len(periods)
+
     out = pd.DataFrame({
         "period": periods,
         "eps": pd.to_numeric(eps.to_numpy(), errors="coerce"),
         "revenue": pd.to_numeric(revenue.to_numpy(), errors="coerce"),
+        "gross_profit": optional_row(("Gross Profit",)),
+        "operating_income": optional_row(("Operating Income", "Operating Income Loss")),
+        "net_income": optional_row(("Net Income", "Net Income Common Stockholders")),
     }).dropna(subset=["period", "eps", "revenue"]).sort_values("period").reset_index(drop=True)
     if out.empty:
         raise ValueError(f"Yahoo quarterly EPS/revenue rows are unusable for {symbol}")
 
     # Only map unambiguous actual release dates; do not guess from fiscal period ends.
     out["reported_at"] = pd.NaT
+    surprise_data = pd.DataFrame(columns=["reported_at", "actual", "estimate", "surprise_pct"])
     for attempt in range(1, 3):
         try:
             with _YAHOO_DOWNLOAD_SEMAPHORE:
@@ -267,6 +278,18 @@ def fetch_yahoo_quarterly_fundamentals(symbol: str) -> pd.DataFrame:
                         pd.to_datetime(earnings.index, errors="coerce", utc=True)
                     ).tz_convert(None).normalize()
                     actual = pd.to_numeric(earnings[actual_col], errors="coerce")
+                    estimate_col = next((c for c in earnings.columns if str(c).casefold() in
+                                         {"epsestimate", "eps estimate", "estimated eps"}), None)
+                    if estimate_col is not None:
+                        estimate = pd.to_numeric(earnings[estimate_col], errors="coerce")
+                        surprise_pct = ((actual / estimate) - 1.0) * 100.0
+                        surprise_pct = surprise_pct.where(estimate > 0)
+                        surprise_data = pd.DataFrame({
+                            "reported_at": dates,
+                            "actual": actual.to_numpy(),
+                            "estimate": estimate.to_numpy(),
+                            "surprise_pct": surprise_pct.to_numpy(),
+                        }).dropna(subset=["reported_at", "actual", "estimate"])
                     release_dates = sorted(set(dates[actual.notna() & ~dates.isna()]))
                     used = set()
                     for i, period_end in enumerate(out["period"]):
@@ -290,6 +313,7 @@ def fetch_yahoo_quarterly_fundamentals(symbol: str) -> pd.DataFrame:
             else:
                 _time.sleep(RETRY_DELAY_SECONDS)
 
+    out.attrs["earnings_surprises"] = surprise_data.sort_values("reported_at").reset_index(drop=True)
     with _FUNDAMENTALS_CACHE_LOCK:
         _FUNDAMENTALS_CACHE[canonical] = (now, out.copy())
     return out.copy()
