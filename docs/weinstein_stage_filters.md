@@ -1,13 +1,14 @@
-# Weinstein Stage 1–4 diagnostics
+# Weinstein Stage 1–4 analysis and qualification gate
 
 The Minervini V2 scanner now calculates Weinstein-style weekly stage diagnostics from completed daily OHLCV candles aggregated into weekly bars.
 
 ## Integration contract
 
-- The four Weinstein detectors are independent filters.
-- Every detector result, score, condition and metric is retained in the stock result.
-- Weinstein results are displayed on the stock card even when a stage is not confirmed.
-- Weinstein never gates Minervini Stage 2, VCP, Pullback, trade-plan calculation, card visibility or Longbridge monitoring.
+- The four Weinstein detectors classify Stage 1–4 independently.
+- Only a uniquely confirmed Weinstein Stage 2 passes the first qualification gate and advances the stock to Minervini Trend Template.
+- A confirmed Stage 1, 3 or 4, an ambiguous transition, or insufficient data does not advance to Trend Template.
+- Every detector result, score, condition and metric is retained and displayed on the stock card.
+- Failure of the Weinstein gate never removes the card or disables its diagnostic display.
 - The weekly 30-week simple moving average is the common trend reference.
 - An incomplete current week is excluded. During a regular session, a partial current week is excluded while a fully completed prior week is retained.
 - Detector scores are screening scores, not probabilities.
@@ -32,6 +33,6 @@ Breakout, volume, support and price-structure checks are retained as additional 
 
 ## API
 
-`analyze_weinstein_stages(daily_data, market_session=None)` returns `stage`, `label`, `is_confirmed`, `completed_weekly_bars`, `as_of_week`, `stage_results`, and `qualification_role="diagnostic_only"`.
+`analyze_weinstein_stages(daily_data, market_session=None)` returns `stage`, `label`, `is_confirmed`, `completed_weekly_bars`, `as_of_week`, `stage_results`, and `qualification_role="qualification_gate"`. Only a uniquely confirmed `STAGE_2` advances.
 
 Each entry in `stage_results` contains `available`, `is_stage`, `score`, `threshold`, `conditions`, `metrics`, and `reason`.
