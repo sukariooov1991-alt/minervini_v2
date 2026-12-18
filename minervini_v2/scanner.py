@@ -118,6 +118,15 @@ def _build_entry_kwargs(result: Dict[str, Any]) -> Dict[str, Any]:
         # that is required to reject an incomplete VCP setup.
         return {}
     if setup_path == "PULLBACK_PATH":
+        preview = result.get("entry_preview") or {}
+        entry_price = preview.get("pivot_price")
+        stop_loss = preview.get("stop_loss")
+        if entry_price is not None and stop_loss is not None:
+            return {
+                "setup_type": "PULLBACK",
+                "pullback_entry_price": entry_price,
+                "pullback_stop_loss": stop_loss,
+            }
         return {"setup_type": "PULLBACK"}
     preview_setup_type = result.get("preview_setup_type")
     if preview_setup_type in {"VCP", "PULLBACK"}:
@@ -160,22 +169,29 @@ def _restore_confirmed_setup_for_monitoring(
     confirmed_setup: Optional[Dict[str, Any]],
     market_session: str,
 ) -> bool:
-    """Keep a previously confirmed path monitored outside regular hours.
+    """Retain a previously confirmed setup while live price conditions update.
 
-    A live price dip can temporarily fail the price-dependent Trend Template
-    checks. Preserve the confirmed entry path for monitoring,
-    while retaining the current failed-stage diagnostics on the card.
+    VCP/Pullback is a one-time daily setup confirmation, not a condition that
+    must be rediscovered on every quote. The stored path and its entry/stop
+    levels remain monitored until an upstream gate fails for a real reason or
+    the live plan reports invalidation.
     """
-    if not confirmed_setup or str(market_session).upper() == "REGULAR":
+    if not confirmed_setup:
         return False
 
     current_stage = result.get("stage")
     if current_stage == "READY_FOR_LIVE_MONITORING":
         return False
-    if current_stage not in {
-        "WAITING",
-        "STAGE2_FAILED",
-    }:
+
+    if current_stage == "FUNDAMENTALS_UNAVAILABLE":
+        previous_fundamentals = confirmed_setup.get("fundamentals") or {}
+        if previous_fundamentals.get("available") is True and previous_fundamentals.get("passed") is True:
+            result["fundamentals"] = previous_fundamentals
+            result["fundamentals_gate_passed"] = True
+            result["stage"] = "WAITING"
+            current_stage = "WAITING"
+
+    if current_stage not in {"WAITING", "STAGE2_FAILED"}:
         return False
 
     path = confirmed_setup.get("setup_path")
@@ -191,22 +207,17 @@ def _restore_confirmed_setup_for_monitoring(
         result["pullback"] = confirmed_setup.get("pullback") or result.get("pullback")
 
     if current_stage == "WAITING":
-        # The daily qualification gates still pass; only a new intraday
-        # breakout/resume confirmation is unavailable outside regular hours.
         result["stage"] = "READY_FOR_LIVE_MONITORING"
         result["diagnostic_only"] = False
         result["reason"] = (
-            "تم تأكيد مسار الإعداد سابقاً؛ تستمر متابعة السعر الحي خارج "
-            "الجلسة النظامية دون إنشاء إشارة اختراق جديدة."
+            "تم تأكيد مسار الإعداد عند إغلاق شمعة مكتملة سابقاً؛ "
+            "تستمر متابعة السعر الحي دون اشتراط إعادة اكتشاف النموذج مع كل تحديث."
         )
     else:
-        # Keep the current Stage 2 / Trend Template failure visible. The
-        # retained path remains monitored, but is not relabeled as a fresh
-        # qualification while its live price checks are failing.
         result["retained_setup_path"] = path
         result["retained_setup_reason"] = (
-            "مسار الإعداد الذي تأكد سابقاً ما زال قيد المراقبة خارج الجلسة "
-            "النظامية؛ حالة الشروط الحالية ظاهرة بصورة مستقلة."
+            "الإعداد المؤكد سابقاً ما زال قيد المراقبة؛ فشل شرط السعر الحالي "
+            "ظاهر بصورة مستقلة ولا يمحو مستويات الإعداد الأصلية."
         )
     return True
 
@@ -228,6 +239,7 @@ class _WaitingCandidateMonitor:
             "pullback": result.get("pullback"),
             "setup_candidates": result.get("setup_candidates") or [],
             "entry_preview": result.get("entry_preview"),
+            "fundamentals": result.get("fundamentals"),
         }
 
     def __init__(self, scanner: "MinerviniScanner", symbol: str, historical_df: pd.DataFrame):
@@ -449,20 +461,17 @@ class _WaitingCandidateMonitor:
         session_is_regular = str(market_session).upper() == "REGULAR"
         if result.get("stage") == "READY_FOR_LIVE_MONITORING":
             self.confirmed_setup = self._confirmed_setup_snapshot(result)
-        elif session_is_regular:
-            # A regular-session recheck that no longer confirms the setup invalidates
-            # the remembered path; outside regular hours, retain it so a
-            # temporary price-dependent Trend Template failure can recover.
-            self.confirmed_setup = None
 
         retained_setup = _restore_confirmed_setup_for_monitoring(
             result,
             self.confirmed_setup,
             market_session,
         )
+        if not retained_setup and result.get("stage") != "READY_FOR_LIVE_MONITORING":
+            self.confirmed_setup = None
         if retained_setup:
             logger.info(
-                "LIVE_CONFIRMED_SETUP_PRESERVED_OUTSIDE_REGULAR_SESSION | symbol=%s | path=%s | stage=%s | session=%s",
+                "LIVE_CONFIRMED_SETUP_RETAINED | symbol=%s | path=%s | stage=%s | session=%s",
                 self.symbol,
                 result.get("setup_path"),
                 result.get("stage"),
