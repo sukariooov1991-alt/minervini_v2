@@ -344,6 +344,43 @@ def fetch_yahoo_quarterly_fundamentals(symbol: str) -> pd.DataFrame:
             else:
                 _time.sleep(RETRY_DELAY_SECONDS)
 
+    annual_fundamentals = pd.DataFrame(columns=["period", "eps", "revenue"])
+    try:
+        with _YAHOO_DOWNLOAD_SEMAPHORE:
+            _wait_for_yahoo_cooldown()
+            annual_statement = ticker.get_income_stmt(freq="yearly")
+        if isinstance(annual_statement, pd.DataFrame) and not annual_statement.empty:
+            annual_rows = {
+                str(label).strip().casefold(): label
+                for label in annual_statement.index
+            }
+            annual_revenue_label = next(
+                (annual_rows[name] for name in ("total revenue", "operating revenue", "revenue")
+                 if name in annual_rows),
+                None,
+            )
+            annual_eps_label = next(
+                (annual_rows[name] for name in ("diluted eps", "basic eps", "normalized diluted eps")
+                 if name in annual_rows),
+                None,
+            )
+            if annual_revenue_label is not None and annual_eps_label is not None:
+                annual_periods = pd.to_datetime(annual_statement.columns, errors="coerce")
+                annual_fundamentals = pd.DataFrame({
+                    "period": annual_periods,
+                    "eps": pd.to_numeric(
+                        annual_statement.loc[annual_eps_label].to_numpy(), errors="coerce"
+                    ),
+                    "revenue": pd.to_numeric(
+                        annual_statement.loc[annual_revenue_label].to_numpy(), errors="coerce"
+                    ),
+                }).dropna().sort_values("period").reset_index(drop=True)
+    except Exception as exc:
+        logger.debug(
+            "Yahoo annual financial statement unavailable | symbol=%s | error=%s",
+            symbol, exc,
+        )
+
     analyst_estimates: dict[str, pd.DataFrame] = {}
     for method_name in (
         "get_eps_revisions",
@@ -374,6 +411,7 @@ def fetch_yahoo_quarterly_fundamentals(symbol: str) -> pd.DataFrame:
             )
 
     out.attrs["earnings_surprises"] = surprise_data.sort_values("reported_at").reset_index(drop=True)
+    out.attrs["annual_fundamentals"] = annual_fundamentals
     out.attrs["analyst_estimates"] = analyst_estimates
     with _FUNDAMENTALS_CACHE_LOCK:
         _FUNDAMENTALS_CACHE[canonical] = (now, out.copy())

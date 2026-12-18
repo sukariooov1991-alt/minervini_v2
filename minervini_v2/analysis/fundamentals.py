@@ -179,6 +179,35 @@ def evaluate_fundamentals(
         if prior_ttm_sales > 0:
             ttm_sales_growth = (current_ttm_sales / prior_ttm_sales - 1.0) * 100.0
 
+    annual_eps_growth = annual_sales_growth = annual_eps_cagr_3y = None
+    annual_data = quarterly_data.attrs.get("annual_fundamentals")
+    if isinstance(annual_data, pd.DataFrame) and {"period", "eps", "revenue"}.issubset(annual_data.columns):
+        annual = annual_data.loc[:, ["period", "eps", "revenue"]].copy()
+        annual["period"] = pd.to_datetime(annual["period"], errors="coerce", utc=True).dt.tz_convert(None)
+        for column in ("eps", "revenue"):
+            annual[column] = pd.to_numeric(annual[column], errors="coerce")
+        annual = annual.dropna().sort_values("period").reset_index(drop=True)
+        if (
+            len(annual) >= 2
+            and not annual["period"].duplicated().any()
+            and (annual["revenue"] > 0).all()
+            and np.isfinite(annual[["eps", "revenue"]].to_numpy(dtype=float)).all()
+        ):
+            annual_eps_growth = _eps_yoy_growth(
+                float(annual["eps"].iloc[-1]), float(annual["eps"].iloc[-2])
+            )
+            previous_annual_sales = float(annual["revenue"].iloc[-2])
+            annual_sales_growth = (
+                (float(annual["revenue"].iloc[-1]) / previous_annual_sales - 1.0) * 100.0
+            )
+            if len(annual) >= 4:
+                first_annual_eps = float(annual["eps"].iloc[-4])
+                last_annual_eps = float(annual["eps"].iloc[-1])
+                if first_annual_eps > 0 and last_annual_eps > 0:
+                    annual_eps_cagr_3y = (
+                        (last_annual_eps / first_annual_eps) ** (1.0 / 3.0) - 1.0
+                    ) * 100.0
+
     surprises = quarterly_data.attrs.get("earnings_surprises")
     positive_surprises = average_surprise = surprise_count = None
     if isinstance(surprises, pd.DataFrame) and {"reported_at", "surprise_pct"}.issubset(surprises.columns):
@@ -319,6 +348,10 @@ def evaluate_fundamentals(
             "latest_report_date": latest_report.date().isoformat(),
             "latest_report_age_days": age,
             "eps_yoy_growth_pct": eps_growth,
+            "annual_eps_yoy_growth_pct": annual_eps_growth,
+            "annual_sales_yoy_growth_pct": annual_sales_growth,
+            "annual_eps_cagr_3y_pct": annual_eps_cagr_3y,
+            "annual_fundamentals_available": annual_eps_growth is not None or annual_sales_growth is not None,
             "eps_growth_is_turnaround": eps_growth_is_turnaround,
             "eps_growth_required_pct": eps_growth_required,
             "sales_yoy_growth_pct": sales_growth,

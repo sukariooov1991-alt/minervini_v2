@@ -158,6 +158,24 @@ class FundamentalsGrowthTests(unittest.TestCase):
         self.assertIsNone(result["metrics"]["eps_yoy_growth_pct"])
         self.assertFalse(result["conditions"]["quarterly_eps_yoy_growth_meets_threshold"])
 
+    def test_annual_eps_and_sales_growth_are_exposed_as_diagnostics_only(self):
+        data = self.data.copy()
+        data.attrs["annual_fundamentals"] = pd.DataFrame({
+            "period": pd.to_datetime(["2023-12-31", "2024-12-31", "2025-12-31", "2026-12-31"]),
+            "eps": [1.0, 1.2, 1.5, 1.8],
+            "revenue": [100.0, 110.0, 125.0, 140.0],
+        })
+        result = evaluate_fundamentals(
+            data,
+            as_of_date="2026-12-18",
+            min_eps_yoy_growth_pct=10,
+            min_sales_yoy_growth_pct=10,
+        )
+        self.assertAlmostEqual(result["metrics"]["annual_eps_yoy_growth_pct"], 20.0)
+        self.assertAlmostEqual(result["metrics"]["annual_sales_yoy_growth_pct"], 12.0)
+        self.assertIsNotNone(result["metrics"]["annual_eps_cagr_3y_pct"])
+        self.assertNotIn("annual_eps_yoy_growth_pct", result["conditions"])
+
     def test_acceleration_is_reported_but_not_required_by_default(self):
         result = evaluate_fundamentals(
             self.data, as_of_date="2026-12-18",
