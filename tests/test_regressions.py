@@ -525,7 +525,7 @@ class PipelineSetupConfirmationTests(unittest.TestCase):
                 "stage": "STAGE_2", "label": "Stage 2", "available": True,
                 "is_confirmed": True, "stage_results": {},
             }),
-            patch("minervini_v2.analysis.pipeline.check_stage2", return_value=stage2),
+            patch("minervini_v2.analysis.pipeline.check_trend_template", return_value=stage2),
             patch("minervini_v2.analysis.pipeline.fetch_yahoo_quarterly_fundamentals", return_value=pd.DataFrame()),
             patch("minervini_v2.analysis.pipeline.evaluate_fundamentals", return_value={
                 "available": True, "passed": True, "score": 100,
