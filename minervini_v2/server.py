@@ -298,15 +298,6 @@ class ScannerAppState:
         # Prevent a slow optional Gemini review from being attached to a
         # newer manual analysis of the same symbol.
         self._symbol_service_generation: Dict[str, int] = {}
-        self._scan_lock = threading.RLock()
-        self._scan_stop_event = threading.Event()
-        self._scan_thread: threading.Thread | None = None
-        self._scan_progress: Dict[str, Any] = {
-            "status": "idle", "total": 0, "completed": 0, "succeeded": 0,
-            "failed": 0, "current_symbol": None, "percent": 0,
-            "message": "لم يبدأ الفحص بعد.",
-        }
-
         self.scanner.on_result = self._on_scan_result
         self.scanner.on_live_alert = self._on_live_alert
         # Raw quote fields are forwarded independently from the recalculated
