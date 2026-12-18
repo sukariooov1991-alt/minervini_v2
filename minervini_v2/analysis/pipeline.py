@@ -186,12 +186,6 @@ def evaluate_stock(
         symbol, stage2.get("passed"), stage2.get("score"),
         time.perf_counter() - stage_started,
     )
-
-    logger.info(
-        "STAGE2_RESULT | symbol=%s | passed=%s | score=%s/7 | elapsed_seconds=%.3f",
-        symbol, stage2.get("passed"), stage2.get("score"),
-        time.perf_counter() - stage_started,
-    )
     # Weekly institutional-demand clues remain diagnostic and cannot alter
     # the seven-condition qualification result.
     try:
