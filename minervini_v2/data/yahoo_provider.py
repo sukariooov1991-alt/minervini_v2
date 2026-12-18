@@ -89,6 +89,8 @@ def fetch_yahoo(
             "    pip install yfinance"
         ) from exc
 
+    if not isinstance(auto_adjust, bool):
+        raise ValueError("auto_adjust must be bool")
     if interval != "1d":
         raise ValueError(
             "Yahoo provider supports historical daily candles only: "
@@ -105,15 +107,23 @@ def fetch_yahoo(
             with _YAHOO_DOWNLOAD_SEMAPHORE:
                 _wait_for_yahoo_cooldown()
                 ticker = yf.Ticker(yahoo_symbol)
-                df = ticker.history(
-                    period=period,
-                    interval=interval,
-                    auto_adjust=auto_adjust,
-                    actions=False,
-                    prepost=False,
-                    timeout=20,
-                    raise_errors=True,
-                )
+                history_kwargs = {
+                    "period": period,
+                    "interval": interval,
+                    "auto_adjust": auto_adjust,
+                    "actions": False,
+                    "prepost": False,
+                    "timeout": 20,
+                    "raise_errors": True,
+                    "repair": True,
+                }
+                try:
+                    df = ticker.history(**history_kwargs)
+                except TypeError as exc:
+                    if "repair" not in str(exc).lower():
+                        raise
+                    history_kwargs.pop("repair")
+                    df = ticker.history(**history_kwargs)
 
             if df is None or df.empty:
                 history_error = getattr(
