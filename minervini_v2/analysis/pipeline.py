@@ -242,16 +242,16 @@ def evaluate_stock(
     # upstream gates. Their diagnostics are still shown when an earlier gate fails.
     # Historical manual scans use completed daily candles, even when the
     # search is made after the exchange closes. Live monitors pass the actual
-    # exchange session and therefore cannot confirm from a partial extended-
-    # hours bar.
-    regular_session = (
-        market_session is None
-        or str(market_session).upper() in {"REGULAR", "CLOSED"}
-        if allow_completed_signal_confirmation is None
-        else str(market_session).upper() == "REGULAR" or allow_completed_signal_confirmation
-    )
+    # exchange session and therefore cannot confirm from an incomplete daily candle.
+    if allow_completed_signal_confirmation is None:
+        signal_confirmation_allowed = (
+            market_session is None
+            or str(market_session).upper() == "CLOSED"
+        )
+    else:
+        signal_confirmation_allowed = bool(allow_completed_signal_confirmation)
     try:
-        vcp = analyze_vcp(stock_df, allow_breakout=regular_session)
+        vcp = analyze_vcp(stock_df, allow_breakout=signal_confirmation_allowed)
     except Exception as exc:
         logger.exception("VCP_DIAGNOSTIC_FAILED | symbol=%s", symbol)
         vcp = {
@@ -266,7 +266,7 @@ def evaluate_stock(
     try:
         pullback_result = detect_pullback(
             stock_df,
-            allow_resume=regular_session,
+            allow_resume=signal_confirmation_allowed,
         )
         pullback = pullback_result
         result["pullback"] = pullback_result.to_dict()

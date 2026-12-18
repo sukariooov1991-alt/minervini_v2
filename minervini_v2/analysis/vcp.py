@@ -192,14 +192,14 @@ def analyze_vcp(data: Any, allow_breakout: bool = True) -> dict[str, Any]:
     breakout_volume_expanding = bool(
         volume_reference > 0 and current_volume > volume_reference
     )
-    breakout = bool(
-        allow_breakout
-        and breakout_close_above
+    breakout_candidate = bool(
+        breakout_close_above
         and breakout_volume_expanding
         and contract
         and dry_up
         and above_sma50
     )
+    breakout = bool(allow_breakout and breakout_candidate)
 
     conditions = {
         "contract": contract,
@@ -244,8 +244,8 @@ def analyze_vcp(data: Any, allow_breakout: bool = True) -> dict[str, Any]:
         "with expanding volume were confirmed."
         if is_vcp
         else (
-            "The VCP structure and price move above the pivot are present; "
-            "breakout confirmation is deferred until the regular US session."
+            "The VCP structure and intraday breakout conditions are present; "
+            "final confirmation is deferred until the daily candle closes."
             if (
                 not allow_breakout and contract and dry_up
                 and above_sma50 and breakout_close_above
@@ -267,6 +267,7 @@ def analyze_vcp(data: Any, allow_breakout: bool = True) -> dict[str, Any]:
         "is_vcp": is_vcp,
         "pattern_state": state,
         "breakout_triggered_today": is_vcp,
+        "intraday_breakout_candidate": breakout_candidate,
         "close": close,
         "pivot_resistance": round(pivot, 4) if pivot is not None else None,
         "contractions_pct": [round(value, 4) for value in depths],
@@ -299,6 +300,7 @@ def analyze_vcp(data: Any, allow_breakout: bool = True) -> dict[str, Any]:
         "breakout": {
             "evaluated": bool(allow_breakout),
             "session_eligible": bool(allow_breakout),
+            "candidate": breakout_candidate,
             "close_above_pivot": breakout_close_above,
             "volume_expanding_vs_reference": breakout_volume_expanding,
             "volume_ratio": (

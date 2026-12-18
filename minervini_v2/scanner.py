@@ -1314,6 +1314,7 @@ class MinerviniScanner:
             "pullback_evaluated": item.get("pullback") is not None,
             "pullback_label": (
                 "إشارة ارتداد مؤكدة ✓" if pullback_ok
+                else "إشارة ارتداد لحظية — بانتظار إغلاق الشمعة" if pullback.get("resume_candidate")
                 else "إشارة Pullback مرصودة — بانتظار اجتياز المراحل السابقة" if pullback.get("resume_signal")
                 else "تراجع نشط" if pullback.get("pullback_active")
                 else "تعذر التقييم" if pullback.get("diagnostic_error")

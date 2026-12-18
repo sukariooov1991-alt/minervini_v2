@@ -18,6 +18,7 @@ class PullbackResult:
 
     pullback_active: bool
     resume_signal: bool
+    resume_candidate: bool
 
     reference_ma: Optional[str]
     ma_distance_pct: Optional[float]
@@ -211,9 +212,8 @@ def detect_pullback(
     )
 
     pullback_active = bool(depth_ok and support and low_volume)
-    resume_signal = bool(
-        allow_resume and pullback_active and bounce and volume_expansion
-    )
+    resume_candidate = bool(pullback_active and bounce and volume_expansion)
+    resume_signal = bool(allow_resume and resume_candidate)
 
     if resume_signal:
         resume_reason = (
@@ -221,10 +221,15 @@ def detect_pullback(
             "EMA21/SMA50 support, contracting pullback volume, bullish reclaim, "
             "and volume expansion."
         )
+    elif not allow_resume and resume_candidate:
+        resume_reason = (
+            "Intraday Pullback resume conditions are present; final "
+            "confirmation is deferred until the daily candle closes."
+        )
     elif not allow_resume and pullback_active:
         resume_reason = (
-            "Pullback conditions are forming, but resume confirmation is "
-            "deferred until the regular US session."
+            "Pullback conditions are forming; resume confirmation is "
+            "deferred until the daily candle closes."
         )
     else:
         failed = []
@@ -255,6 +260,7 @@ def detect_pullback(
         close=current_close,
         pullback_active=pullback_active,
         resume_signal=resume_signal,
+        resume_candidate=resume_candidate,
         reference_ma=reference_ma,
         ma_distance_pct=ma_distance_pct,
         near_ma=near_ma,
