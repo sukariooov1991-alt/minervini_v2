@@ -113,7 +113,7 @@ def _bars_payload(stock_df) -> list[list[Any]]:
     if missing:
         raise ValueError(f"OHLCV data is missing columns: {missing}")
     rows = []
-    for index, row in stock_df.tail(301).iterrows():
+    for index, row in stock_df.tail(450).iterrows():
         values = [float(row[name]) for name in columns]
         if not all(math.isfinite(value) for value in values):
             continue
@@ -122,8 +122,9 @@ def _bars_payload(stock_df) -> list[list[Any]]:
 
 
 def _build_prompt(symbol: str, stock_df, scanner_result: dict) -> str:
-    stage1 = scanner_result.get("stage1") or {}
-    stage2 = scanner_result.get("stage2") or {}
+    weinstein = scanner_result.get("weinstein") or {}
+    trend_template = scanner_result.get("stage2") or {}
+    fundamentals = scanner_result.get("fundamentals") or {}
     vcp = scanner_result.get("vcp") or {}
     pullback = scanner_result.get("pullback") or {}
     payload = {
@@ -132,8 +133,9 @@ def _build_prompt(symbol: str, stock_df, scanner_result: dict) -> str:
         "scanner_result_to_audit": {
             "stage": scanner_result.get("stage"),
             "setup_path": scanner_result.get("setup_path"),
-            "stage1": stage1,
-            "stage2": stage2,
+            "weinstein": weinstein,
+            "trend_template": trend_template,
+            "fundamentals": fundamentals,
             "vcp": vcp,
             "pullback": pullback,
         },
@@ -146,8 +148,8 @@ with scanner_result_to_audit. Do not invent missing values. If you cannot
 reliably reproduce a complex pattern from the available specification, mark
 that section UNABLE_TO_VERIFY rather than guessing.
 
-AUDIT SCOPE: independently review only Stage 2, VCP, and Pullback.
-Stage 1 is supplied for context only. Stage 2 qualification is exactly the same seven-rule Stage 2 result; there is no separate Stage 2 gate to recalculate. Never imply that either stage was verified.
+AUDIT SCOPE: independently review the seven-rule Minervini Trend Template, VCP, and Pullback.
+The Weinstein four-stage classification and SEPA fundamentals are supplied as upstream context only; do not treat Weinstein Stage 2 as the Trend Template, and do not claim to independently verify quarterly financial data from daily OHLCV candles. The Trend Template is a separate seven-rule filter. Never add Relative Strength as an eighth rule.
 
 Apply the user's selected seven-rule Trend Template subset below. The original book lists an eighth relative-strength rule, intentionally excluded by the user; do not add it:
 1. latest close > SMA150 and > SMA200
@@ -169,10 +171,10 @@ PULLBACK review: independently recompute the user's five reference conditions fr
 3. Average volume of the prior three bars (exclude the latest bar) must be strictly below 85% of the average volume of the prior 50 bars (also exclude the latest bar).
 4. Latest Close must be above both latest Open and the previous bar's High.
 5. Latest volume must be strictly greater than 1.4 times the prior 50-bar average.
-All five conditions are required for resume_signal. Do not add ATR contraction, swing-support zones, a separate pullback-duration rule, or an SMA10/SMA20 test. Return pullback_active for the first three conditions and resume_signal only when all five pass. If data is insufficient, mark UNABLE_TO_VERIFY. Use the exact Stage 2 criterion keys supplied by scanner_result_to_audit.stage2.criteria.
+All five conditions are required for resume_signal. Do not add ATR contraction, swing-support zones, a separate pullback-duration rule, or an SMA10/SMA20 test. Return pullback_active for the first three conditions and resume_signal only when all five pass. If data is insufficient, mark UNABLE_TO_VERIFY. Use the exact Trend Template criterion keys supplied by scanner_result_to_audit.trend_template.criteria.
 
 Return a concise JSON object only. status must be MATCH, DISCREPANCY, or
-UNABLE_TO_VERIFY. Include stage2 with score, passed, and a criteria
+UNABLE_TO_VERIFY. Include trend_template with score, passed, and a criteria
 object; vcp with review_status and observed_state; pullback with review_status
 and pullback_active/resume_signal; discrepancies as an array of concise strings;
 summary as one short paragraph. A difference is a discrepancy, not proof that
@@ -227,7 +229,7 @@ def audit_symbol(symbol: str, stock_df, scanner_result: dict) -> dict:
         "type": "object",
         "properties": {
             "status": {"type": "string", "enum": ["MATCH", "DISCREPANCY", "UNABLE_TO_VERIFY"]},
-            "stage2": {
+            "trend_template": {
                 "type": "object",
                 "properties": {
                     "score": {"type": "integer"},
@@ -255,7 +257,7 @@ def audit_symbol(symbol: str, stock_df, scanner_result: dict) -> dict:
             "discrepancies": {"type": "array", "items": {"type": "string"}},
             "summary": {"type": "string"},
         },
-        "required": ["status", "stage2", "vcp", "pullback", "discrepancies", "summary"],
+        "required": ["status", "trend_template", "vcp", "pullback", "discrepancies", "summary"],
     }
     body = _build_interaction_request_body(
         model,
@@ -328,38 +330,38 @@ def audit_symbol(symbol: str, stock_df, scanner_result: dict) -> dict:
 
         # Deterministic guardrails: flag a direct 7/7 mismatch even if the
         # language model incorrectly labels the overall result as a match.
-        expected_stage2 = scanner_result.get("stage2") or {}
-        gemini_stage2 = audit.get("stage2") or {}
-        expected_score = expected_stage2.get("score")
-        actual_score = gemini_stage2.get("score")
+        expected_trend_template = scanner_result.get("stage2") or {}
+        gemini_trend_template = audit.get("trend_template") or {}
+        expected_score = expected_trend_template.get("score")
+        actual_score = gemini_trend_template.get("score")
         if expected_score is not None:
             if isinstance(actual_score, bool) or not isinstance(actual_score, int):
                 if audit.get("status") == "MATCH":
                     audit["status"] = "UNABLE_TO_VERIFY"
                     audit.setdefault("discrepancies", []).append(
-                        "Gemini did not return a numeric integer Stage 2 score."
+                        "Gemini did not return a numeric integer Trend Template score."
                     )
             elif int(expected_score) != actual_score:
                 audit["status"] = "DISCREPANCY"
                 audit.setdefault("discrepancies", []).append(
-                    f"Stage 2 score differs: scanner={expected_score}/7, Gemini={actual_score}/7."
+                    f"Trend Template score differs: scanner={expected_score}/7, Gemini={actual_score}/7."
                 )
         # The pipeline still evaluates VCP and Pullback diagnostics when Stage 2
         # fails; only activation of an entry candidate is gated by Stage 2.
         # Compare any diagnostic outputs that are actually present.
-        expected_pass = bool(expected_stage2.get("passed"))
-        actual_pass = gemini_stage2.get("passed")
-        if expected_stage2 and isinstance(actual_pass, bool) and actual_pass != expected_pass:
+        expected_pass = bool(expected_trend_template.get("passed"))
+        actual_pass = gemini_trend_template.get("passed")
+        if expected_trend_template and isinstance(actual_pass, bool) and actual_pass != expected_pass:
             audit["status"] = "DISCREPANCY"
-            audit.setdefault("discrepancies", []).append("Stage 2 pass/fail result differs.")
-        elif expected_stage2 and not isinstance(actual_pass, bool) and audit.get("status") == "MATCH":
+            audit.setdefault("discrepancies", []).append("Trend Template pass/fail result differs.")
+        elif expected_trend_template and not isinstance(actual_pass, bool) and audit.get("status") == "MATCH":
             audit["status"] = "UNABLE_TO_VERIFY"
             audit.setdefault("discrepancies", []).append(
-                "Gemini did not return a boolean Stage 2 pass/fail result."
+                "Gemini did not return a boolean Trend Template pass/fail result."
             )
 
-        expected_criteria = expected_stage2.get("criteria") or {}
-        actual_criteria = gemini_stage2.get("criteria") or {}
+        expected_criteria = expected_trend_template.get("criteria") or {}
+        actual_criteria = gemini_trend_template.get("criteria") or {}
         missing_criteria = [
             key for key in expected_criteria
             if key not in actual_criteria
@@ -426,7 +428,7 @@ def audit_symbol(symbol: str, stock_df, scanner_result: dict) -> dict:
                 f"VCP state differs: scanner={expected_vcp_state}, Gemini={actual_vcp_state}."
             )
 
-        stage2_evaluated = bool(expected_stage2.get("criteria"))
+        stage2_evaluated = bool(expected_trend_template.get("criteria"))
         vcp_verified = (
             expected_vcp_state is not None
             and actual_vcp_state is not None

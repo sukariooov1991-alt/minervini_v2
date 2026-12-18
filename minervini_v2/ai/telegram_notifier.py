@@ -19,8 +19,9 @@ def is_configured() -> bool:
 
 
 def build_candidate_message(symbol: str, result: dict, audit: dict | None = None) -> str:
-    stage1 = result.get("stage1") or {}
+    weinstein = result.get("weinstein") or {}
     stage2 = result.get("stage2") or {}
+    fundamentals = result.get("fundamentals") or {}
     vcp = result.get("vcp") or {}
     pullback = result.get("pullback") or {}
     stage = result.get("stage", "UNKNOWN")
@@ -35,9 +36,22 @@ def build_candidate_message(symbol: str, result: dict, audit: dict | None = None
     stage2_label = (
         "اجتاز"
         if stage2.get("passed")
+        else "لم يُشغّل لأن Weinstein لم يؤكد المرحلة الثانية"
+        if stage2.get("status") in {"NOT_REACHED", "SKIPPED"}
         else "بيانات غير كافية"
         if stage2.get("status") == "INSUFFICIENT_DATA"
         else "لم يجتز"
+    )
+    fundamentals_label = (
+        "اجتازت"
+        if fundamentals.get("passed")
+        else "قيد جلب البيانات في الخلفية"
+        if result.get("fundamentals_fetch_pending")
+        else "لم تُشغّل بعد"
+        if fundamentals.get("status") == "NOT_REACHED"
+        else "البيانات غير متاحة"
+        if not fundamentals.get("available")
+        else "لم تجتز"
     )
     stage2_score = stage2.get("score_text")
     if not stage2_score:
@@ -47,8 +61,9 @@ def build_candidate_message(symbol: str, result: dict, audit: dict | None = None
         f"الرمز: {symbol}",
         f"الحالة: {stage}",
         f"المسار: {setup_path}",
-        f"Stage 1 — سياق المرحلة الأولى: {'متاح للمراجعة الوصفية' if stage1.get('available') else 'بيانات غير كافية'}",
-        f"Stage 2: {stage2_label} ({stage2_score})",
+        f"Weinstein: {weinstein.get('stage', 'غير متاح')} — {weinstein.get('reason', 'لا يوجد تشخيص')}",
+        f"Minervini Trend Template: {stage2_label} ({stage2_score})",
+        f"SEPA Fundamentals: {fundamentals_label}",
         f"VCP: {vcp.get('pattern_state', 'غير متاح')}",
         f"Pullback: {'نشط' if pullback.get('pullback_active') else 'غير نشط'}",
         f"مراجعة Gemini: {audit_status}",

@@ -375,7 +375,7 @@ class ScannerCardMappingTests(unittest.TestCase):
         scanner.results["AAPL"] = {
             "stage": "WAITING",
             "institutional_accumulation": diagnostic,
-            "stage2": {},
+            "trend_template": {},
             "vcp": {},
             "pullback": {},
         }
@@ -588,7 +588,7 @@ class InstitutionalAccumulationDiagnosticTests(unittest.TestCase):
         prompt = _build_prompt(
             "TEST",
             pd.DataFrame(),
-            {"stage2": {}, "vcp": {}, "pullback": {}},
+            {"trend_template": {}, "vcp": {}, "pullback": {}},
         )
         self.assertIn(
             "final contraction's average volume is below the average Volume of prior.tail(50)",
