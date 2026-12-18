@@ -1849,8 +1849,13 @@
 
         const fundamentalsOk = item.fundamentals_ok === true;
         const fundamentalsEvaluated = item.fundamentals_evaluated === true;
+        const fundamentalsNotReached = item.fundamentals_status === "NOT_REACHED";
+        const fundamentalsUnavailable = item.fundamentals_status === "UNAVAILABLE";
         const fBadgeCls = `mini-badge ${fundamentalsOk ? "ok" : fundamentalsEvaluated ? "no" : "wait"}`;
-        const fBadgeTxt = fundamentalsOk ? "اجتاز ✓" : fundamentalsEvaluated ? "لم يجتز" : "بانتظار البيانات";
+        const fBadgeTxt = fundamentalsOk ? "اجتاز ✓" :
+          fundamentalsNotReached ? "لم يتم التشغيل" :
+          fundamentalsUnavailable ? "غير متاحة" :
+          fundamentalsEvaluated ? "لم يجتز" : "بانتظار البيانات";
         if (refs.cFundamentalsBadge.className !== fBadgeCls) refs.cFundamentalsBadge.className = fBadgeCls;
         if (refs.cFundamentalsBadge.textContent !== fBadgeTxt) refs.cFundamentalsBadge.textContent = fBadgeTxt;
         refs.cFundamentalsBox.dataset.result = fundamentalsOk ? "passed" : fundamentalsEvaluated ? "failed" : "pending";

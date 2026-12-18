@@ -252,8 +252,15 @@ def evaluate_stock(
     fundamentals_passed = bool(fundamentals.get("available") and fundamentals.get("passed"))
     result["fundamentals_gate_passed"] = fundamentals_passed
     if stage2_passed and not fundamentals_passed:
-        result["stage"] = "FUNDAMENTALS_FAILED"
-        result["reason"] = fundamentals.get("reason") or "لم يجتز السهم فلتر نمو EPS والمبيعات."
+        result["stage"] = (
+            "FUNDAMENTALS_FAILED" if fundamentals.get("available") is True
+            else "FUNDAMENTALS_UNAVAILABLE"
+        )
+        result["reason"] = fundamentals.get("reason") or (
+            "تعذر التحقق من بيانات الأساسيات الفصلية."
+            if fundamentals.get("available") is not True
+            else "لم يجتز السهم فلتر نمو EPS والمبيعات."
+        )
         result["diagnostic_only"] = True
     elif fundamentals_passed:
         result["stage"] = "WAITING"

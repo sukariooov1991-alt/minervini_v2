@@ -1205,6 +1205,7 @@ class MinerviniScanner:
             "fundamentals_status": (item.get("fundamentals") or {}).get("status"),
             "fundamentals_label": (
                 "نمو الأرباح والمبيعات مؤكد ✓" if (item.get("fundamentals") or {}).get("passed") is True
+                else "لم يتم الفحص — المراحل السابقة لم تجتز" if (item.get("fundamentals") or {}).get("status") == "NOT_REACHED"
                 else "بيانات الأساسيات غير متاحة" if (item.get("fundamentals") or {}).get("available") is not True
                 else "نمو الأرباح والمبيعات دون العتبة"
             ),
@@ -1225,7 +1226,7 @@ class MinerviniScanner:
             "confirmed": bool(is_ready),
             "diagnostic_only": bool(
                 item.get("diagnostic_only")
-                or stage in {"WEINSTEIN_NOT_STAGE2", "STAGE2_FAILED", "FUNDAMENTALS_FAILED"}
+                or stage in {"WEINSTEIN_NOT_STAGE2", "STAGE2_FAILED", "FUNDAMENTALS_FAILED", "FUNDAMENTALS_UNAVAILABLE"}
             ),
             "status_label": (
                 "تعذر اشتراك Longbridge" if item.get("live_monitor_error")
@@ -1237,7 +1238,8 @@ class MinerviniScanner:
                 else "مراقبة لحظية" if live_monitor_active
                 else "لم يجتز Weinstein Stage 2" if stage == "WEINSTEIN_NOT_STAGE2"
                 else "لم يجتز Trend Template" if stage == "STAGE2_FAILED"
-                else "الأساسيات غير متاحة أو غير مستوفاة" if stage == "FUNDAMENTALS_FAILED"
+                else "تعذر التحقق من بيانات الأساسيات" if stage == "FUNDAMENTALS_UNAVAILABLE"
+                else "لم يجتز فلتر الأساسيات" if stage == "FUNDAMENTALS_FAILED"
                 else "تحليل مستمر" if stage in {"WAITING", "FUNDAMENTALS_PENDING"}
                 else "نتيجة التحليل"
             ),

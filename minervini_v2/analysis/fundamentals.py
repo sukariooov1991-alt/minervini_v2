@@ -101,6 +101,7 @@ def evaluate_fundamentals(
         "stage": "MINERVINI_FUNDAMENTALS",
         "available": True,
         "passed": all(conditions.values()),
+        "status": "PASSED" if all(conditions.values()) else "FAILED",
         "score": round(100 * sum(conditions.values()) / len(conditions), 2),
         "total_criteria": len(conditions),
         "conditions": conditions,
