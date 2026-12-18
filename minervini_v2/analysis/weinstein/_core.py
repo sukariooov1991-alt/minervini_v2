@@ -13,6 +13,8 @@ from typing import Any
 import math
 
 import numpy as np
+
+from ..ohlcv_validation import validate_daily_index
 import pandas as pd
 
 from minervini_v2.data.market_time import last_trading_day_of_week, now_et

@@ -116,11 +116,8 @@ def _normalize_ohlcv(data: pd.DataFrame, ohlc_validation_tolerance: float = 1e-9
     index = pd.to_datetime(frame.index, errors="coerce")
     if not isinstance(index, pd.DatetimeIndex):
         raise ValueError("data index must be a DatetimeIndex")
-    if index.tz is not None:
-        index = index.tz_convert("America/New_York").tz_localize(None)
-    frame.index = index.normalize()
-    frame = frame[~frame.index.isna()]
-    frame = frame[~frame.index.duplicated(keep="last")].sort_index()
+    frame.index = validate_daily_index(index)
+    frame = frame.sort_index()
     for column in required:
         frame[column] = pd.to_numeric(frame[column], errors="coerce")
     frame = frame.dropna(subset=list(required))

@@ -24,11 +24,21 @@ class DailyOhlcvValidationTests(unittest.TestCase):
         self.assertEqual(list(result.columns), ["open", "high", "low", "close", "volume"])
         self.assertEqual(len(result), 60)
 
-    def test_rejects_intraday_frequency(self):
+    def test_rejects_intraday_frequency_and_multiple_bars_per_session(self):
         source = self.frame.copy()
         source.index = pd.date_range("2026-01-02", periods=len(source), freq="5min")
         with self.assertRaisesRegex(ValueError, "Daily OHLCV data expected"):
             validate_daily_ohlcv(source)
+        duplicate_sessions = self.frame.copy()
+        duplicate_sessions.index = pd.DatetimeIndex([
+            timestamp + pd.Timedelta(hours=8) for timestamp in duplicate_sessions.index
+        ])
+        duplicate_sessions.index = duplicate_sessions.index.insert(
+            1, duplicate_sessions.index[0] + pd.Timedelta(hours=2)
+        )
+        duplicate_sessions = pd.concat([duplicate_sessions.iloc[:1], duplicate_sessions])
+        with self.assertRaisesRegex(ValueError, "multiple bars"):
+            validate_daily_ohlcv(duplicate_sessions)
 
     def test_rejects_duplicate_dates_and_invalid_ohlc(self):
         duplicate = pd.concat([self.frame, self.frame.iloc[[-1]]])
