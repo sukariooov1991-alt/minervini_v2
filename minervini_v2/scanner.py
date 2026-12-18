@@ -63,6 +63,41 @@ def _data_quality_from_frame(frame: Optional[pd.DataFrame]) -> Dict[str, Any]:
     }
 
 
+def _card_status_label(
+    stage: str,
+    is_ready: bool,
+    live_monitor_created: bool,
+    live_monitor_active: bool,
+    live_quote_received: bool,
+) -> str:
+    """Prioritize qualification state over the fact a card has a quote subscription."""
+    if is_ready and live_monitor_active and live_quote_received:
+        return "جاهز — مراقبة لحظية"
+    if is_ready and live_monitor_active:
+        return "جاهز — الاشتراك مقبول وبانتظار أول سعر"
+    if is_ready and live_monitor_created:
+        return "جاهز — اشتراك Longbridge غير نشط"
+    if is_ready:
+        return "جاهز للمراقبة — دون سعر حي"
+    if stage == "WEINSTEIN_NOT_STAGE2":
+        return "لم يجتز Weinstein Stage 2"
+    if stage == "STAGE2_FAILED":
+        return "لم يجتز Trend Template"
+    if stage == "FUNDAMENTALS_UNAVAILABLE":
+        return "تعذر التحقق من بيانات الأساسيات"
+    if stage == "FUNDAMENTALS_FAILED":
+        return "لم يجتز فلتر الأساسيات"
+    if stage == "WAITING" and live_monitor_active:
+        return "مراقبة لحظية — بانتظار VCP أو Pullback"
+    if stage == "WAITING":
+        return "بانتظار VCP أو Pullback"
+    if stage == "FUNDAMENTALS_PENDING":
+        return "التحقق من الأساسيات"
+    if live_monitor_active:
+        return "مراقبة لحظية"
+    return "نتيجة التحليل"
+
+
 def _build_entry_kwargs(result: Dict[str, Any]) -> Dict[str, Any]:
     setup_path = result.get("setup_path")
     if setup_path == "VCP_PATH" or result.get("preview_setup_type") == "VCP":
@@ -1221,20 +1256,9 @@ class MinerviniScanner:
                 item.get("diagnostic_only")
                 or stage in {"WEINSTEIN_NOT_STAGE2", "STAGE2_FAILED", "FUNDAMENTALS_FAILED", "FUNDAMENTALS_UNAVAILABLE"}
             ),
-            "status_label": (
-                "تعذر اشتراك Longbridge" if item.get("live_monitor_error")
-                else "جاهز للمراقبة ✓" if is_ready and live_monitor_active and live_quote_received
-                else "جاهز — تم قبول الاشتراك وبانتظار أول سعر" if is_ready and live_monitor_active
-                else "جاهز — اشتراك Longbridge غير نشط" if is_ready and live_monitor_created
-                else "جاهز للمراقبة — دون سعر حي" if is_ready
-                else "تم قبول الاشتراك — بانتظار أول سعر" if live_monitor_active and not live_quote_received
-                else "مراقبة لحظية" if live_monitor_active
-                else "لم يجتز Weinstein Stage 2" if stage == "WEINSTEIN_NOT_STAGE2"
-                else "لم يجتز Trend Template" if stage == "STAGE2_FAILED"
-                else "تعذر التحقق من بيانات الأساسيات" if stage == "FUNDAMENTALS_UNAVAILABLE"
-                else "لم يجتز فلتر الأساسيات" if stage == "FUNDAMENTALS_FAILED"
-                else "تحليل مستمر" if stage in {"WAITING", "FUNDAMENTALS_PENDING"}
-                else "نتيجة التحليل"
+            "status_label": _card_status_label(
+                stage, is_ready, live_monitor_created,
+                live_monitor_active, live_quote_received,
             ),
             "live_monitor_active": live_monitor_active,
             "live_quote_received": live_quote_received,
