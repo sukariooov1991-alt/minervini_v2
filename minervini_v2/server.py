@@ -57,7 +57,7 @@ def _should_auto_monitor(result: Dict[str, Any]) -> bool:
     return isinstance(result, dict) and bool(result.get("stage"))
 
 
-MAX_REQUEST_BODY_BYTES = 4096
+MAX_REQUEST_BODY_BYTES = 32768
 
 
 def _origin_is_allowed(handler) -> bool:
@@ -298,6 +298,14 @@ class ScannerAppState:
         # Prevent a slow optional Gemini review from being attached to a
         # newer manual analysis of the same symbol.
         self._symbol_service_generation: Dict[str, int] = {}
+        self._scan_lock = threading.RLock()
+        self._scan_stop_event = threading.Event()
+        self._scan_thread: threading.Thread | None = None
+        self._scan_progress: Dict[str, Any] = {
+            "status": "idle", "total": 0, "completed": 0, "succeeded": 0,
+            "failed": 0, "current_symbol": None, "percent": 0,
+            "message": "لم يبدأ الفحص بعد.",
+        }
 
         self.scanner.on_result = self._on_scan_result
         self.scanner.on_live_alert = self._on_live_alert
@@ -541,7 +549,137 @@ class ScannerAppState:
             return {
                 "session": self.current_session(),
                 "cards": cards,
+                "scan": self.scan_progress_payload(),
             }
+
+    def scan_progress_payload(self) -> Dict[str, Any]:
+        with self._scan_lock:
+            return dict(self._scan_progress)
+
+    def _publish_scan_progress(self) -> None:
+        self.ws_hub.broadcast({
+            "type": "scan_progress",
+            "scan": self.scan_progress_payload(),
+        })
+
+    def start_bulk_scan(self, symbols: list[str]) -> bool:
+        if not isinstance(symbols, list):
+            raise ValueError("symbols must be a list")
+        canonical_symbols = []
+        seen = set()
+        for raw in symbols:
+            if not isinstance(raw, str):
+                raise ValueError("each scan symbol must be text")
+            value = raw.strip()
+            if not value or len(value) > 24 or any(ch.isspace() for ch in value):
+                raise ValueError(f"invalid scan symbol: {raw!r}")
+            canonical = self.scanner._canonical_symbol(value)
+            if canonical not in seen:
+                seen.add(canonical)
+                canonical_symbols.append(canonical)
+        if not canonical_symbols:
+            raise ValueError("أدخل قائمة رموز صحيحة لبدء الفحص.")
+        if len(canonical_symbols) > 1000:
+            raise ValueError("الحد الأقصى للفحص الواحد هو 1000 رمز.")
+
+        with self._scan_lock:
+            if self._scan_thread is not None and self._scan_thread.is_alive():
+                return False
+            self._scan_stop_event.clear()
+            self._scan_progress = {
+                "status": "running", "total": len(canonical_symbols),
+                "completed": 0, "succeeded": 0, "failed": 0,
+                "current_symbol": None, "percent": 0,
+                "message": f"بدأ الفحص — {len(canonical_symbols)} سهم.",
+            }
+            self._scan_thread = threading.Thread(
+                target=self._run_bulk_scan,
+                args=(canonical_symbols,),
+                name="minervini-bulk-scan",
+                daemon=True,
+            )
+            self._scan_thread.start()
+        self._publish_scan_progress()
+        return True
+
+    def stop_bulk_scan(self) -> bool:
+        with self._scan_lock:
+            if self._scan_thread is None or not self._scan_thread.is_alive():
+                return False
+            self._scan_stop_event.set()
+            self._scan_progress["status"] = "stopping"
+            self._scan_progress["message"] = (
+                "طلب الإيقاف — سينتهي بعد اكتمال تحليل السهم الجاري."
+            )
+        self._publish_scan_progress()
+        return True
+
+    def _run_bulk_scan(self, symbols: list[str]) -> None:
+        total = len(symbols)
+        for symbol in symbols:
+            if self._scan_stop_event.is_set():
+                break
+            with self._scan_lock:
+                self._scan_progress["current_symbol"] = symbol
+                self._scan_progress["message"] = f"جاري تحليل {symbol}..."
+            self._publish_scan_progress()
+
+            failed = False
+            try:
+                result = self.scanner.scan_symbol(symbol)
+                if result.get("stage") in {"DATA_ERROR", "ANALYSIS_ERROR"}:
+                    failed = True
+                if _should_auto_monitor(result):
+                    try:
+                        subscribed = self.scanner.start_live_monitoring(symbol, subscribe=True)
+                        result = self.scanner.results.get(symbol, result)
+                        result["live_monitor_subscribed"] = bool(subscribed)
+                        if not subscribed:
+                            result["live_monitor_error"] = (
+                                "Longbridge subscription was not accepted."
+                            )
+                    except Exception as monitor_exc:
+                        result["live_monitor_subscribed"] = False
+                        result["live_monitor_error"] = str(monitor_exc)
+                        logger.exception(
+                            "BULK_SCAN_LONGBRIDGE_MONITOR_FAILED | symbol=%s",
+                            symbol,
+                        )
+                self._publish_symbol_update(symbol)
+            except Exception:
+                failed = True
+                logger.exception("BULK_SCAN_SYMBOL_FAILED | symbol=%s", symbol)
+
+            with self._scan_lock:
+                self._scan_progress["completed"] += 1
+                self._scan_progress["failed"] += int(failed)
+                self._scan_progress["succeeded"] += int(not failed)
+                self._scan_progress["percent"] = round(
+                    self._scan_progress["completed"] / total * 100
+                )
+                self._scan_progress["message"] = (
+                    f"اكتمل {self._scan_progress['completed']} من {total} — "
+                    f"ناجح: {self._scan_progress['succeeded']}، "
+                    f"أخطاء: {self._scan_progress['failed']}."
+                )
+            self._publish_scan_progress()
+
+        with self._scan_lock:
+            stopped = self._scan_stop_event.is_set()
+            self._scan_progress["status"] = "stopped" if stopped else "completed"
+            self._scan_progress["current_symbol"] = None
+            if stopped:
+                self._scan_progress["message"] = (
+                    f"توقف الفحص بعد {self._scan_progress['completed']} من {total} سهم."
+                )
+            else:
+                self._scan_progress["percent"] = 100
+                self._scan_progress["message"] = (
+                    f"اكتمل الفحص: {total} سهم — "
+                    f"ناجح: {self._scan_progress['succeeded']}، "
+                    f"أخطاء: {self._scan_progress['failed']}."
+                )
+        self._publish_scan_progress()
 
     def begin_symbol_analysis(self, symbol: str) -> int:
         """Return a generation token for this symbol's latest manual analysis."""
@@ -924,6 +1062,36 @@ def create_handler(state: ScannerAppState) -> Callable[..., SimpleHTTPRequestHan
                         traceback.format_exc(),
                     )
                     self._send_json({"error": str(exc)}, status=500)
+                return
+            if path == "/api/scan":
+                try:
+                    payload = _read_json_payload(self)
+                    if payload is None:
+                        return
+                    symbols = payload.get("symbols")
+                    if not isinstance(symbols, list):
+                        self._send_json({"error": "أرسل قائمة الأسهم في الحقل symbols."}, status=400)
+                        return
+                    if len(symbols) > 1000:
+                        self._send_json({"error": "الحد الأقصى للفحص الواحد هو 1000 رمز."}, status=400)
+                        return
+                    started = state.start_bulk_scan(symbols)
+                    if not started:
+                        self._send_json({"error": "يوجد فحص جماعي قيد التشغيل بالفعل.", "scan": state.scan_progress_payload()}, status=409)
+                        return
+                    self._send_json({"scan": state.scan_progress_payload()}, status=202)
+                except ValueError as exc:
+                    self._send_json({"error": str(exc)}, status=400)
+                except Exception as exc:
+                    logger.exception("BULK_SCAN_START_FAILED")
+                    self._send_json({"error": str(exc)}, status=500)
+                return
+            if path == "/api/scan/stop":
+                stopped = state.stop_bulk_scan()
+                self._send_json({
+                    "stopped": stopped,
+                    "scan": state.scan_progress_payload(),
+                }, status=200)
                 return
             if path == "/api/cards/delete":
                 try:

@@ -1155,6 +1155,46 @@
       background: var(--bg-card-soft);
       box-shadow: inset 3px 0 0 var(--text-muted);
     }
+    .bulk-scan-panel {
+      margin: 10px 0 16px;
+      padding: 12px;
+      border: 1px solid var(--border-soft);
+      border-radius: 12px;
+      background: var(--bg-card-soft);
+      display: grid;
+      gap: 9px;
+    }
+    .bulk-scan-title { font-weight: 700; font-size: .9rem; }
+    .bulk-scan-input {
+      width: 100%;
+      min-height: 76px;
+      resize: vertical;
+      border: 1px solid var(--border-soft);
+      border-radius: 8px;
+      padding: 9px;
+      background: var(--bg-card);
+      color: var(--text-primary);
+      font: inherit;
+      font-size: .82rem;
+    }
+    .bulk-scan-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+    .bulk-scan-actions button {
+      border: 0; border-radius: 8px; padding: 8px 14px;
+      font: inherit; font-weight: 700; cursor: pointer;
+    }
+    #bulkScanStart { background: var(--btn-scan-bg); color: #fff; }
+    #bulkScanStop { background: var(--accent-red-soft); color: var(--accent-red-text); }
+    .bulk-scan-actions button:disabled { opacity: .45; cursor: not-allowed; }
+    .bulk-scan-track {
+      width: 100%; height: 9px; overflow: hidden;
+      border-radius: 99px; background: var(--border-soft);
+    }
+    #bulkScanProgressBar {
+      display: block; width: 0%; height: 100%;
+      border-radius: inherit; background: var(--btn-scan-bg);
+      transition: width .2s ease;
+    }
+    #bulkScanMessage { color: var(--text-secondary); font-size: .78rem; }
     .criterion-box[data-result="passed"] .criterion-number {
       background: var(--accent-green-text);
       color: #fff;
@@ -1184,6 +1224,19 @@
         </div>
       </div>
 
+      <section class="bulk-scan-panel" aria-label="فحص مجموعة الأسهم">
+        <div class="bulk-scan-title">فحص قائمة الأسهم</div>
+        <textarea id="bulkScanSymbols" class="bulk-scan-input" placeholder="الصق الرموز مفصولة بفواصل أو أسطر — مثال: AAPL, MSFT, NVDA" aria-label="قائمة رموز الأسهم"></textarea>
+        <div class="bulk-scan-actions">
+          <button id="bulkScanStart" type="button">بدء الفحص</button>
+          <button id="bulkScanStop" type="button" disabled>إيقاف الفحص</button>
+        </div>
+        <div class="bulk-scan-track" role="progressbar" aria-label="تقدم الفحص" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+          <span id="bulkScanProgressBar"></span>
+        </div>
+        <div id="bulkScanMessage" role="status" aria-live="polite">أدخل قائمة الأسهم ثم ابدأ الفحص.</div>
+      </section>
+
       <form id="symbolSearchForm" class="symbol-search" autocomplete="off">
         <input id="symbolSearchInput" type="text" name="symbol" placeholder="اكتب رمز السهم مثل AAPL" aria-label="رمز السهم" required />
         <button id="symbolSearchBtn" type="submit" aria-label="بحث عن السهم" title="بحث">
@@ -1202,6 +1255,11 @@
       const searchForm = document.getElementById("symbolSearchForm");
       const searchInput = document.getElementById("symbolSearchInput");
       const searchBtn = document.getElementById("symbolSearchBtn");
+      const bulkScanInput = document.getElementById("bulkScanSymbols");
+      const bulkScanStart = document.getElementById("bulkScanStart");
+      const bulkScanStop = document.getElementById("bulkScanStop");
+      const bulkScanProgressBar = document.getElementById("bulkScanProgressBar");
+      const bulkScanMessage = document.getElementById("bulkScanMessage");
       let activeSearchSymbol = null;
       const cardsArea = document.getElementById("cardsArea");
 
@@ -2149,6 +2207,73 @@
         persistCardsState();
       }
 
+      function updateBulkScanProgress(scan) {
+        if (!scan || typeof scan !== "object") return;
+        const percent = Math.max(0, Math.min(100, Number(scan.percent) || 0));
+        bulkScanProgressBar.style.width = percent + "%";
+        const track = bulkScanProgressBar.parentElement;
+        if (track) track.setAttribute("aria-valuenow", String(percent));
+        bulkScanMessage.textContent = scan.message || "حالة الفحص غير متاحة.";
+        const running = scan.status === "running" || scan.status === "stopping";
+        bulkScanStart.disabled = running;
+        bulkScanStop.disabled = !running;
+        if (scan.status === "completed") bulkScanProgressBar.style.width = "100%";
+      }
+
+      async function startBulkScan() {
+        const symbols = String(bulkScanInput.value || "")
+          .split(/[\\s,;]+/)
+          .map(value => value.trim().toUpperCase())
+          .filter(Boolean);
+        const uniqueSymbols = Array.from(new Set(symbols));
+        if (!uniqueSymbols.length) {
+          bulkScanMessage.textContent = "أدخل قائمة الأسهم أولاً.";
+          return;
+        }
+        if (uniqueSymbols.length > 1000) {
+          bulkScanMessage.textContent = "الحد الأقصى للفحص الواحد هو 1000 سهم.";
+          return;
+        }
+        try {
+          localStorage.setItem("minervini_scan_symbols_v1", uniqueSymbols.join("\\n"));
+        } catch (_) {}
+        bulkScanStart.disabled = true;
+        bulkScanMessage.textContent = "جارٍ بدء الفحص...";
+        try {
+          const response = await fetch("/api/scan", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ symbols: uniqueSymbols })
+          });
+          const data = await response.json();
+          if (!response.ok) throw new Error(data.error || "تعذر بدء الفحص.");
+          updateBulkScanProgress(data.scan);
+        } catch (err) {
+          bulkScanStart.disabled = false;
+          bulkScanMessage.textContent = err.message || "تعذر بدء الفحص.";
+        }
+      }
+
+      async function stopBulkScan() {
+        bulkScanStop.disabled = true;
+        try {
+          const response = await fetch("/api/scan/stop", { method: "POST" });
+          const data = await response.json();
+          if (!response.ok) throw new Error(data.error || "تعذر إيقاف الفحص.");
+          updateBulkScanProgress(data.scan);
+        } catch (err) {
+          bulkScanMessage.textContent = err.message || "تعذر إيقاف الفحص.";
+          bulkScanStop.disabled = false;
+        }
+      }
+
+      bulkScanStart.addEventListener("click", startBulkScan);
+      bulkScanStop.addEventListener("click", stopBulkScan);
+      try {
+        const savedSymbols = localStorage.getItem("minervini_scan_symbols_v1");
+        if (savedSymbols) bulkScanInput.value = savedSymbols;
+      } catch (_) {}
+
       function handleWsMessage(rawText) {
         let msg;
         try {
@@ -2160,7 +2285,9 @@
 
         if (msg.session) setMarketStatus(msg.session);
 
-        if (msg.type === "market_session") {
+        if (msg.type === "scan_progress") {
+          updateBulkScanProgress(msg.scan);
+        } else if (msg.type === "market_session") {
           if (msg.session) setMarketStatus(msg.session);
           resetLiveQuoteCardsForSession();
         } else if (msg.type === "snapshot") {
@@ -2250,6 +2377,7 @@
           if (!response.ok) return;
           const data = await response.json();
           if (data.session) setMarketStatus(data.session);
+          if (data.scan) updateBulkScanProgress(data.scan);
         } catch (_) {
           // يعمل محلياً دون خادم عند فتح الملف مباشرة
         }
