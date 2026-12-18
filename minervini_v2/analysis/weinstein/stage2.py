@@ -3,12 +3,19 @@ from __future__ import annotations
 from typing import Any
 import pandas as pd
 
-from ._core import _base_report, _pct_change, _finish
+from ._core import _base_report, _pct_change, _finish, _validate_int, _positive_number, _validate_threshold
 
 
 def detect_weinstein_stage2(weekly: pd.DataFrame, *, breakout_lookback: int = 26,
                             min_breakout_volume_ratio: float = 2.0,
                             threshold: float = 70.0) -> dict[str, Any]:
+    breakout_lookback = _validate_int("breakout_lookback", breakout_lookback, minimum=13)
+    min_breakout_volume_ratio = _positive_number(
+        "min_breakout_volume_ratio", min_breakout_volume_ratio, allow_zero=False
+    )
+    if min_breakout_volume_ratio <= 1.0:
+        raise ValueError("min_breakout_volume_ratio must be > 1.0 to represent volume expansion")
+    threshold = _validate_threshold(threshold)
     required = max(43, breakout_lookback + 1)
     missing = _base_report("STAGE_2", weekly, required)
     if missing:

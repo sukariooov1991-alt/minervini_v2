@@ -18,6 +18,33 @@ import pandas as pd
 from minervini_v2.data.market_time import last_trading_day_of_week, now_et
 
 
+def _validate_int(name: str, value: int, *, minimum: int = 1) -> int:
+    if isinstance(value, (bool, np.bool_)) or not isinstance(value, (int, np.integer)):
+        raise ValueError(f"{name} must be an integer >= {minimum}")
+    if int(value) < minimum:
+        raise ValueError(f"{name} must be an integer >= {minimum}")
+    return int(value)
+
+
+def _positive_number(name: str, value: float, *, allow_zero: bool = True) -> float:
+    if isinstance(value, (bool, np.bool_)):
+        raise ValueError(f"{name} must be a finite number, not bool")
+    try:
+        numeric = float(value)
+    except (TypeError, ValueError, OverflowError) as exc:
+        raise ValueError(f"{name} must be a finite number") from exc
+    if not math.isfinite(numeric) or (numeric < 0 if allow_zero else numeric <= 0):
+        raise ValueError(f"{name} is outside its valid range")
+    return numeric
+
+
+def _validate_threshold(value: float) -> float:
+    threshold = _positive_number("threshold", value)
+    if threshold > 100:
+        raise ValueError("threshold must be <= 100")
+    return threshold
+
+
 def _normalise_daily(data: pd.DataFrame) -> pd.DataFrame:
     if not isinstance(data, pd.DataFrame):
         raise TypeError("daily_data must be a pandas DataFrame")

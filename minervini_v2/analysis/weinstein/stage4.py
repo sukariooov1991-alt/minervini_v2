@@ -3,11 +3,13 @@ from __future__ import annotations
 from typing import Any
 import pandas as pd
 
-from ._core import _base_report, _pct_change, _finish
+from ._core import _base_report, _pct_change, _finish, _validate_int, _validate_threshold
 
 
 def detect_weinstein_stage4(weekly: pd.DataFrame, *, structure_lookback: int = 13,
                             threshold: float = 70.0) -> dict[str, Any]:
+    structure_lookback = _validate_int("structure_lookback", structure_lookback, minimum=8)
+    threshold = _validate_threshold(threshold)
     required = max(43, structure_lookback + 30)
     missing = _base_report("STAGE_4", weekly, required)
     if missing:

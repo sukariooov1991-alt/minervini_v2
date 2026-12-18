@@ -3,11 +3,23 @@ from __future__ import annotations
 from typing import Any
 import pandas as pd
 
-from ._core import _base_report, _pct_change, _finish
+from ._core import _base_report, _pct_change, _finish, _validate_int, _positive_number, _validate_threshold
 
 
-def detect_weinstein_stage3(weekly: pd.DataFrame, *, prior_advance_min_pct: float = 20.0,
-                            range_lookback: int = 26, threshold: float = 65.0) -> dict[str, Any]:
+def detect_weinstein_stage3(
+    weekly: pd.DataFrame,
+    *,
+    prior_advance_min_pct: float = 20.0,
+    range_lookback: int = 26,
+    max_flat_ma_slope_pct: float = 3.5,
+    max_sideways_change_pct: float = 20.0,
+    threshold: float = 65.0,
+) -> dict[str, Any]:
+    prior_advance_min_pct = _positive_number("prior_advance_min_pct", prior_advance_min_pct)
+    range_lookback = _validate_int("range_lookback", range_lookback, minimum=13)
+    max_flat_ma_slope_pct = _positive_number("max_flat_ma_slope_pct", max_flat_ma_slope_pct)
+    max_sideways_change_pct = _positive_number("max_sideways_change_pct", max_sideways_change_pct)
+    threshold = _validate_threshold(threshold)
     required = max(43, range_lookback * 2)
     missing = _base_report("STAGE_3", weekly, required)
     if missing:
@@ -25,8 +37,8 @@ def detect_weinstein_stage3(weekly: pd.DataFrame, *, prior_advance_min_pct: floa
     distribution_ratio = float(down / up) if pd.notna(down) and pd.notna(up) and up > 0 else None
     conditions = {
         "substantial_preceding_advance": prior_advance is not None and prior_advance >= prior_advance_min_pct,
-        "30_week_average_flattening": slope is not None and abs(slope) <= 3.5,
-        "sideways_or_topping_price_action": base_change is not None and abs(base_change) <= 20.0,
+        "30_week_average_flattening": slope is not None and abs(slope) <= max_flat_ma_slope_pct,
+        "sideways_or_topping_price_action": base_change is not None and abs(base_change) <= max_sideways_change_pct,
         "price_interacting_with_30_week_average": abs(distance) <= 15.0,
         "heavier_volume_on_down_weeks": distribution_ratio is not None and distribution_ratio > 1.0,
     }

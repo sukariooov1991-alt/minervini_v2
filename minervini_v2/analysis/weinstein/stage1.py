@@ -3,12 +3,28 @@ from __future__ import annotations
 from typing import Any
 import pandas as pd
 
-from ._core import _base_report, _pct_change, _finish
+from ._core import _base_report, _pct_change, _finish, _validate_int, _positive_number, _validate_threshold
 
 
-def detect_weinstein_stage1(weekly: pd.DataFrame, *, base_weeks: int = 26,
-                            previous_weeks: int = 26, threshold: float = 70.0) -> dict[str, Any]:
-    required = 30 + base_weeks + previous_weeks
+def detect_weinstein_stage1(
+    weekly: pd.DataFrame,
+    *,
+    base_weeks: int = 26,
+    previous_weeks: int = 26,
+    max_base_width_pct: float = 40.0,
+    max_base_change_pct: float = 15.0,
+    max_flat_ma_slope_pct: float = 3.5,
+    max_distance_from_ma_pct: float = 15.0,
+    threshold: float = 70.0,
+) -> dict[str, Any]:
+    base_weeks = _validate_int("base_weeks", base_weeks, minimum=13)
+    previous_weeks = _validate_int("previous_weeks", previous_weeks, minimum=13)
+    max_base_width_pct = _positive_number("max_base_width_pct", max_base_width_pct)
+    max_base_change_pct = _positive_number("max_base_change_pct", max_base_change_pct)
+    max_flat_ma_slope_pct = _positive_number("max_flat_ma_slope_pct", max_flat_ma_slope_pct)
+    max_distance_from_ma_pct = _positive_number("max_distance_from_ma_pct", max_distance_from_ma_pct)
+    threshold = _validate_threshold(threshold)
+    required = max(43, 30 + base_weeks + previous_weeks)
     missing = _base_report("STAGE_1", weekly, required)
     if missing:
         return missing
@@ -30,10 +46,10 @@ def detect_weinstein_stage1(weekly: pd.DataFrame, *, base_weeks: int = 26,
     conditions = {
         "preceding_price_decline": prior_change is not None and prior_change <= -10.0,
         "preceding_30_week_average_declining": prior_ma_slope is not None and prior_ma_slope < 0,
-        "sideways_base": base_change is not None and abs(base_change) <= 15.0,
-        "base_range_not_excessively_wide": base_width <= 40.0,
-        "30_week_average_flattening": current_ma_slope is not None and abs(current_ma_slope) <= 3.5,
-        "price_near_30_week_average": abs(distance) <= 15.0,
+        "sideways_base": base_change is not None and abs(base_change) <= max_base_change_pct,
+        "base_range_not_excessively_wide": base_width <= max_base_width_pct,
+        "30_week_average_flattening": current_ma_slope is not None and abs(current_ma_slope) <= max_flat_ma_slope_pct,
+        "price_near_30_week_average": abs(distance) <= max_distance_from_ma_pct,
         "volume_drying_up": volume_ratio is not None and volume_ratio < 1.0,
     }
     weights = {"preceding_price_decline": 15, "preceding_30_week_average_declining": 10,
