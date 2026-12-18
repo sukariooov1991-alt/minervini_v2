@@ -52,10 +52,12 @@ def _validate_config(config: TrendTemplateConfig) -> None:
     )
     for name in integer_fields:
         value = getattr(config, name)
-        if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+        if isinstance(value, (bool, np.bool_)) or not isinstance(value, (int, np.integer)) or value < 1:
             raise ValueError(f"{name} must be a positive integer")
     if not (config.ma_short < config.ma_intermediate < config.ma_long):
         raise ValueError("Moving-average periods must satisfy short < intermediate < long")
+    if config.ma200_slope_lookback > 252:
+        raise ValueError("ma200_slope_lookback must be <= 252")
     if config.lookback_52w_days < config.ma_long + config.ma200_slope_lookback:
         raise ValueError("lookback_52w_days must cover the long MA and slope history")
     if config.minimum_daily_bars < max(
