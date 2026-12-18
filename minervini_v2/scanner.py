@@ -458,7 +458,6 @@ class _WaitingCandidateMonitor:
         if "gemini_audit" in previous_result:
             result["gemini_audit"] = previous_result["gemini_audit"]
 
-        session_is_regular = str(market_session).upper() == "REGULAR"
         if result.get("stage") == "READY_FOR_LIVE_MONITORING":
             self.confirmed_setup = self._confirmed_setup_snapshot(result)
 
@@ -575,64 +574,6 @@ class _WaitingCandidateMonitor:
                 }
             result["live_monitor_created"] = True
             return result
-
-        if self.confirmed_setup is not None and not session_is_regular:
-            retained = self.confirmed_setup
-            result["retained_setup_path"] = retained["setup_path"]
-            if retained["setup_path"] == "VCP_PATH":
-                result["vcp"] = retained["vcp"] or result.get("vcp")
-            else:
-                result["pullback"] = retained["pullback"] or result.get("pullback")
-            # Keep recalculating the already-confirmed setup's entry model
-            # even if the live price temporarily moves below Stage 2/Trend
-            # Template thresholds outside regular hours. The card remains
-            # diagnostically unqualified until those gates recover.
-            confirmed = self.confirmed_setup
-            entry_kwargs = _build_entry_kwargs({
-                "setup_path": confirmed["setup_path"],
-                "vcp": confirmed.get("vcp"),
-                "pullback": confirmed.get("pullback"),
-            })
-            if entry_kwargs:
-                if self.entry_monitor is None or self.entry_monitor_kwargs != entry_kwargs:
-                    self.entry_monitor = create_live_monitor(
-                        symbol=self.symbol,
-                        historical_df=self.historical_df,
-                        **entry_kwargs,
-                    )
-                    self.entry_monitor_kwargs = dict(entry_kwargs)
-                try:
-                    alert = self.entry_monitor.update_live(
-                        timestamp=timestamp,
-                        price=price,
-                        high=high_value,
-                        low=low_value,
-                        volume=volume,
-                        open_price=open_value,
-                        session=market_session,
-                        volume_available=volume_available,
-                    )
-                    result["latest_alert"] = (
-                        alert.to_dict() if hasattr(alert, "to_dict") else alert
-                    )
-                    if isinstance(result["latest_alert"], dict):
-                        result["latest_alert"]["price_is_live"] = True
-                except Exception as exc:
-                    logger.exception(
-                        "LIVE_RETAINED_SETUP_ENTRY_RECALCULATION_FAILED | symbol=%s",
-                        self.symbol,
-                    )
-                    result["entry_model_error"] = str(exc)
-                    result["latest_alert"] = {
-                        "last_price": float(price),
-                        "last_volume": float(volume) if volume_available else None,
-                        "price_is_live": True,
-                        "volume_is_live": volume_available,
-                    }
-                result["retained_setup_path"] = confirmed["setup_path"]
-                result["entry_model_status"] = "RETAINED_SETUP_MONITORING"
-                result["live_monitor_created"] = True
-                return result
 
         self.entry_monitor = None
         self.entry_monitor_kwargs = None
