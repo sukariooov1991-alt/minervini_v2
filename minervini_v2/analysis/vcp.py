@@ -240,7 +240,7 @@ def analyze_vcp(
         }
         for index, item in enumerate(contractions)
     ]
-    failed = [name for name in ("contract", "dry", "above_sma50", "breakout") if not conditions[name]]
+    failed = [name for name in ("contract", "dry", "above", "breakout") if not conditions[name]]
     reason = (
         "Two to six progressively shallower contractions, a tight final "
         "contraction, final-contraction volume below its 50-bar average, "
