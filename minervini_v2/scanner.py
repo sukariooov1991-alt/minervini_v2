@@ -1178,12 +1178,24 @@ class MinerviniScanner:
             "stage": stage,
             "setup_path": item.get("setup_path"),
             "market_filter": dict(item.get("market_filter") or self.market_status),
-            # Independent Weinstein filter group; display-only, never a card gate.
+            # Weinstein is the first qualification gate; card visibility remains independent.
+            "weinstein_gate_passed": bool(item.get("weinstein_gate_passed")),
             "weinstein_evaluated": bool(weinstein.get("available")),
             "weinstein_stage": weinstein.get("stage", "UNAVAILABLE"),
             "weinstein_label": weinstein.get("label", "بيانات Weinstein غير متاحة"),
             "weinstein_confirmed": bool(weinstein.get("is_confirmed")),
             "weinstein_reason": weinstein.get("reason"),
+            "fundamentals_evaluated": bool((item.get("fundamentals") or {}).get("available")),
+            "fundamentals_ok": bool((item.get("fundamentals") or {}).get("passed")),
+            "fundamentals_status": (item.get("fundamentals") or {}).get("status"),
+            "fundamentals_label": (
+                "نمو الأرباح والمبيعات مؤكد ✓" if (item.get("fundamentals") or {}).get("passed") is True
+                else "بيانات الأساسيات غير متاحة" if (item.get("fundamentals") or {}).get("available") is not True
+                else "نمو الأرباح والمبيعات دون العتبة"
+            ),
+            "fundamentals_reason": (item.get("fundamentals") or {}).get("reason"),
+            "fundamentals_conditions": (item.get("fundamentals") or {}).get("conditions") or {},
+            "fundamentals_metrics": (item.get("fundamentals") or {}).get("metrics") or {},
             "weinstein_weekly_bars": weinstein.get("completed_weekly_bars"),
             "weinstein_as_of_week": weinstein.get("as_of_week"),
             "weinstein_results": weinstein.get("stage_results") or {},
@@ -1208,8 +1220,10 @@ class MinerviniScanner:
                 else "جاهز للمراقبة — دون سعر حي" if is_ready
                 else "تم قبول الاشتراك — بانتظار أول سعر" if live_monitor_active and not live_quote_received
                 else "مراقبة لحظية" if live_monitor_active
-                else "تشخيص فقط — غير مؤهل" if stage == "STAGE2_FAILED"
-                else "تحليل مستمر" if stage == "WAITING"
+                else "لم يجتز Weinstein Stage 2" if stage == "WEINSTEIN_NOT_STAGE2"
+                else "لم يجتز Trend Template" if stage == "STAGE2_FAILED"
+                else "الأساسيات غير متاحة أو غير مستوفاة" if stage == "FUNDAMENTALS_FAILED"
+                else "تحليل مستمر" if stage in {"WAITING", "FUNDAMENTALS_PENDING"}
                 else "نتيجة التحليل"
             ),
             "live_monitor_active": live_monitor_active,
@@ -1242,8 +1256,9 @@ class MinerviniScanner:
             "stage2_evaluated": (stage2.get("score") is not None or stage2.get("status") == "INSUFFICIENT_DATA"),
             "stage2_label": (
                 "مرحلة الصعود مؤكدة ✓" if stage2.get("passed") is True
-                else "بيانات غير كافية لتصنيف Stage 2" if stage2.get("status") == "INSUFFICIENT_DATA"
-                else "مرحلة الصعود غير مكتملة الشروط"
+                else "لم يتم التشغيل — Weinstein Stage 2 غير مؤكد" if stage2.get("status") == "SKIPPED_WEINSTEIN_GATE"
+                else "بيانات غير كافية لتصنيف Trend Template" if stage2.get("status") == "INSUFFICIENT_DATA"
+                else "شروط Trend Template السبعة غير مكتملة"
             ),
             "stage2_reason": stage2.get("reason"),
             "stage2_conditions": stage2.get("conditions") or {},

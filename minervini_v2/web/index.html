@@ -1374,7 +1374,7 @@
         const box = document.createElement("div");
         box.className = "criterion-box";
         if (kind) box.dataset.kind = kind;
-        const stageNumbers = { stage1: "1", trend: "2", weinstein: "W", vcp: "3", pullback: "4", market: "5" };
+        const stageNumbers = { stage1: "D", weinstein: "1", trend: "2", fundamentals: "3", vcp: "4", pullback: "5", market: "6" };
         box.setAttribute("role", "button");
         box.setAttribute("tabindex", "0");
         box.setAttribute("aria-expanded", "false");
@@ -1544,17 +1544,19 @@
         const criteriaRow = document.createElement("div");
         criteriaRow.className = "criteria-row";
 
-        const cStage1 = createCriterionBox("المرحلة الأولى", "الإهمال والتماسك وحركة السعر والحجم", "stage1");
-        const cTrend = createCriterionBox("المرحلة الثانية", "شروط الاتجاه السبعة الإلزامية 7/7", "trend");
-        const cWeinstein = createCriterionBox("مراحل Weinstein الأربع", "تصنيف الاتجاه الأسبوعي عبر متوسط 30 أسبوعاً", "weinstein");
+        const cStage1 = createCriterionBox("تشخيص القاعدة", "معلومات تجميع/تماسك — لا يعمل كبوابة", "stage1");
+        const cWeinstein = createCriterionBox("Weinstein Stage 1–4", "بوابة المرحلة الأولى — متوسط 30 أسبوعاً", "weinstein");
+        const cTrend = createCriterionBox("Minervini Trend Template", "سبعة شروط إلزامية 7/7 — دون RS", "trend");
+        const cFundamentals = createCriterionBox("SEPA Fundamentals", "نمو EPS والمبيعات الفصلية", "fundamentals");
         const cVcp = createCriterionBox("VCP", "نموذج الانكماش ونقطة الاختراق", "vcp");
         const cPullback = createCriterionBox("Pullback", "نموذج التراجع واستعادة الاتجاه", "pullback");
         const cMarket = createCriterionBox("السوق العام", "اتجاه السوق والمؤشرات العامة", "market");
 
         criteriaRow.setAttribute("aria-label", "مراحل التحليل المستمر");
         criteriaRow.appendChild(cStage1.box);
-        criteriaRow.appendChild(cTrend.box);
         criteriaRow.appendChild(cWeinstein.box);
+        criteriaRow.appendChild(cTrend.box);
+        criteriaRow.appendChild(cFundamentals.box);
         criteriaRow.appendChild(cVcp.box);
         criteriaRow.appendChild(cPullback.box);
         criteriaRow.appendChild(cMarket.box);
@@ -1585,18 +1587,21 @@
           cStage1Box: cStage1.box,
           cTrendBox: cTrend.box,
           cWeinsteinBox: cWeinstein.box,
+          cFundamentalsBox: cFundamentals.box,
           cVcpBox: cVcp.box,
           cPullbackBox: cPullback.box,
           cMarketBox: cMarket.box,
           cStage1Badge: cStage1.badge,
           cTrendBadge: cTrend.badge,
           cWeinsteinBadge: cWeinstein.badge,
+          cFundamentalsBadge: cFundamentals.badge,
           cVcpBadge: cVcp.badge,
           cPullbackBadge: cPullback.badge,
           cMarketBadge: cMarket.badge,
           stage1Details: cStage1.detailList,
           stage2Details: cTrend.detailList,
           weinsteinDetails: cWeinstein.detailList,
+          fundamentalsDetails: cFundamentals.detailList,
           vcpDetails: cVcp.detailList,
           pullbackDetails: cPullback.detailList,
           marketDetails: cMarket.detailList,
@@ -1753,8 +1758,8 @@
         const stage2Evaluated = item.stage2_evaluated === true;
         const trendHasCriteria = stage2Checks.length === 7;
         const tBadgeCls = `mini-badge ${stage2Ok ? "ok" : stage2Evaluated && trendHasCriteria ? "no" : "wait"}`;
-        const trendWaitingText = "بانتظار نتيجة شروط الاتجاه الصاعد";
-        const tBadgeTxt = stage2Evaluated && trendHasCriteria ? `${trendPassedCount}/${trendTotalCount} — ${stage2Ok ? "اجتاز ✓" : "لم يجتز"}` : stage2Evaluated ? "بيانات غير كافية" : trendWaitingText;
+        const trendWaitingText = "بانتظار تأكيد Weinstein Stage 2";
+        const tBadgeTxt = stage2Evaluated && trendHasCriteria ? `${trendPassedCount}/${trendTotalCount} — ${stage2Ok ? "اجتاز ✓" : "لم يجتز"}` : item.stage2_status === "SKIPPED_WEINSTEIN_GATE" ? "لم يتم التشغيل" : stage2Evaluated ? "بيانات غير كافية" : trendWaitingText;
         if (refs.cTrendBadge.className !== tBadgeCls) refs.cTrendBadge.className = tBadgeCls;
         if (refs.cTrendBadge.textContent !== tBadgeTxt) refs.cTrendBadge.textContent = tBadgeTxt;
         refs.cTrendBox.dataset.result = stage2Ok ? "passed" : stage2Evaluated && trendHasCriteria ? "failed" : "pending";
@@ -1783,6 +1788,14 @@
         refs.cWeinsteinBox.dataset.result = !weinsteinEvaluated ? "unknown" :
           weinsteinStage === "STAGE_2" && weinsteinConfirmed ? "passed" :
           weinsteinStage === "STAGE_3" || weinsteinStage === "STAGE_4" ? "failed" : "pending";
+
+        const fundamentalsOk = item.fundamentals_ok === true;
+        const fundamentalsEvaluated = item.fundamentals_evaluated === true;
+        const fBadgeCls = `mini-badge ${fundamentalsOk ? "ok" : fundamentalsEvaluated ? "no" : "wait"}`;
+        const fBadgeTxt = fundamentalsOk ? "اجتاز ✓" : fundamentalsEvaluated ? "لم يجتز" : "بانتظار البيانات";
+        if (refs.cFundamentalsBadge.className !== fBadgeCls) refs.cFundamentalsBadge.className = fBadgeCls;
+        if (refs.cFundamentalsBadge.textContent !== fBadgeTxt) refs.cFundamentalsBadge.textContent = fBadgeTxt;
+        refs.cFundamentalsBox.dataset.result = fundamentalsOk ? "passed" : fundamentalsEvaluated ? "failed" : "pending";
 
         const vcpOk = item.vcp_ok === true || item.setup_path === "VCP_PATH";
         const vcpEvaluated = item.vcp_evaluated === true;
@@ -1924,6 +1937,18 @@
         });
         setDetails(refs.weinsteinDetails, weinsteinDetails);
 
+        const fundamentals = item.fundamentals_metrics || {};
+        const fundamentalsDetails = [];
+        if (item.fundamentals_reason) fundamentalsDetails.push(formatReason(item.fundamentals_reason));
+        Object.entries(item.fundamentals_conditions || {}).forEach(([key, passed]) => {
+          fundamentalsDetails.push(`${translateDiagnosticText(key)}: ${passed === true ? "اجتاز" : passed === false ? "لم يجتز" : "غير متاح"}`);
+        });
+        if (fundamentals.eps_yoy_growth_pct != null) fundamentalsDetails.push(`نمو EPS سنوياً: ${Number(fundamentals.eps_yoy_growth_pct).toFixed(1)}%`);
+        if (fundamentals.sales_yoy_growth_pct != null) fundamentalsDetails.push(`نمو المبيعات سنوياً: ${Number(fundamentals.sales_yoy_growth_pct).toFixed(1)}%`);
+        if (fundamentals.latest_report_date) fundamentalsDetails.push(`تاريخ آخر تقرير: ${fundamentals.latest_report_date}`);
+        if (fundamentals.latest_report_age_days != null) fundamentalsDetails.push(`عمر التقرير: ${fundamentals.latest_report_age_days} يوم`);
+        setDetails(refs.fundamentalsDetails, fundamentalsDetails);
+
         const vcpDetails = [];
         if (item.vcp_reason) vcpDetails.push(formatReason(item.vcp_reason));
         Object.entries(item.vcp_conditions || {}).forEach(([key, passed]) => {
@@ -1964,7 +1989,7 @@
       // displayed on the card but must never demote an otherwise valid setup.
       function cardPriority(item) {
         if (!item || typeof item !== "object") return 0;
-        const stage2Ok = item.stage2_ok !== false;
+        const stage2Ok = item.stage2_ok === true && item.weinstein_gate_passed === true && item.fundamentals_ok === true;
         const vcpOk = item.vcp_ok === true || item.setup_path === "VCP_PATH";
         const pullbackOk = item.pullback_ok === true || item.setup_path === "PULLBACK_PATH";
         if (!stage2Ok) return 0;
