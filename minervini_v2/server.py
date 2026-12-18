@@ -619,8 +619,16 @@ class ScannerAppState:
         try:
             # Refresh the shared market index once, not once per ticker.
             self.scanner.load_market_data()
-        except Exception:
+        except Exception as market_exc:
             logger.exception("BULK_SCAN_MARKET_INDEX_REFRESH_FAILED")
+            if self.scanner.index_df is None:
+                self.scanner.refresh_market_filter()
+            else:
+                self.scanner.market_status["market_favorable"] = None
+                self.scanner.market_status["data_stale"] = True
+                reasons = list(self.scanner.market_status.get("reasons") or [])
+                reasons.append(f"market index refresh failed; using the last available snapshot: {market_exc}")
+                self.scanner.market_status["reasons"] = reasons
         monitor_symbols = []
         for symbol in symbols:
             if self._scan_stop_event.is_set():
