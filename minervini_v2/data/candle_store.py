@@ -93,6 +93,10 @@ def _load_raw(symbol: str, store_dir: str) -> pd.DataFrame:
     df.index = _normalize_dt_index(df.index)
     df.index.name = "date"
     df = df[~df.index.duplicated(keep="last")].sort_index()
+    # A cache row on a weekend or exchange holiday is not a valid daily bar.
+    # Drop it so sync_symbol detects the repair and performs a full refresh.
+    trading_session_mask = [is_trading_day(day) for day in df.index.date]
+    df = df.loc[trading_session_mask]
 
     missing = [column for column in REQUIRED_COLUMNS if column not in df.columns]
     if missing:

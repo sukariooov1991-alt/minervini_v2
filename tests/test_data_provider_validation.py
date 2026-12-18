@@ -34,6 +34,15 @@ class ProviderNormalizationValidationTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "multiple daily bars"):
             normalize_ohlcv(duplicate)
 
+    def test_non_trading_weekend_session_is_rejected(self):
+        weekend = self.frame.copy()
+        weekend.index = pd.bdate_range("2026-01-02", periods=5)
+        weekend.index = weekend.index.to_series().map(
+            lambda value: value + pd.Timedelta(days=2)
+        ).pipe(pd.DatetimeIndex)
+        with self.assertRaisesRegex(ValueError, "non-trading US sessions"):
+            normalize_ohlcv(weekend)
+
     def test_non_numeric_or_missing_ohlcv_is_rejected(self):
         invalid = self.frame.copy()
         invalid.iloc[2, invalid.columns.get_loc("Volume")] = np.nan

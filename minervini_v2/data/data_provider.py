@@ -76,6 +76,15 @@ def normalize_ohlcv(df: pd.DataFrame) -> pd.DataFrame:
     out = out.sort_index()
     if out.index.has_duplicates:
         raise ValueError("Provider returned multiple daily bars for the same session.")
+    non_trading_dates = [
+        session_date for session_date in out.index.date
+        if not is_trading_day(session_date)
+    ]
+    if non_trading_dates:
+        raise ValueError(
+            "Provider returned candles on non-trading US sessions: "
+            + ", ".join(str(day) for day in non_trading_dates[:5])
+        )
 
     missing = [
         column
