@@ -25,6 +25,22 @@ def weekly_frame(close):
 
 
 class WeinsteinPackageAlignmentTests(unittest.TestCase):
+    def test_stage2_reports_higher_highs_and_higher_lows_as_supporting_structure(self):
+        weeks = pd.date_range("2020-01-03", periods=50, freq="W-FRI")
+        close = np.linspace(50.0, 100.0, len(weeks))
+        frame = pd.DataFrame({
+            "Open": close * 0.995,
+            "High": close * 1.01,
+            "Low": close * 0.99,
+            "Close": close,
+            "Volume": np.full(len(close), 100_000.0),
+        }, index=weeks)
+        result = detect_weinstein_stage2(frame)
+        self.assertTrue(result["is_stage"])
+        self.assertTrue(result["metrics"]["higher_highs_last_4w_vs_prior_4w"])
+        self.assertTrue(result["metrics"]["higher_lows_last_4w_vs_prior_4w"])
+        self.assertTrue(result["metrics"]["higher_highs_higher_lows_supporting_evidence"])
+
     def test_established_stage_two_does_not_need_a_fresh_breakout_or_volume_spike(self):
         close = np.linspace(50.0, 120.0, 110)
         close[-2] = close[-3] * 0.995

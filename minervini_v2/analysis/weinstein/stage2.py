@@ -25,6 +25,16 @@ def detect_weinstein_stage2(weekly: pd.DataFrame, *, breakout_lookback: int = 26
     average = float(ma30.iloc[-1])
     slope = (average / float(ma30.iloc[-14]) - 1.0) * 100 if float(ma30.iloc[-14]) > 0 else None
     trend_13w = _pct_change(weekly["Close"], 13)
+    recent_structure = weekly.tail(4)
+    prior_structure = weekly.iloc[-8:-4]
+    higher_highs = bool(
+        len(prior_structure) == 4
+        and float(recent_structure["High"].max()) > float(prior_structure["High"].max())
+    )
+    higher_lows = bool(
+        len(prior_structure) == 4
+        and float(recent_structure["Low"].min()) > float(prior_structure["Low"].min())
+    )
     prior_high = float(weekly["High"].iloc[-(breakout_lookback + 1):-1].max())
     breakout = current > prior_high
     prior_volume = float(weekly["Volume"].iloc[-5:-1].mean())
@@ -59,7 +69,11 @@ def detect_weinstein_stage2(weekly: pd.DataFrame, *, breakout_lookback: int = 26
                "breakout_volume_expansion": 5}
     return _finish("STAGE_2", conditions, weights, {
         "current_close": current, "ma30": average, "ma30_slope_13w_pct": slope,
-        "price_return_13w_pct": trend_13w, "prior_resistance": prior_high,
+        "price_return_13w_pct": trend_13w,
+        "higher_highs_last_4w_vs_prior_4w": higher_highs,
+        "higher_lows_last_4w_vs_prior_4w": higher_lows,
+        "higher_highs_higher_lows_supporting_evidence": bool(higher_highs and higher_lows),
+        "prior_resistance": prior_high,
         "breakout": breakout, "latest_volume_vs_previous_4_week_average": volume_ratio,
         "recent_4w_vs_prior_4w_volume_ratio": buildup_ratio,
         "breakout_volume_spike_confirmed": volume_spike_confirmed,
