@@ -13,9 +13,6 @@ import numpy as np
 from .ohlcv_validation import validate_daily_ohlcv
 
 
-_REQUIRED = ("open", "high", "low", "close", "volume")
-
-
 def _prepare_trade_data(df: pd.DataFrame) -> pd.DataFrame:
     return validate_daily_ohlcv(df, min_rows=50)
 
