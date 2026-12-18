@@ -123,7 +123,7 @@ def _bars_payload(stock_df) -> list[list[Any]]:
 
 def _build_prompt(symbol: str, stock_df, scanner_result: dict) -> str:
     weinstein = scanner_result.get("weinstein") or {}
-    trend_template = scanner_result.get("stage2") or {}
+    trend_template = scanner_result.get("trend_template") or {}
     fundamentals = scanner_result.get("fundamentals") or {}
     vcp = scanner_result.get("vcp") or {}
     pullback = scanner_result.get("pullback") or {}
@@ -149,7 +149,7 @@ reliably reproduce a complex pattern from the available specification, mark
 that section UNABLE_TO_VERIFY rather than guessing.
 
 AUDIT SCOPE: independently review the seven-rule Minervini Trend Template, VCP, and Pullback.
-The Weinstein four-stage classification and SEPA fundamentals are supplied as upstream context only; do not treat Weinstein Stage 2 as the Trend Template, and do not claim to independently verify quarterly financial data from daily OHLCV candles. The Trend Template is a separate seven-rule filter. Never add Relative Strength as an eighth rule.
+The Weinstein four-stage classification and SEPA fundamentals are supplied as upstream context only; do not treat Weinstein Trend Template as the Trend Template, and do not claim to independently verify quarterly financial data from daily OHLCV candles. The Trend Template is a separate seven-rule filter. Never add Relative Strength as an eighth rule.
 
 Apply the user's selected seven-rule Trend Template subset below. The original book lists an eighth relative-strength rule, intentionally excluded by the user; do not add it:
 1. latest close > SMA150 and > SMA200
@@ -333,7 +333,7 @@ def audit_symbol(symbol: str, stock_df, scanner_result: dict) -> dict:
 
         # Deterministic guardrails: flag a direct 7/7 mismatch even if the
         # language model incorrectly labels the overall result as a match.
-        expected_trend_template = scanner_result.get("stage2") or {}
+        expected_trend_template = scanner_result.get("trend_template") or {}
         gemini_trend_template = audit.get("trend_template") or {}
         expected_score = expected_trend_template.get("score")
         actual_score = gemini_trend_template.get("score")
@@ -432,7 +432,7 @@ def audit_symbol(symbol: str, stock_df, scanner_result: dict) -> dict:
                 f"VCP state differs: scanner={expected_vcp_state}, Gemini={actual_vcp_state}."
             )
 
-        stage2_evaluated = bool(expected_trend_template.get("criteria"))
+        trend_template_evaluated = bool(expected_trend_template.get("criteria"))
         vcp_verified = (
             expected_vcp_state is not None
             and actual_vcp_state is not None
@@ -448,7 +448,7 @@ def audit_symbol(symbol: str, stock_df, scanner_result: dict) -> dict:
         )
         if (
             audit.get("status") == "MATCH"
-            and not (stage2_evaluated and vcp_verified and pullback_verified)
+            and not (trend_template_evaluated and vcp_verified and pullback_verified)
         ):
             audit["status"] = "UNABLE_TO_VERIFY"
             audit.setdefault("discrepancies", []).append(

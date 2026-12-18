@@ -20,7 +20,7 @@ def is_configured() -> bool:
 
 def build_candidate_message(symbol: str, result: dict, audit: dict | None = None) -> str:
     weinstein = result.get("weinstein") or {}
-    stage2 = result.get("stage2") or {}
+    trend_template = result.get("trend_template") or {}
     fundamentals = result.get("fundamentals") or {}
     vcp = result.get("vcp") or {}
     pullback = result.get("pullback") or {}
@@ -33,13 +33,13 @@ def build_candidate_message(symbol: str, result: dict, audit: dict | None = None
         if stage == "READY_FOR_LIVE_MONITORING"
         else "MINERVINI V2 — مرشح قيد المراقبة"
     )
-    stage2_label = (
+    trend_template_label = (
         "اجتاز"
-        if stage2.get("passed")
+        if trend_template.get("passed")
         else "لم يُشغّل لأن Weinstein لم يؤكد المرحلة الثانية"
-        if stage2.get("status") in {"NOT_REACHED", "SKIPPED"} or not stage2
+        if trend_template.get("status") in {"NOT_REACHED", "SKIPPED"} or not stage2
         else "بيانات غير كافية"
-        if stage2.get("status") == "INSUFFICIENT_DATA"
+        if trend_template.get("status") == "INSUFFICIENT_DATA"
         else "لم يجتز"
     )
     fundamentals_label = (
@@ -53,16 +53,16 @@ def build_candidate_message(symbol: str, result: dict, audit: dict | None = None
         if not fundamentals.get("available")
         else "لم تجتز"
     )
-    stage2_score = stage2.get("score_text")
-    if not stage2_score:
-        stage2_score = f"{stage2['score']}/7" if stage2.get("score") is not None else "غير متاح"
+    trend_template_score = trend_template.get("score_text")
+    if not trend_template_score:
+        trend_template_score = f"{stage2['score']}/7" if trend_template.get("score") is not None else "غير متاح"
     lines = [
         headline,
         f"الرمز: {symbol}",
         f"الحالة: {stage}",
         f"المسار: {setup_path}",
         f"Weinstein: {weinstein.get('stage', 'غير متاح')} — {weinstein.get('reason', 'لا يوجد تشخيص')}",
-        f"Minervini Trend Template: {stage2_label} ({stage2_score})",
+        f"Minervini Trend Template: {trend_template_label} ({trend_template_score})",
         f"SEPA Fundamentals: {fundamentals_label}",
         f"VCP: {vcp.get('pattern_state', 'غير متاح')}",
         f"Pullback: {'نشط' if pullback.get('pullback_active') else 'غير نشط'}",
@@ -70,7 +70,7 @@ def build_candidate_message(symbol: str, result: dict, audit: dict | None = None
     ]
     if audit.get("scope"):
         lines.append(
-            "نطاق Gemini: تمت مراجعة شروط Stage 2 وVCP وPullback؛ "
+            "نطاق Gemini: تمت مراجعة شروط Trend Template وVCP وPullback؛ "
             "المرحلة الأولى سياق فقط ولم تتم مراجعتها مستقلاً."
         )
     discrepancies = audit.get("discrepancies") or []

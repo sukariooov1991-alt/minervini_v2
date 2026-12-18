@@ -512,7 +512,7 @@ class PipelineSetupConfirmationTests(unittest.TestCase):
             },
             index=dates,
         )
-        stage2 = {"passed": True, "score": 7, "total_criteria": 7, "status": "STAGE2_CONFIRMED"}
+        trend_template = {"passed": True, "score": 7, "total_criteria": 7, "status": "TREND_TEMPLATE_CONFIRMED"}
         candidate = {
             "path": "VCP_PATH",
             "kwargs": {"setup_type": "VCP"},
@@ -525,7 +525,7 @@ class PipelineSetupConfirmationTests(unittest.TestCase):
                 "stage": "STAGE_2", "label": "Stage 2", "available": True,
                 "is_confirmed": True, "stage_results": {},
             }),
-            patch("minervini_v2.analysis.pipeline.check_trend_template", return_value=stage2),
+            patch("minervini_v2.analysis.pipeline.check_trend_template", return_value=trend_template),
             patch("minervini_v2.analysis.pipeline.fetch_yahoo_quarterly_fundamentals", return_value=pd.DataFrame()),
             patch("minervini_v2.analysis.pipeline.evaluate_fundamentals", return_value={
                 "available": True, "passed": True, "score": 100,
