@@ -27,6 +27,7 @@ def _setup_entry_candidates(
     stock_df: pd.DataFrame,
     vcp: Dict[str, Any],
     pullback,
+    indicator_df: Optional[pd.DataFrame] = None,
 ) -> list[Dict[str, Any]]:
     """Build entry previews for every confirmed setup path."""
     candidates: list[Dict[str, Any]] = []
@@ -56,6 +57,7 @@ def _setup_entry_candidates(
         try:
             alert = calculate_entry_alert(
                 df=stock_df,
+                indicator_df=indicator_df if indicator_df is not None else stock_df,
                 symbol=symbol,
                 **candidate["kwargs"],
             )
@@ -292,6 +294,7 @@ def evaluate_stock(
             stock_df=stock_df,
             vcp=vcp,
             pullback=pullback,
+            indicator_df=completed_history_df if completed_history_df is not None else stock_df,
         )
         if trend_template_passed and fundamentals_passed else []
     )
