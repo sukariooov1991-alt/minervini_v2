@@ -76,6 +76,21 @@ def normalize_ohlcv(df: pd.DataFrame) -> pd.DataFrame:
     out = out.sort_index()
     if out.index.has_duplicates:
         raise ValueError("Provider returned multiple daily bars for the same session.")
+    split_events = []
+    split_column = next(
+        (
+            column for column in out.columns
+            if str(column).strip().lower().replace(" ", "_") == "stock_splits"
+        ),
+        None,
+    )
+    if split_column is not None:
+        split_values = pd.to_numeric(out[split_column], errors="coerce").fillna(0.0)
+        split_events = [
+            {"date": str(session_date.date()), "ratio": float(ratio)}
+            for session_date, ratio in split_values.items()
+            if float(ratio) != 0.0
+        ]
     non_trading_dates = [
         session_date for session_date in out.index.date
         if not is_trading_day(session_date)
