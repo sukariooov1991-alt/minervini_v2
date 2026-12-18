@@ -335,9 +335,11 @@ def analyze_weinstein_stages(daily_data: pd.DataFrame, *,
         "as_of_week": weekly.index[-1].date().isoformat() if len(weekly) else None,
         "stage_results": reports,
         "scores_are_probabilities": False,
-        "qualification_role": "diagnostic_only",
+        "qualification_role": "qualification_gate",
         "reason": (
-            "Weinstein stage classification is informational and does not gate any Minervini filter or stock card."
+            "Weinstein Stage 2 is confirmed; the stock may advance to Minervini Trend Template."
+            if label == "STAGE_2" and confirmed else
+            f"Weinstein {label.replace('_', ' ')} is confirmed; it does not satisfy the Stage 2 entry gate."
             if confirmed else
             "No single Weinstein stage was confirmed; all four detector results remain available for review."
         ),
