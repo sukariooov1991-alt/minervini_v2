@@ -70,7 +70,7 @@ class WeinsteinStageFilterTests(unittest.TestCase):
         result = analyze_weinstein_stages(frame)
         self.assertFalse(result["stage_results"]["STAGE_1"]["available"])
         self.assertFalse(result["stage_results"]["STAGE_2"]["available"])
-        self.assertEqual(result["stage"], "TRANSITION_OR_UNCONFIRMED")
+        self.assertEqual(result["stage"], "UNAVAILABLE")
 
 
 if __name__ == "__main__":
