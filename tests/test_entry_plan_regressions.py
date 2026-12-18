@@ -1,0 +1,105 @@
+import unittest
+
+import numpy as np
+import pandas as pd
+
+from minervini_v2.analysis.entry_alerts import calculate_entry_alert
+from minervini_v2.analysis.trade_plan import generate_trade_plan
+
+
+def make_history(periods=70):
+    dates = pd.bdate_range("2025-01-02", periods=periods)
+    close = np.linspace(80.0, 100.0, periods)
+    return pd.DataFrame(
+        {
+            "open": close * 0.999,
+            "high": close * 1.01,
+            "low": close * 0.99,
+            "close": close,
+            "volume": np.full(periods, 1_000_000.0),
+        },
+        index=dates,
+    )
+
+
+class EntryPlanRegressionTests(unittest.TestCase):
+    def test_confirmed_pullback_entry_and_stop_do_not_drift_with_new_daily_bar(self):
+        history = make_history()
+        first = generate_trade_plan(
+            history,
+            setup_type="PULLBACK",
+            pullback_entry_price=101.0,
+            pullback_stop_loss=96.0,
+        )
+        changed = history.copy()
+        changed.iloc[-1, changed.columns.get_loc("high")] = 125.0
+        changed.iloc[-1, changed.columns.get_loc("low")] = 75.0
+        second = generate_trade_plan(
+            changed,
+            setup_type="PULLBACK",
+            pullback_entry_price=101.0,
+            pullback_stop_loss=96.0,
+        )
+        self.assertTrue(first["valid_plan"])
+        self.assertTrue(second["valid_plan"])
+        self.assertEqual(first["entry"]["entry_price"], 101.0)
+        self.assertEqual(second["entry"]["entry_price"], 101.0)
+        self.assertEqual(first["risk_management"]["stop_loss"], 96.0)
+        self.assertEqual(second["risk_management"]["stop_loss"], 96.0)
+
+    def test_live_entry_alert_uses_completed_candles_for_atr(self):
+        completed = make_history()
+        live = completed.copy()
+        live_date = completed.index[-1] + pd.offsets.BDay(1)
+        live.loc[live_date] = {
+            "open": 100.0,
+            "high": 130.0,
+            "low": 70.0,
+            "close": 101.0,
+            "volume": 2_000_000.0,
+        }
+        expected = generate_trade_plan(
+            completed,
+            setup_type="VCP",
+            vcp_pivot_price=100.0,
+            vcp_stop_price=98.0,
+        )
+        alert = calculate_entry_alert(
+            df=live,
+            indicator_df=completed,
+            symbol="TEST",
+            setup_type="VCP",
+            vcp_pivot_price=100.0,
+            vcp_stop_price=98.0,
+            market_session="REGULAR",
+            volume_is_live=True,
+        )
+        self.assertTrue(expected["valid_plan"])
+        self.assertTrue(alert.valid_plan)
+        self.assertAlmostEqual(
+            alert.atr,
+            expected["risk_management"]["atr"],
+            places=10,
+        )
+        self.assertEqual(alert.last_price, 101.0)
+
+    def test_invalid_risk_plan_is_not_mislabeled_as_stop_loss_hit(self):
+        data = make_history()
+        data.iloc[-1, data.columns.get_loc("open")] = 90.0
+        data.iloc[-1, data.columns.get_loc("high")] = 91.0
+        data.iloc[-1, data.columns.get_loc("low")] = 89.0
+        data.iloc[-1, data.columns.get_loc("close")] = 90.0
+        alert = calculate_entry_alert(
+            data,
+            symbol="TEST",
+            setup_type="VCP",
+            max_risk_pct=7.0,
+            vcp_pivot_price=110.0,
+            vcp_stop_price=100.0,
+        )
+        self.assertFalse(alert.valid_plan)
+        self.assertEqual(alert.alert_type, "INVALID_PLAN")
+
+
+if __name__ == "__main__":
+    unittest.main()
