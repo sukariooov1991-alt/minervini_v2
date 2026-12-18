@@ -594,6 +594,14 @@ class InstitutionalAccumulationDiagnosticTests(unittest.TestCase):
             "final contraction's average volume is below the average Volume of prior.tail(50)",
             prompt,
         )
+        self.assertIn(
+            "volume_multiple_required",
+            prompt,
+        )
+        self.assertIn(
+            ">= the configured breakout volume multiple",
+            prompt,
+        )
         self.assertNotIn("relative-strength rating", prompt.lower())
 
 
