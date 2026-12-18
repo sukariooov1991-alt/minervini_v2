@@ -84,7 +84,7 @@ class BulkScanProgressTests(unittest.TestCase):
         progress = state.scan_progress_payload()
         self.assertEqual(progress["status"], "stopped")
         self.assertEqual(progress["completed"], 1)
-        self.assertEqual(progress["current_symbol"], None)
+        self.assertIsNone(progress["current_symbol"])
 
 
 if __name__ == "__main__":
