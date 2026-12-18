@@ -240,25 +240,22 @@ def analyze_vcp(
         }
         for index, item in enumerate(contractions)
     ]
-    failed = [name for name, passed in conditions.items() if not passed]
+    failed = [name for name in ("contract", "dry", "above_sma50", "breakout") if not conditions[name]]
     reason = (
-        "Two to six progressively shallower contractions, declining volume "
-        "during the contractions, price above SMA50, and a pivot breakout "
-        "with expanding volume were confirmed."
+        "Two to six progressively shallower contractions, a tight final "
+        "contraction, final-contraction volume below its 50-bar average, "
+        "price above SMA50, and a pivot breakout with the configured volume "
+        "multiple were confirmed."
         if is_vcp
         else (
-            "The VCP structure and intraday breakout conditions are present; "
+            "The VCP structure and price/volume breakout candidate are present; "
             "final confirmation is deferred until the daily candle closes."
-            if (
-                not allow_breakout and contract and dry_up
-                and above_sma50 and breakout_close_above
-            )
+            if not allow_breakout and breakout_candidate
             else (
-                "Price is above the VCP pivot, but breakout volume confirmation is still missing."
+                "Price is above the VCP pivot, but breakout volume has not reached "
+                f"{breakout_volume_multiple:.2f}x the prior 50-bar average."
                 if (
-                    allow_breakout and contract and dry_up
-                    and above_sma50 and breakout_close_above
-                    and not breakout_volume_expanding
+                    breakout_close_above and not breakout_volume_expanding
                 )
                 else "VCP is not fully confirmed; unmet conditions: " + ", ".join(failed)
             )
