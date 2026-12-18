@@ -252,9 +252,11 @@ def evaluate_stock(
     # search is made after the exchange closes. Live monitors pass the actual
     # exchange session and therefore cannot confirm from an incomplete daily candle.
     if allow_completed_signal_confirmation is None:
+        # Unknown session state is not proof that the daily candle is complete.
+        # Only an explicit CLOSED state may confirm a daily VCP/Pullback signal.
         signal_confirmation_allowed = (
-            market_session is None
-            or str(market_session).upper() == "CLOSED"
+            market_session is not None
+            and str(market_session).upper() == "CLOSED"
         )
     else:
         signal_confirmation_allowed = bool(allow_completed_signal_confirmation)
