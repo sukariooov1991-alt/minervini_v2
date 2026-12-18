@@ -2222,7 +2222,7 @@
 
       async function startBulkScan() {
         const symbols = String(bulkScanInput.value || "")
-          .split(/[\\s,;]+/)
+          .split(/[\s,;]+/)
           .map(value => value.trim().toUpperCase())
           .filter(Boolean);
         const uniqueSymbols = Array.from(new Set(symbols));
@@ -2235,7 +2235,7 @@
           return;
         }
         try {
-          localStorage.setItem("minervini_scan_symbols_v1", uniqueSymbols.join("\\n"));
+          localStorage.setItem("minervini_scan_symbols_v1", uniqueSymbols.join("\n"));
         } catch (_) {}
         bulkScanStart.disabled = true;
         bulkScanMessage.textContent = "جارٍ بدء الفحص...";
