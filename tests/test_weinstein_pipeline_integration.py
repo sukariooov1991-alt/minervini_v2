@@ -58,6 +58,10 @@ class WeinsteinPipelineIntegrationTests(unittest.TestCase):
         self.assertEqual(result["trend_template"]["status"], "SKIPPED_WEINSTEIN_GATE")
         self.assertEqual(result["fundamentals"]["status"], "NOT_REACHED")
         trend_template.assert_not_called()
+        vcp.assert_not_called()
+        pb.assert_not_called()
+        self.assertEqual(result["vcp"]["pattern_state"], "NOT_REACHED")
+        self.assertEqual(result["pullback"]["status"], "NOT_REACHED")
         self.assertTrue(result["diagnostic_only"])
 
 
