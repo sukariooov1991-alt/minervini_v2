@@ -4,12 +4,14 @@ The Minervini V2 scanner now calculates Weinstein-style weekly stage diagnostics
 
 ## Integration contract
 
-- The four Weinstein detectors classify Stage 1–4 independently.
-- Only a uniquely confirmed Weinstein Stage 2 passes the first qualification gate and advances the stock to Minervini Trend Template.
-- A confirmed Stage 1, 3 or 4, an ambiguous transition, or insufficient data does not advance to Trend Template.
+- The four Weinstein detectors always report independently so the card can show all four stage assessments and the current classification.
+- If exactly one stage is confirmed, that stage is the confirmed classification. If weekly evidence is available but no unique stage is confirmed, the classifier reports the closest stage as PROVISIONAL; a provisional label is diagnostic only and never opens a qualification gate.
+- Only a confirmed Weinstein Stage 2 passes the first qualification gate and advances the stock to Minervini Trend Template.
+- A confirmed Stage 1, 3 or 4, a provisional classification, or insufficient data does not advance to Trend Template.
 - Every detector result, score, condition and metric is retained and displayed on the stock card.
 - Failure of the Weinstein gate never removes the card or disables its diagnostic display.
 - The weekly 30-week simple moving average is the common trend reference.
+- A Stage 1, 3 or 4 classification is a successful stage diagnosis, not a failed Weinstein calculation. It simply does not qualify for the Stage 2-only Trend Template gate.
 - An incomplete current week is excluded. During a regular session, a partial current week is excluded while a fully completed prior week is retained.
 - Detector scores are screening scores, not probabilities.
 
@@ -33,6 +35,6 @@ Breakout, volume, and price-structure checks are retained as additional diagnost
 
 ## API
 
-`analyze_weinstein_stages(daily_data, market_session=None)` returns `stage`, `label`, `is_confirmed`, `completed_weekly_bars`, `as_of_week`, `stage_results`, and `qualification_role="qualification_gate"`. Only a uniquely confirmed `STAGE_2` advances.
+`analyze_weinstein_stages(daily_data, market_session=None)` returns `stage`, `label`, `is_confirmed`, `classification_status` (CONFIRMED / PROVISIONAL / UNAVAILABLE), `completed_weekly_bars`, `as_of_week`, `stage_results`, and `qualification_role="qualification_gate"`. A provisional stage is the closest diagnostic classification only. Only a confirmed `STAGE_2` advances.
 
 Each entry in `stage_results` contains `available`, `is_stage`, `score`, `threshold`, `conditions`, `metrics`, and `reason`.
