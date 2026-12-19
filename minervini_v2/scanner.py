@@ -263,9 +263,22 @@ class _WaitingCandidateMonitor:
         self.fundamentals_retry_after = 0.0
         self.fundamentals_error = None
         initial_trend = initial_result.get("trend_template")
+        self.weinstein_gate_passed = bool(initial_result.get("weinstein_gate_passed"))
         self.trend_template = dict(initial_trend) if initial_trend is not None else None
-        if self.trend_template is None:
+        if self.trend_template is None and self.weinstein_gate_passed:
             self.trend_template = check_trend_template(self.base_df)
+        elif self.trend_template is None:
+            self.trend_template = {
+                "passed": False,
+                "score": None,
+                "total_criteria": 7,
+                "status": "SKIPPED_WEINSTEIN_GATE",
+                "criteria": {},
+                "conditions": {},
+                "metrics": {},
+                "reason": "لم يتأكد Weinstein Stage 2؛ لم يتم تشغيل Trend Template.",
+                "qualification_role": "not_reached",
+            }
         self.entry_monitor = None
         self.entry_monitor_kwargs = None
         self.daily_refresh_future = None
@@ -331,8 +344,10 @@ class _WaitingCandidateMonitor:
                 refreshed_setup = previous_setup
             self.confirmed_setup = refreshed_setup
             daily_trend = daily_result.get("trend_template")
-            if daily_trend is None:
+            daily_gate_passed = bool(daily_result.get("weinstein_gate_passed"))
+            if daily_trend is None and daily_gate_passed:
                 daily_trend = check_trend_template(self.base_df)
+            self.weinstein_gate_passed = daily_gate_passed
             self.trend_template = dict(daily_trend) if daily_trend is not None else None
             self.data_quality = _data_quality_from_frame(self.base_df)
             logger.info(
@@ -474,20 +489,38 @@ class _WaitingCandidateMonitor:
             trend_template_high = float(price)
             trend_template_low = float(price)
             include_current_range = False
-        try:
-            self.trend_template = check_trend_template(
-                trend_template_history,
-                current_price=float(price),
-                current_high=trend_template_high,
-                current_low=trend_template_low,
-                include_current_range=include_current_range,
-                live_bar_in_frame=live_bar_in_frame,
-            )
-        except Exception:
-            logger.exception(
-                "LIVE_TREND_TEMPLATE_RECALCULATION_FAILED | symbol=%s",
-                self.symbol,
-            )
+        # Do not run Minervini's daily Trend Template outside Weinstein
+        # Stage 2. Its live recalculation is conditional on the same first gate
+        # used by the historical pipeline.
+        current_result = self.scanner.results.get(self.symbol) or {}
+        self.weinstein_gate_passed = bool(current_result.get("weinstein_gate_passed"))
+        if self.weinstein_gate_passed:
+            try:
+                self.trend_template = check_trend_template(
+                    trend_template_history,
+                    current_price=float(price),
+                    current_high=trend_template_high,
+                    current_low=trend_template_low,
+                    include_current_range=include_current_range,
+                    live_bar_in_frame=live_bar_in_frame,
+                )
+            except Exception:
+                logger.exception(
+                    "LIVE_TREND_TEMPLATE_RECALCULATION_FAILED | symbol=%s",
+                    self.symbol,
+                )
+        else:
+            self.trend_template = {
+                "passed": False,
+                "score": None,
+                "total_criteria": 7,
+                "status": "SKIPPED_WEINSTEIN_GATE",
+                "criteria": {},
+                "conditions": {},
+                "metrics": {},
+                "reason": "لم يتأكد Weinstein Stage 2؛ لم يتم تشغيل Trend Template.",
+                "qualification_role": "not_reached",
+            }
 
         combined = _merge_live_bar(
             self.base_df,
@@ -1251,6 +1284,8 @@ class MinerviniScanner:
             "weinstein_stage": weinstein.get("stage", "UNAVAILABLE"),
             "weinstein_label": weinstein.get("label", "بيانات Weinstein غير متاحة"),
             "weinstein_confirmed": bool(weinstein.get("is_confirmed")),
+            "weinstein_classification_status": weinstein.get("classification_status", "UNAVAILABLE"),
+            "weinstein_top_stage_fit_ratio": weinstein.get("top_stage_fit_ratio_diagnostic_only"),
             "weinstein_reason": weinstein.get("reason"),
             "fundamentals_evaluated": bool((item.get("fundamentals") or {}).get("available")),
             "fundamentals_ok": bool((item.get("fundamentals") or {}).get("passed")),
@@ -1312,7 +1347,7 @@ class MinerviniScanner:
             "trend_template_proxy_thresholds": trend_template.get("proxy_thresholds") or {},
             "trend_template_transition_evidence": trend_template.get("metrics") or {},
             "vcp_ok": vcp_ok,
-            "vcp_evaluated": item.get("vcp") is not None,
+            "vcp_evaluated": bool(vcp.get("evaluated", vcp.get("pattern_state") != "NOT_REACHED")),
             "vcp_label": (
                 "اختراق مؤكد ✓" if vcp_ok else
                 "نموذج VCP مرصود — بانتظار اجتياز المراحل السابقة" if vcp.get("is_vcp") else
@@ -1335,12 +1370,13 @@ class MinerviniScanner:
             "vcp_reason": vcp.get("reason"),
             "vcp_conditions": vcp.get("conditions") or {},
             "pullback_ok": pullback_ok,
-            "pullback_evaluated": item.get("pullback") is not None,
+            "pullback_evaluated": bool(pullback.get("evaluated", pullback.get("status") != "NOT_REACHED")),
             "pullback_label": (
                 "إشارة ارتداد مؤكدة ✓" if pullback_ok
                 else "إشارة ارتداد لحظية — بانتظار إغلاق الشمعة" if pullback.get("resume_candidate")
                 else "إشارة Pullback مرصودة — بانتظار اجتياز المراحل السابقة" if pullback.get("resume_signal")
                 else "تراجع نشط" if pullback.get("pullback_active")
+                else "لم يتم التشغيل — المراحل السابقة لم تجتز" if pullback.get("status") == "NOT_REACHED"
                 else "تعذر التقييم" if pullback.get("diagnostic_error")
                 else "لم يتحقق"
             ),
