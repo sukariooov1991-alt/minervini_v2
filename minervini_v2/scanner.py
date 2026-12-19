@@ -73,6 +73,7 @@ def _card_status_label(
     live_monitor_created: bool,
     live_monitor_active: bool,
     live_quote_received: bool,
+    weinstein_stage: Optional[str] = None,
 ) -> str:
     """Prioritize qualification state over the fact a card has a quote subscription."""
     if is_ready and live_monitor_active and live_quote_received:
@@ -84,7 +85,9 @@ def _card_status_label(
     if is_ready:
         return "جاهز للمراقبة — دون سعر حي"
     if stage == "WEINSTEIN_NOT_STAGE2":
-        return "لم يجتز Weinstein Stage 2"
+        if weinstein_stage in {"STAGE_1", "STAGE_3", "STAGE_4"}:
+            return f"تشخيص Weinstein: {weinstein_stage.replace('_', ' ')} — لا ينتقل إلى Trend Template"
+        return "لم يتأكد تصنيف Weinstein Stage 2"
     if stage == "TREND_TEMPLATE_FAILED":
         return "لم يجتز Trend Template"
     if stage == "FUNDAMENTALS_UNAVAILABLE":
@@ -1318,6 +1321,7 @@ class MinerviniScanner:
             "status_label": _card_status_label(
                 stage, is_ready, live_monitor_created,
                 live_monitor_active, live_quote_received,
+                weinstein.get("stage"),
             ),
             "live_monitor_active": live_monitor_active,
             "live_quote_received": live_quote_received,
