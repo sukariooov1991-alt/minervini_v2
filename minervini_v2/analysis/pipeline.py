@@ -245,49 +245,68 @@ def evaluate_stock(
     elif fundamentals_passed:
         result["stage"] = "WAITING"
 
-    # Evaluate VCP and Pullback independently for every visible stock.
-    # They are separate entry paths; either one is sufficient after all
-    # upstream gates. Their diagnostics are still shown when an earlier gate fails.
-    # Historical manual scans use completed daily candles, even when the
-    # search is made after the exchange closes. Live monitors pass the actual
-    # exchange session and therefore cannot confirm from an incomplete daily candle.
-    if allow_completed_signal_confirmation is None:
-        # Unknown session state is not proof that the daily candle is complete.
-        # Only an explicit CLOSED state may confirm a daily VCP/Pullback signal.
-        signal_confirmation_allowed = (
-            market_session is not None
-            and str(market_session).upper() == "CLOSED"
-        )
+    # VCP and Pullback are the next qualification layer, not parallel
+    # diagnostics for stocks that have not passed the preceding SEPA gates.
+    # Keep explicit NOT_REACHED states so the card explains the sequence.
+    if trend_template_passed and fundamentals_passed:
+        if allow_completed_signal_confirmation is None:
+            # Unknown session state is not proof that the daily candle is complete.
+            signal_confirmation_allowed = (
+                market_session is not None
+                and str(market_session).upper() == "CLOSED"
+            )
+        else:
+            signal_confirmation_allowed = bool(allow_completed_signal_confirmation)
+        try:
+            vcp = analyze_vcp(stock_df, allow_breakout=signal_confirmation_allowed)
+        except Exception as exc:
+            logger.exception("VCP_DIAGNOSTIC_FAILED | symbol=%s", symbol)
+            vcp = {
+                "is_vcp": False,
+                "pattern_state": "DIAGNOSTIC_ERROR",
+                "evaluated": True,
+                "conditions": {},
+                "reason": str(exc),
+                "diagnostic_error": str(exc),
+            }
+        result["vcp"] = vcp
+
+        try:
+            pullback_result = detect_pullback(
+                stock_df,
+                allow_resume=signal_confirmation_allowed,
+            )
+            pullback = pullback_result
+            result["pullback"] = pullback_result.to_dict()
+            result["pullback"]["evaluated"] = True
+        except Exception as exc:
+            logger.exception("PULLBACK_DIAGNOSTIC_FAILED | symbol=%s", symbol)
+            pullback = {
+                "pullback_active": False,
+                "resume_signal": False,
+                "evaluated": True,
+                "resume_reason": str(exc),
+                "diagnostic_error": str(exc),
+            }
+            result["pullback"] = pullback
     else:
-        signal_confirmation_allowed = bool(allow_completed_signal_confirmation)
-    try:
-        vcp = analyze_vcp(stock_df, allow_breakout=signal_confirmation_allowed)
-    except Exception as exc:
-        logger.exception("VCP_DIAGNOSTIC_FAILED | symbol=%s", symbol)
         vcp = {
             "is_vcp": False,
-            "pattern_state": "DIAGNOSTIC_ERROR",
+            "pattern_state": "NOT_REACHED",
+            "evaluated": False,
+            "qualification_role": "not_reached",
             "conditions": {},
-            "reason": str(exc),
-            "diagnostic_error": str(exc),
+            "reason": "لم يتم تشغيل VCP لأن المراحل السابقة لم تُجتز.",
         }
-    result["vcp"] = vcp
-
-    try:
-        pullback_result = detect_pullback(
-            stock_df,
-            allow_resume=signal_confirmation_allowed,
-        )
-        pullback = pullback_result
-        result["pullback"] = pullback_result.to_dict()
-    except Exception as exc:
-        logger.exception("PULLBACK_DIAGNOSTIC_FAILED | symbol=%s", symbol)
         pullback = {
             "pullback_active": False,
             "resume_signal": False,
-            "resume_reason": str(exc),
-            "diagnostic_error": str(exc),
+            "evaluated": False,
+            "status": "NOT_REACHED",
+            "qualification_role": "not_reached",
+            "reason": "لم يتم تشغيل Pullback لأن المراحل السابقة لم تُجتز.",
         }
+        result["vcp"] = vcp
         result["pullback"] = pullback
 
     candidates = (
