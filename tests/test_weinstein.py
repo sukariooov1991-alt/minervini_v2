@@ -69,6 +69,27 @@ class WeinsteinStageFilterTests(unittest.TestCase):
             self.assertIn("conditions", report)
             self.assertIn("metrics", report)
 
+    def test_unconfirmed_data_still_reports_the_closest_of_four_stages(self):
+        frame = daily_frame(weeks=90, trend=0.006)
+        reports = {
+            "STAGE_1": {"available": True, "is_stage": False, "score": 45.0, "threshold": 70.0, "conditions": {}, "metrics": {}},
+            "STAGE_2": {"available": True, "is_stage": False, "score": 60.0, "threshold": 70.0, "conditions": {}, "metrics": {}},
+            "STAGE_3": {"available": True, "is_stage": False, "score": 30.0, "threshold": 65.0, "conditions": {}, "metrics": {}},
+            "STAGE_4": {"available": True, "is_stage": False, "score": 20.0, "threshold": 70.0, "conditions": {}, "metrics": {}},
+        }
+        with (
+            patch("minervini_v2.analysis.weinstein.classifier.detect_weinstein_stage1", return_value=reports["STAGE_1"]),
+            patch("minervini_v2.analysis.weinstein.classifier.detect_weinstein_stage2", return_value=reports["STAGE_2"]),
+            patch("minervini_v2.analysis.weinstein.classifier.detect_weinstein_stage3", return_value=reports["STAGE_3"]),
+            patch("minervini_v2.analysis.weinstein.classifier.detect_weinstein_stage4", return_value=reports["STAGE_4"]),
+        ):
+            result = analyze_weinstein_stages(frame)
+
+        self.assertEqual(result["stage"], "STAGE_2")
+        self.assertEqual(result["classification_status"], "PROVISIONAL")
+        self.assertFalse(result["is_confirmed"])
+        self.assertEqual(set(result["stage_results"]), set(reports))
+
     def test_sustained_uptrend_confirms_weinstein_stage2(self):
         result = analyze_weinstein_stages(daily_frame(weeks=90, trend=0.012))
         stage2 = result["stage_results"]["STAGE_2"]
