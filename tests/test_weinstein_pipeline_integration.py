@@ -41,13 +41,13 @@ class WeinsteinPipelineIntegrationTests(unittest.TestCase):
             patch("minervini_v2.analysis.pipeline.check_trend_template", return_value=trend_template) as trend_template,
             patch("minervini_v2.analysis.pipeline.analyze_weinstein_stages", return_value=weinstein),
             patch("minervini_v2.analysis.pipeline.analyze_institutional_accumulation", return_value={"qualification_role": "diagnostic_only"}),
-            patch("minervini_v2.analysis.pipeline.analyze_vcp", return_value={"is_vcp": False}),
+            patch("minervini_v2.analysis.pipeline.analyze_vcp", return_value={"is_vcp": False}) as vcp,
             patch(
                 "minervini_v2.analysis.pipeline.detect_pullback",
                 return_value=SimpleNamespace(
                     to_dict=lambda: {"pullback_active": False, "resume_signal": False}
                 ),
-            ),
+            ) as pb,
             patch("minervini_v2.analysis.pipeline.check_market_regime", return_value={"market_favorable": None}),
         ):
             result = evaluate_stock("TEST", frame, index_df=None, market_session="CLOSED")
@@ -58,6 +58,10 @@ class WeinsteinPipelineIntegrationTests(unittest.TestCase):
         self.assertEqual(result["trend_template"]["status"], "SKIPPED_WEINSTEIN_GATE")
         self.assertEqual(result["fundamentals"]["status"], "NOT_REACHED")
         trend_template.assert_not_called()
+        vcp.assert_not_called()
+        pb.assert_not_called()
+        self.assertEqual(result["vcp"]["pattern_state"], "NOT_REACHED")
+        self.assertEqual(result["pullback"]["status"], "NOT_REACHED")
         self.assertTrue(result["diagnostic_only"])
 
 

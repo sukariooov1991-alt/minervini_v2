@@ -33,6 +33,35 @@ class ConfirmedSetupPersistenceTests(unittest.TestCase):
         self.assertEqual(result["stage"], "READY_FOR_LIVE_MONITORING")
         self.assertTrue(result["fundamentals_gate_passed"])
 
+    def test_live_monitor_does_not_fallback_to_trend_template_without_stage2(self):
+        scanner = SimpleNamespace(
+            results={
+                "TEST": {
+                    "stage": "WEINSTEIN_NOT_STAGE2",
+                    "weinstein_gate_passed": False,
+                    "trend_template": None,
+                }
+            }
+        )
+        frame = pd.DataFrame(
+            {
+                "open": [10.0, 10.1],
+                "high": [10.5, 10.6],
+                "low": [9.8, 9.9],
+                "close": [10.2, 10.4],
+                "volume": [1000.0, 1100.0],
+            },
+            index=pd.bdate_range("2026-01-02", periods=2),
+        )
+        with (
+            patch("minervini_v2.scanner.get_cached_yahoo_quarterly_fundamentals", return_value=None),
+            patch("minervini_v2.scanner.check_trend_template") as trend_check,
+        ):
+            monitor = _WaitingCandidateMonitor(scanner, "TEST", frame)
+
+        trend_check.assert_not_called()
+        self.assertEqual(monitor.trend_template["status"], "SKIPPED_WEINSTEIN_GATE")
+
     def test_daily_refresh_does_not_erase_confirmed_setup_on_temporary_fundamentals_outage(self):
         monitor = object.__new__(_WaitingCandidateMonitor)
         monitor.symbol = "TEST"

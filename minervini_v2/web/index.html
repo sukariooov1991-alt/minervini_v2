@@ -462,6 +462,12 @@
       border-color: var(--accent-red-border);
     }
 
+    .mini-badge.diagnostic {
+      background-color: var(--bg-pill);
+      color: var(--text-muted);
+      border-color: var(--border-subtle);
+    }
+
     .entry-footer {
       background-color: var(--bg-card-soft);
       border: 1px solid var(--border-soft);
@@ -1553,12 +1559,14 @@
         const cMarket = createCriterionBox("السوق العام", "اتجاه السوق والمؤشرات العامة", "market");
 
         criteriaRow.setAttribute("aria-label", "مراحل التحليل المستمر");
+        // Keep the qualification path visually ordered. Independent
+        // evidence panels follow the qualification sequence as diagnostics.
         criteriaRow.appendChild(cWeinstein.box);
         criteriaRow.appendChild(cTrend.box);
         criteriaRow.appendChild(cFundamentals.box);
-        criteriaRow.appendChild(cAccumulation.box);
         criteriaRow.appendChild(cVcp.box);
         criteriaRow.appendChild(cPullback.box);
+        criteriaRow.appendChild(cAccumulation.box);
         criteriaRow.appendChild(cMarket.box);
 
         const footer = document.createElement("div");
@@ -1632,6 +1640,12 @@
           [/Core gates pass, but the quantitative base-quality score is below the watch threshold\./gi, "اجتازت القاعدة الشروط الأساسية، لكن درجة الجودة أقل من حد المراقبة."],
           [/Failed core condition\(s\): (.+)\./gi, "لم تجتز شروط المرحلة الأولى الأساسية: $1."],
           [/All seven mandatory Trend Template conditions passed\./gi, "اجتازت الشروط السبعة الإلزامية لقالب الاتجاه."],
+          [/Weinstein Stage 2 is confirmed; the stock may advance to Minervini Trend Template\./gi, "تم تأكيد Weinstein Stage 2؛ ينتقل السهم إلى فحص Trend Template."],
+          [/Weinstein STAGE_([134]) is confirmed; it does not satisfy the Stage 2 entry gate\./gi, "تم تأكيد تصنيف Weinstein Stage $1؛ هذا تصنيف تشخيصي ولا يفتح بوابة Trend Template."],
+          [/Weinstein STAGE_([1-4]) is the closest provisional classification; review its conditions before treating it as confirmed\./gi, "المرحلة الأقرب وفق البيانات هي Stage $1، لكن التصنيف مبدئي وغير مؤكد ولا يفتح بوابة Trend Template."],
+          [/Weekly data is insufficient to classify the stock; all four detector results remain available\./gi, "البيانات الأسبوعية غير كافية لتحديد مرحلة السهم؛ نتائج المراحل الأربع متاحة للمراجعة."],
+          [/STAGE_([1-4]) structure confirmed by the configured screening rules\./gi, "تم تأكيد بنية Stage $1 وفق قواعد الفحص التشغيلية."],
+          [/STAGE_([1-4]) structure not confirmed; review the individual conditions\./gi, "لم تتأكد بنية Stage $1؛ راجع الشروط والمؤشرات التفصيلية."],
           [/Trend Template failed: (.+)\./gi, "لم يجتز السهم شروط قالب الاتجاه: $1."],
           [/Stage 1 is qualitative: review sideways price action around the 200-day or 40-week average and volume versus the preceding Stage 4 decline\. The source supplies no numeric pass threshold\./gi, "المرحلة الأولى وصفية: تُراجع حركة السعر الجانبية حول متوسط 200 يوم أو 40 أسبوعاً، وحجم التداول مقارنة بمرحلة الهبوط السابقة. لا يحدد المصدر حدّاً رقمياً للنجاح."],
           [/Base meets the operational sideways, MA200-proximity, and volume-contraction tests\./gi, "اجتازت القاعدة اختبارات الحركة الجانبية والقرب من متوسط 200 يوم وانكماش الحجم وفق العتبات التشغيلية."],
@@ -1728,11 +1742,16 @@
         const weinsteinStage = item.weinstein_stage || "UNAVAILABLE";
         const weinsteinEvaluated = item.weinstein_evaluated === true;
         const weinsteinConfirmed = item.weinstein_confirmed === true;
+        const weinsteinClassification = item.weinstein_classification_status || (weinsteinConfirmed ? "CONFIRMED" : weinsteinEvaluated ? "PROVISIONAL" : "UNAVAILABLE");
+        // Stage 1, 3 and 4 are valid diagnostic classifications, not failed
+        // qualification checks. Only confirmed Stage 2 opens the next gate.
         const weinsteinBadgeClass = weinsteinStage === "STAGE_2" && weinsteinConfirmed
           ? "mini-badge ok"
-          : weinsteinStage === "STAGE_3" || weinsteinStage === "STAGE_4"
-            ? "mini-badge no"
-            : "mini-badge wait";
+          : weinsteinClassification === "CONFIRMED"
+            ? "mini-badge diagnostic"
+            : weinsteinClassification === "PROVISIONAL"
+              ? "mini-badge wait"
+              : "mini-badge diagnostic";
         const weinsteinNames = {
           STAGE_1: "المرحلة الأولى — التماسك",
           STAGE_2: "المرحلة الثانية — الاتجاه الصاعد",
@@ -1743,13 +1762,20 @@
           UNAVAILABLE: "غير متاح"
         };
         const weinsteinBadgeText = weinsteinEvaluated
-          ? (weinsteinNames[weinsteinStage] || item.weinstein_label || "غير مصنف")
+          ? weinsteinClassification === "CONFIRMED"
+            ? (weinsteinStage === "STAGE_2"
+              ? "اجتاز Stage 2 ✓ — يبدأ Trend Template"
+              : "تم تأكيد تصنيف " + (weinsteinNames[weinsteinStage] || item.weinstein_label || "مرحلة Weinstein") + " ✓ — تشخيص فقط")
+            : weinsteinClassification === "PROVISIONAL"
+              ? "الأقرب: " + (weinsteinNames[weinsteinStage] || item.weinstein_label || "مرحلة غير مؤكدة")
+              : (weinsteinNames[weinsteinStage] || item.weinstein_label || "غير مصنف")
           : "بيانات أسبوعية غير كافية";
         if (refs.cWeinsteinBadge.className !== weinsteinBadgeClass) refs.cWeinsteinBadge.className = weinsteinBadgeClass;
         if (refs.cWeinsteinBadge.textContent !== weinsteinBadgeText) refs.cWeinsteinBadge.textContent = weinsteinBadgeText;
         refs.cWeinsteinBox.dataset.result = !weinsteinEvaluated ? "unknown" :
           weinsteinStage === "STAGE_2" && weinsteinConfirmed ? "passed" :
-          weinsteinStage === "STAGE_3" || weinsteinStage === "STAGE_4" ? "failed" : "pending";
+          weinsteinClassification === "CONFIRMED" ? "unknown" :
+          weinsteinClassification === "PROVISIONAL" ? "pending" : "unknown";
 
         const fundamentalsOk = item.fundamentals_ok === true;
         const fundamentalsEvaluated = item.fundamentals_evaluated === true;
@@ -1767,7 +1793,7 @@
         const vcpOk = item.vcp_ok === true || item.setup_path === "VCP_PATH";
         const vcpEvaluated = item.vcp_evaluated === true;
         const vBadgeCls = `mini-badge ${vcpOk ? "ok" : vcpEvaluated ? item.diagnostic_only ? "diagnostic" : "wait" : "wait"}`;
-        const vBadgeTxt = vcpOk ? "تحقق ✓" : vcpEvaluated ? (item.vcp_label ? translateDiagnosticText(item.vcp_label) : "لم يتحقق") : "بانتظار المراحل السابقة";
+        const vBadgeTxt = vcpOk ? "تحقق ✓" : vcpEvaluated ? (item.vcp_label ? translateDiagnosticText(item.vcp_label) : "لم يتحقق") : (item.vcp_label || "لم يتم التشغيل — المراحل السابقة لم تجتز");
         if (refs.cVcpBadge.className !== vBadgeCls) refs.cVcpBadge.className = vBadgeCls;
         if (refs.cVcpBadge.textContent !== vBadgeTxt) refs.cVcpBadge.textContent = vBadgeTxt;
         refs.cVcpBox.dataset.result = vcpOk ? "passed" : vcpEvaluated && !item.diagnostic_only ? "pending" : vcpEvaluated ? "unknown" : "pending";
@@ -1775,7 +1801,7 @@
         const pullbackOk = item.pullback_ok === true || item.setup_path === "PULLBACK_PATH";
         const pullbackEvaluated = item.pullback_evaluated === true;
         const pBadgeCls = `mini-badge ${pullbackOk ? "ok" : pullbackEvaluated ? item.diagnostic_only ? "diagnostic" : "wait" : "wait"}`;
-        const pBadgeTxt = pullbackOk ? "اكتمل ✓" : pullbackEvaluated ? (item.diagnostic_only ? (item.pullback_label ? translateDiagnosticText(item.pullback_label) : "تشخيص فقط") : (item.pullback_label ? translateDiagnosticText(item.pullback_label) : "قيد الانتظار")) : "بانتظار المراحل السابقة";
+        const pBadgeTxt = pullbackOk ? "اكتمل ✓" : pullbackEvaluated ? (item.diagnostic_only ? (item.pullback_label ? translateDiagnosticText(item.pullback_label) : "تشخيص فقط") : (item.pullback_label ? translateDiagnosticText(item.pullback_label) : "قيد الانتظار")) : (item.pullback_label || "لم يتم التشغيل — المراحل السابقة لم تجتز");
         if (refs.cPullbackBadge.className !== pBadgeCls) refs.cPullbackBadge.className = pBadgeCls;
         if (refs.cPullbackBadge.textContent !== pBadgeTxt) refs.cPullbackBadge.textContent = pBadgeTxt;
         refs.cPullbackBox.dataset.result = pullbackOk ? "passed" : pullbackEvaluated && item.diagnostic_only ? "unknown" : "pending";
@@ -1823,7 +1849,8 @@
 
         const weinsteinDetails = [];
         if (item.weinstein_label) weinsteinDetails.push(item.weinstein_label);
-        if (item.weinstein_reason) weinsteinDetails.push(item.weinstein_reason);
+        if (item.weinstein_reason) weinsteinDetails.push(formatReason(item.weinstein_reason));
+        if (weinsteinClassification === "PROVISIONAL") weinsteinDetails.push("التصنيف الأقرب بين المراحل الأربع؛ لم يصل إلى حد التأكيد، ولا يفتح بوابة Trend Template.");
         if (item.weinstein_weekly_bars != null) weinsteinDetails.push(`الشموع الأسبوعية المكتملة: ${item.weinstein_weekly_bars}`);
         if (item.weinstein_as_of_week) weinsteinDetails.push(`آخر أسبوع مكتمل: ${item.weinstein_as_of_week}`);
         if (item.data_stale && item.data_freshness_message) weinsteinDetails.push(`تنبيه جودة البيانات: ${formatReason(item.data_freshness_message)}`);
@@ -1854,7 +1881,7 @@
         Object.entries(weinsteinResults).forEach(([stageKey, report]) => {
           const stageName = weinsteinNames[stageKey] || stageKey;
           weinsteinDetails.push(`${stageName}: ${report.score == null ? "غير متاح" : `${report.score}/100`}${report.is_stage ? " — تحقق" : " — لم يتأكد"}`);
-          if (report.reason) weinsteinDetails.push(report.reason);
+          if (report.reason) weinsteinDetails.push(formatReason(report.reason));
           Object.entries(report.conditions || {}).forEach(([key, passed]) => {
             weinsteinDetails.push(`${weinsteinConditionLabels[key] || key}: ${passed === true ? "اجتاز" : passed === false ? "لم يجتز" : "غير متاح"}`);
           });

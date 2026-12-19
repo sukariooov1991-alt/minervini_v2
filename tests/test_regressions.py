@@ -404,9 +404,9 @@ class LongbridgeLiveQuoteDispatchTests(unittest.TestCase):
 class CardStatusLabelTests(unittest.TestCase):
     def test_failed_qualification_is_not_hidden_by_live_subscription(self):
         label = _card_status_label(
-            "WEINSTEIN_NOT_STAGE2", False, True, True, True
+            "WEINSTEIN_NOT_STAGE2", False, True, True, True, "STAGE_3"
         )
-        self.assertEqual(label, "لم يجتز Weinstein Stage 2")
+        self.assertEqual(label, "تشخيص Weinstein: STAGE 3 — لا ينتقل إلى Trend Template")
 
     def test_waiting_candidate_status_explains_vcp_or_pullback(self):
         label = _card_status_label("WAITING", False, True, True, True)

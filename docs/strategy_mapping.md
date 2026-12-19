@@ -11,7 +11,7 @@ This document records what the current application implements, what is an operat
 
 ## Implemented technical qualification
 
-Qualification is routed in this order: (1) Weinstein weekly Stage 1–4 classification; only a uniquely confirmed Stage 2 advances, (2) the seven-condition Minervini Trend Template in minervini_v2/analysis/trend_template.py, (3) quarterly SEPA EPS/revenue growth, then (4) either VCP or Pullback. Cards remain visible for every requested symbol, including failed and unavailable filters.
+Qualification is routed in this order: (1) classify the stock into Weinstein weekly Stage 1–4, reporting a provisional closest stage when evidence is available but inconclusive; (2) only a confirmed Stage 2 advances to the seven-condition Minervini Trend Template in minervini_v2/analysis/trend_template.py; (3) quarterly SEPA EPS/revenue growth; then (4) either VCP or Pullback. VCP/Pullback are marked NOT_REACHED until all preceding gates pass. Cards remain visible for every requested symbol, including confirmed Stage 1/3/4 diagnoses, provisional classifications, failed gates, and unavailable data.
 
 1. Price above the 150-day and 200-day simple moving averages.
 2. 150-day SMA above 200-day SMA.
@@ -52,6 +52,7 @@ The current application calculates a technical stop preview, risk per share, rew
 - No institutional fund-count or institutional-ownership percentage gate.
 - Analyst estimate revisions/trends remain optional diagnostics rather than qualification gates; management guidance is not sourced.
 - The legacy Minervini daily base classifier has been removed from the active pipeline; institutional demand/supply evidence remains diagnostic in analysis/accumulation.py.
+- Weinstein Stage 1, Stage 3, and Stage 4 are successful stage classifications for diagnosis, not failed classification checks. They do not pass the Stage 2-only Trend Template gate. If the classifier cannot confirm one unique stage, it presents the closest stage as provisional without opening that gate.
 - VCP and Pullback are independent setup paths after Weinstein Stage 2, the seven-condition Trend Template, and SEPA fundamentals; either path is sufficient.
 - Do not add a threshold merely because it appears in a secondary screener or a third-party implementation. Distinguish source rules from application approximations.
 
