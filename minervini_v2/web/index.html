@@ -462,6 +462,12 @@
       border-color: var(--accent-red-border);
     }
 
+    .mini-badge.diagnostic {
+      background-color: var(--bg-pill);
+      color: var(--text-muted);
+      border-color: var(--border-subtle);
+    }
+
     .entry-footer {
       background-color: var(--bg-card-soft);
       border: 1px solid var(--border-soft);
@@ -1634,6 +1640,12 @@
           [/Core gates pass, but the quantitative base-quality score is below the watch threshold\./gi, "اجتازت القاعدة الشروط الأساسية، لكن درجة الجودة أقل من حد المراقبة."],
           [/Failed core condition\(s\): (.+)\./gi, "لم تجتز شروط المرحلة الأولى الأساسية: $1."],
           [/All seven mandatory Trend Template conditions passed\./gi, "اجتازت الشروط السبعة الإلزامية لقالب الاتجاه."],
+          [/Weinstein Stage 2 is confirmed; the stock may advance to Minervini Trend Template\./gi, "تم تأكيد Weinstein Stage 2؛ ينتقل السهم إلى فحص Trend Template."],
+          [/Weinstein STAGE_([134]) is confirmed; it does not satisfy the Stage 2 entry gate\./gi, "تم تأكيد تصنيف Weinstein Stage $1؛ هذا تصنيف تشخيصي ولا يفتح بوابة Trend Template."],
+          [/Weinstein STAGE_([1-4]) is the closest provisional classification; review its conditions before treating it as confirmed\./gi, "المرحلة الأقرب وفق البيانات هي Stage $1، لكن التصنيف مبدئي وغير مؤكد ولا يفتح بوابة Trend Template."],
+          [/Weekly data is insufficient to classify the stock; all four detector results remain available\./gi, "البيانات الأسبوعية غير كافية لتحديد مرحلة السهم؛ نتائج المراحل الأربع متاحة للمراجعة."],
+          [/STAGE_([1-4]) structure confirmed by the configured screening rules\./gi, "تم تأكيد بنية Stage $1 وفق قواعد الفحص التشغيلية."],
+          [/STAGE_([1-4]) structure not confirmed; review the individual conditions\./gi, "لم تتأكد بنية Stage $1؛ راجع الشروط والمؤشرات التفصيلية."],
           [/Trend Template failed: (.+)\./gi, "لم يجتز السهم شروط قالب الاتجاه: $1."],
           [/Stage 1 is qualitative: review sideways price action around the 200-day or 40-week average and volume versus the preceding Stage 4 decline\. The source supplies no numeric pass threshold\./gi, "المرحلة الأولى وصفية: تُراجع حركة السعر الجانبية حول متوسط 200 يوم أو 40 أسبوعاً، وحجم التداول مقارنة بمرحلة الهبوط السابقة. لا يحدد المصدر حدّاً رقمياً للنجاح."],
           [/Base meets the operational sideways, MA200-proximity, and volume-contraction tests\./gi, "اجتازت القاعدة اختبارات الحركة الجانبية والقرب من متوسط 200 يوم وانكماش الحجم وفق العتبات التشغيلية."],
@@ -1753,7 +1765,7 @@
           ? weinsteinClassification === "CONFIRMED"
             ? (weinsteinStage === "STAGE_2"
               ? "اجتاز Stage 2 ✓ — يبدأ Trend Template"
-              : "تم تصنيف السهم في " + (weinsteinNames[weinsteinStage] || item.weinstein_label || "مرحلة Weinstein") + " — تشخيص")
+              : "تم تأكيد تصنيف " + (weinsteinNames[weinsteinStage] || item.weinstein_label || "مرحلة Weinstein") + " ✓ — تشخيص فقط")
             : weinsteinClassification === "PROVISIONAL"
               ? "الأقرب: " + (weinsteinNames[weinsteinStage] || item.weinstein_label || "مرحلة غير مؤكدة")
               : (weinsteinNames[weinsteinStage] || item.weinstein_label || "غير مصنف")
