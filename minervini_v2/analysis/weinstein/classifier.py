@@ -45,25 +45,46 @@ def analyze_weinstein_stages(
             }
     available = any(report.get("available") for report in reports.values())
     candidates = [name for name, report in reports.items() if report.get("is_stage")]
-    if len(candidates) == 1:
-        label, confirmed = candidates[0], True
-    elif not available:
-        label, confirmed = "UNAVAILABLE", False
-    else:
-        label, confirmed = "TRANSITION_OR_UNCONFIRMED", False
     scored = [
-        (name, float(report["score"]))
+        (
+            name,
+            float(report["score"]),
+            float(report["score"]) / float(report["threshold"])
+            if report.get("threshold") not in (None, 0) else None,
+        )
         for name, report in reports.items()
-        if report.get("available") and report.get("score") is not None
+        if report.get("available")
+        and report.get("score") is not None
+        and report.get("threshold") is not None
     ]
-    ranked = sorted(scored, key=lambda item: item[1], reverse=True)
+    ranked = sorted(
+        (item for item in scored if item[2] is not None),
+        key=lambda item: item[2],
+        reverse=True,
+    )
     top_name = ranked[0][0] if ranked else None
     top_score = ranked[0][1] if ranked else None
+    top_fit_ratio = round(ranked[0][2], 4) if ranked else None
     runner_score = ranked[1][1] if len(ranked) > 1 else None
     score_margin = (
-        round(top_score - runner_score, 2)
-        if top_score is not None and runner_score is not None else None
+        round(ranked[0][2] - ranked[1][2], 4)
+        if len(ranked) > 1 else None
     )
+
+    if len(candidates) == 1:
+        label, confirmed = candidates[0], True
+        classification_status = "CONFIRMED"
+    elif not available:
+        label, confirmed = "UNAVAILABLE", False
+        classification_status = "UNAVAILABLE"
+    elif top_name is not None:
+        # Always report the closest of the four stages when usable weekly
+        # evidence exists. This is a provisional diagnosis, never a gate pass.
+        label, confirmed = top_name, False
+        classification_status = "PROVISIONAL"
+    else:
+        label, confirmed = "UNAVAILABLE", False
+        classification_status = "UNAVAILABLE"
     return {
         "stage": label,
         "label": {
@@ -71,16 +92,17 @@ def analyze_weinstein_stages(
             "STAGE_2": "Stage 2 — الاتجاه الصاعد",
             "STAGE_3": "Stage 3 — التوزيع",
             "STAGE_4": "Stage 4 — الاتجاه الهابط",
-            "TRANSITION_OR_UNCONFIRMED": "مرحلة انتقالية / غير مؤكدة",
             "UNAVAILABLE": "بيانات أسبوعية غير كافية",
         }.get(label, label),
         "available": available,
         "is_confirmed": confirmed,
+        "classification_status": classification_status,
         "confirmed_candidate_count": len(candidates),
         "top_scoring_detector": top_name,
         "top_detector_score": top_score,
         "runner_up_score": runner_score,
         "score_margin_diagnostic_only": score_margin,
+        "top_stage_fit_ratio_diagnostic_only": top_fit_ratio,
         "minimum_score_override": threshold_kwargs.get("threshold"),
         "completed_weekly_bars": int(len(weekly)),
         "as_of_week": weekly.index[-1].date().isoformat() if len(weekly) else None,
@@ -92,6 +114,11 @@ def analyze_weinstein_stages(
             if label == "STAGE_2" and confirmed else
             f"Weinstein {label.replace('_', ' ')} is confirmed; it does not satisfy the Stage 2 entry gate."
             if confirmed else
-            "No single Weinstein stage was confirmed; all four detector results remain available for review."
+            (
+                f"Weinstein {label.replace('_', ' ')} is the closest provisional classification; "
+                "review its conditions before treating it as confirmed."
+            )
+            if classification_status == "PROVISIONAL" else
+            "Weekly data is insufficient to classify the stock; all four detector results remain available."
         ),
     }
