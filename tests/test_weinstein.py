@@ -125,5 +125,39 @@ class WeinsteinStageFilterTests(unittest.TestCase):
         self.assertEqual(result["stage"], "UNAVAILABLE")
 
 
+    def test_market_mansfield_strength_is_reported_as_diagnostic_only(self):
+        stock = daily_frame(weeks=90, trend=0.012)
+        benchmark = stock.copy()
+        benchmark_close = 100.0 * np.power(
+            1.002, np.arange(len(benchmark), dtype=float) / 5.0
+        )
+        benchmark["close"] = benchmark_close
+        benchmark["open"] = benchmark_close * 0.999
+        benchmark["high"] = benchmark_close * 1.01
+        benchmark["low"] = benchmark_close * 0.99
+
+        result = analyze_weinstein_stages(
+            stock,
+            benchmark_data=benchmark,
+            market_session="CLOSED",
+        )
+        stage2 = result["stage_results"]["STAGE_2"]
+
+        self.assertTrue(result["market_relative_strength"]["available"])
+        self.assertGreater(
+            result["market_relative_strength"]["mansfield_pct"],
+            0,
+        )
+        self.assertTrue(stage2["metrics"]["market_rs_positive"])
+        self.assertNotIn(
+            "market_relative_strength_positive",
+            stage2["conditions"],
+        )
+        self.assertEqual(
+            result["market_relative_strength"]["qualification_role"],
+            "diagnostic_only",
+        )
+
+
 if __name__ == "__main__":
     unittest.main()
