@@ -73,14 +73,16 @@ class WeinsteinFinalRuleTests(unittest.TestCase):
         close = np.linspace(50.0, 100.0, len(dates))
         frame = pd.DataFrame(
             {
-                "open": close * 0.999,
-                "high": close * 1.01,
-                "low": close * 0.99,
-                "close": close,
-                "volume": np.full(len(dates), 500_000.0),
+                "Open": close * 0.999,
+                "High": close * 1.01,
+                "Low": close * 0.99,
+                "Close": close,
+                "Volume": np.full(len(dates), 500_000.0),
             },
             index=dates,
         )
+        # _weekly_bars receives normalized title-case columns. The source
+        # normalizer is exercised by the other integration tests.
         # NYSE closes at 13:00 ET on 2026-12-24. At 14:00 the Thursday
         # candle is complete and is the final scheduled session of that week.
         market_now = datetime(2026, 12, 24, 14, 0, tzinfo=ZoneInfo("America/New_York"))
