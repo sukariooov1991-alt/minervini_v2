@@ -68,6 +68,31 @@ class WeinsteinFinalRuleTests(unittest.TestCase):
             weekly = _weekly_bars(frame, market_session=None)
         self.assertEqual(len(weekly), 51)
 
+    def test_early_close_after_hours_keeps_completed_shortened_week(self):
+        dates = pd.bdate_range(end="2026-12-24", periods=260)
+        close = np.linspace(50.0, 100.0, len(dates))
+        frame = pd.DataFrame(
+            {
+                "Open": close * 0.999,
+                "High": close * 1.01,
+                "Low": close * 0.99,
+                "Close": close,
+                "Volume": np.full(len(dates), 500_000.0),
+            },
+            index=dates,
+        )
+        # _weekly_bars receives normalized title-case columns. The source
+        # normalizer is exercised by the other integration tests.
+        # NYSE closes at 13:00 ET on 2026-12-24. At 14:00 the Thursday
+        # candle is complete and is the final scheduled session of that week.
+        market_now = datetime(2026, 12, 24, 14, 0, tzinfo=ZoneInfo("America/New_York"))
+        with patch(
+            "minervini_v2.analysis.weinstein._core.now_et",
+            return_value=market_now,
+        ):
+            weekly = _weekly_bars(frame, market_session="AFTER_HOURS")
+        self.assertEqual(weekly.index[-1], pd.Timestamp("2026-12-25"))
+
     def test_all_four_stage_reports_remain_visible_and_scores_are_not_probabilities(self):
         result = analyze_weinstein_stages(daily_frame(), market_session="CLOSED")
         self.assertEqual(

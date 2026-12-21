@@ -15,7 +15,7 @@ import numpy as np
 import pandas as pd
 
 from ..ohlcv_validation import validate_daily_ohlcv
-from minervini_v2.data.market_time import last_trading_day_of_week, now_et
+from minervini_v2.data.market_time import last_trading_day_of_week, now_et, regular_close_time
 
 
 def _validate_int(name: str, value: int, *, minimum: int = 1) -> int:
@@ -69,9 +69,14 @@ def _weekly_bars(daily: pd.DataFrame, market_session: str | None) -> pd.DataFram
     # conservative before the regular close. POST/CLOSED bars are complete.
     if last_daily_date == today:
         current_time = now_et()
+        # Use the exchange's actual close for this date. A fixed 16:00 check
+        # incorrectly discards a completed daily/weekly bar during the
+        # after-hours session on early-close days (normally 13:00 ET).
+        exchange_close = regular_close_time(today)
+        before_regular_close = current_time.time() < exchange_close
         if session in {"PRE", "PRE_MARKET", "REGULAR", "OPEN"} or (
             session not in {"POST", "POST_MARKET", "CLOSED"}
-            and (current_time.hour, current_time.minute) < (16, 0)
+            and before_regular_close
         ):
             return weekly.iloc[:-1]
 
