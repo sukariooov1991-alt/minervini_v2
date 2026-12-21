@@ -86,5 +86,33 @@ class WeinsteinPackageAlignmentTests(unittest.TestCase):
         self.assertEqual(result["qualification_role"], "qualification_gate")
 
 
+    def test_stage4_uses_confirmed_weekly_swing_highs_and_lows(self):
+        index = pd.date_range("2024-01-05", periods=70, freq="W-FRI")
+        positions = np.arange(len(index), dtype=float)
+        close = 150.0 - 0.8 * positions + 5.0 * np.sin(positions * np.pi / 4.0)
+        frame = pd.DataFrame(
+            {
+                "Open": close * 0.999,
+                "High": close + 1.0,
+                "Low": close - 1.0,
+                "Close": close,
+                "Volume": np.full(len(close), 100_000.0),
+            },
+            index=index,
+        )
+
+        result = detect_weinstein_stage4(frame)
+
+        self.assertTrue(result["metrics"]["lower_highs"])
+        self.assertTrue(result["metrics"]["lower_lows"])
+        self.assertTrue(result["metrics"]["price_structure_confirmed"])
+        highs = result["metrics"]["confirmed_swing_highs_last_two"]
+        lows = result["metrics"]["confirmed_swing_lows_last_two"]
+        self.assertEqual(len(highs), 2)
+        self.assertEqual(len(lows), 2)
+        self.assertLess(highs[-1], highs[-2])
+        self.assertLess(lows[-1], lows[-2])
+
+
 if __name__ == "__main__":
     unittest.main()
