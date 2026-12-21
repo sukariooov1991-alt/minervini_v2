@@ -133,6 +133,9 @@ def analyze_weinstein_stages(
         "confirmed_candidate_count": len(candidates),
         "top_scoring_detector": top_name,
         "top_detector_score": top_score,
+        "top_stage_fit_ratio_diagnostic_only": (
+            round(ranked[0][2], 4) if ranked else None
+        ),
         "runner_up_score": runner_score,
         "score_margin_diagnostic_only": score_margin,
         "fit_ratio_margin_diagnostic_only": fit_ratio_margin,
