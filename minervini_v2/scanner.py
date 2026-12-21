@@ -334,17 +334,41 @@ class _WaitingCandidateMonitor:
             )
             refreshed_setup = self._confirmed_setup_snapshot(daily_result)
             previous_setup = self.confirmed_setup
-            if (
-                refreshed_setup is None
-                and daily_result.get("stage") == "FUNDAMENTALS_UNAVAILABLE"
-                and previous_setup is not None
-                and (previous_setup.get("fundamentals") or {}).get("available") is True
-                and (previous_setup.get("fundamentals") or {}).get("passed") is True
-            ):
-                # A transient Yahoo outage must not erase an already-confirmed
-                # setup when the technical gates still passed. Keep the
-                # previously verified entry levels until fundamentals refresh.
-                refreshed_setup = previous_setup
+            if refreshed_setup is None and previous_setup is not None:
+                daily_stage = daily_result.get("stage")
+                daily_trend = daily_result.get("trend_template") or {}
+                daily_fundamentals = daily_result.get("fundamentals") or {}
+                upstream_gates_passed = (
+                    daily_result.get("weinstein_gate_passed") is True
+                    and daily_trend.get("passed") is True
+                )
+                previous_fundamentals = previous_setup.get("fundamentals") or {}
+                if (
+                    upstream_gates_passed
+                    and daily_stage == "FUNDAMENTALS_UNAVAILABLE"
+                    and previous_fundamentals.get("available") is True
+                    and previous_fundamentals.get("passed") is True
+                ):
+                    # A transient Yahoo outage must not erase an already-confirmed
+                    # setup when the technical gates still passed. Keep the
+                    # previously verified entry levels until fundamentals refresh.
+                    refreshed_setup = previous_setup
+                elif (
+                    upstream_gates_passed
+                    and daily_stage == "WAITING"
+                    and daily_fundamentals.get("available") is True
+                    and daily_fundamentals.get("passed") is True
+                ):
+                    # VCP/Pullback confirmation is a one-time setup event. Once
+                    # confirmed, a later completed candle need not reproduce the
+                    # original trigger; keep monitoring its stored levels while
+                    # all upstream qualification gates remain valid.
+                    refreshed_setup = previous_setup
+                    logger.info(
+                        "LIVE_MONITOR_CONFIRMED_SETUP_PRESERVED_AFTER_DAILY_REFRESH | symbol=%s | path=%s",
+                        self.symbol,
+                        previous_setup.get("setup_path"),
+                    )
             self.confirmed_setup = refreshed_setup
             daily_trend = daily_result.get("trend_template")
             daily_gate_passed = bool(daily_result.get("weinstein_gate_passed"))
