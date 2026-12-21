@@ -96,7 +96,8 @@ def _detect_nearest_resistance(
         return None
 
     candidates: list[float] = []
-    recent_highs = high.iloc[-lookback - 1:-1]
+    # The caller supplies completed bars strictly before the current signal bar.
+    recent_highs = high.tail(lookback)
 
     for value in recent_highs:
         candidate = float(value)
@@ -238,18 +239,18 @@ def calculate_entry_alert(
         buy_zone_max = entry_price * (1 + buy_zone_pct / 100.0)
     entry_zone_high = float(buy_zone_max)
 
-    if indicator_df is not None:
-        volume_history = indicator_data["volume"].tail(volume_lookback)
-        average_volume_value = (
-            float(volume_history.mean())
-            if len(volume_history) >= volume_lookback else float("nan")
-        )
-    else:
-        average_volume = data["volume"].shift(1).rolling(
-            volume_lookback,
-            min_periods=volume_lookback,
-        ).mean()
-        average_volume_value = float(average_volume.iloc[-1])
+    # Every reference-volume/resistance observation must precede the current
+    # signal candle. This also handles live data where indicator_data ends on
+    # the previous completed session, or after-hours when both frames share
+    # the same session date.
+    prior_indicator_data = indicator_data.loc[
+        indicator_data.index < data.index[-1]
+    ]
+    volume_history = prior_indicator_data["volume"].tail(volume_lookback)
+    average_volume_value = (
+        float(volume_history.mean())
+        if len(volume_history) >= volume_lookback else float("nan")
+    )
     volume_ratio = (
         last_volume / average_volume_value
         if math.isfinite(average_volume_value) and average_volume_value > 0
@@ -267,7 +268,7 @@ def calculate_entry_alert(
     )
 
     nearest_resistance = _detect_nearest_resistance(
-        df=indicator_data,
+        df=prior_indicator_data,
         entry_price=entry_price,
         target=target_3,
         lookback=resistance_lookback,
