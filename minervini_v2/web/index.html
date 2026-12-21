@@ -1338,6 +1338,15 @@
               trend_template_conditions: {},
               fundamentals_evaluated: false,
               fundamentals_ok: false,
+              fundamentals_status: "UNAVAILABLE",
+              fundamentals_label: "بانتظار إعادة التحقق",
+              fundamentals_conditions: {},
+              fundamentals_metrics: {},
+              trend_template_metrics: {},
+              trend_template_proxy_thresholds: {},
+              trend_template_transition_evidence: {},
+              vcp_reason: "بانتظار إعادة التحقق من البيانات.",
+              pullback_reason: "بانتظار إعادة التحقق من البيانات.",
               vcp_ok: false,
               vcp_evaluated: false,
               vcp_label: "نتيجة محفوظة — بانتظار إعادة التحقق",
@@ -1790,7 +1799,7 @@
               ? "mini-badge wait"
               : "mini-badge diagnostic";
         const weinsteinNames = {
-          STAGE_1: "المرحلة الأولى — التماسك",
+          STAGE_1: "المرحلة الأولى — بناء القاعدة",
           STAGE_2: "المرحلة الثانية — الاتجاه الصاعد",
           STAGE_3: "المرحلة الثالثة — التوزيع",
           STAGE_4: "المرحلة الرابعة — الهبوط",
