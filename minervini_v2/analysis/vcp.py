@@ -248,7 +248,8 @@ def analyze_vcp(
     failed = [name for name in ("contract", "dry", "above", "breakout") if not conditions[name]]
     reason = (
         "Two to six progressively shallower contractions, a tight final "
-        "contraction, final-contraction volume below its 50-bar average, "
+        "contraction, final-contraction volume below the first contraction "
+        "and its 50-bar average, "
         "price above SMA50, and a pivot breakout with the configured volume "
         "multiple were confirmed."
         if is_vcp
