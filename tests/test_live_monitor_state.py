@@ -120,5 +120,79 @@ class ConfirmedSetupPersistenceTests(unittest.TestCase):
         self.assertNotIn("setup_path", result)
 
 
+    def test_live_update_keeps_gate_advanced_by_completed_daily_refresh(self):
+        from types import SimpleNamespace
+        from unittest.mock import patch
+
+        dates = pd.bdate_range("2026-12-16", periods=2)
+        frame = pd.DataFrame(
+            {
+                "open": [10.0, 10.1],
+                "high": [10.5, 10.6],
+                "low": [9.8, 9.9],
+                "close": [10.2, 10.4],
+                "volume": [1000.0, 1100.0],
+            },
+            index=dates,
+        )
+        scanner = SimpleNamespace(
+            results={"TEST": {"stage": "WEINSTEIN_NOT_STAGE2", "weinstein_gate_passed": False}},
+            index_df=None,
+            breadth_pct=None,
+            market_status={},
+            _stock_data={},
+            _schedule_daily_refresh=lambda _symbol: None,
+        )
+        monitor = object.__new__(_WaitingCandidateMonitor)
+        monitor.scanner = scanner
+        monitor.symbol = "TEST"
+        monitor.historical_df = frame.copy()
+        monitor.base_df = frame.copy()
+        monitor.current_df = frame.copy()
+        monitor.data_quality = {}
+        monitor.confirmed_setup = None
+        monitor.quarterly_fundamentals = pd.DataFrame()
+        monitor.fundamentals_future = None
+        monitor.fundamentals_retry_after = 0.0
+        monitor.fundamentals_error = None
+        monitor.weinstein_gate_passed = True
+        monitor.trend_template = {"passed": True, "score": 7}
+        monitor.entry_monitor = None
+        monitor.entry_monitor_kwargs = None
+        monitor.daily_refresh_future = None
+        monitor.daily_refresh_session_date = pd.Timestamp("2026-12-18")
+
+        live_template = {"passed": True, "score": 7, "status": "TREND_TEMPLATE_CONFIRMED"}
+        with (
+            patch.object(
+                _WaitingCandidateMonitor,
+                "_session_date",
+                return_value=pd.Timestamp("2026-12-18"),
+            ),
+            patch("minervini_v2.scanner.check_trend_template", return_value=live_template) as check_tt,
+            patch(
+                "minervini_v2.scanner.evaluate_stock",
+                return_value={
+                    "stage": "WEINSTEIN_NOT_STAGE2",
+                    "weinstein_gate_passed": False,
+                    "trend_template": live_template,
+                },
+            ) as evaluate,
+        ):
+            monitor.update_live(
+                timestamp=pd.Timestamp("2026-12-18 15:00", tz="UTC"),
+                price=10.6,
+                high=10.7,
+                low=10.5,
+                volume=1200.0,
+                open_price=10.4,
+                session="REGULAR",
+                volume_available=True,
+            )
+
+        check_tt.assert_called_once()
+        self.assertTrue(evaluate.call_args.kwargs["trend_template_override"]["passed"])
+
+
 if __name__ == "__main__":
     unittest.main()
