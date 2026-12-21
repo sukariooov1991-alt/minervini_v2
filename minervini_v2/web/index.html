@@ -1317,6 +1317,52 @@
             // Longbridge is still subscribed until the server confirms it.
             upsertCardIncremental({
               ...item,
+              // A browser snapshot is historical context only. Never present
+              // old green qualification flags as current before the server has
+              // re-analyzed the symbol and restored its live monitor.
+              confirmed: false,
+              diagnostic_only: true,
+              setup_path: null,
+              retained_setup_path: item.setup_path || item.retained_setup_path || null,
+              weinstein_gate_passed: false,
+              weinstein_evaluated: false,
+              weinstein_confirmed: false,
+              weinstein_stage: "UNAVAILABLE",
+              weinstein_classification_status: "UNAVAILABLE",
+              weinstein_label: "بانتظار إعادة التحقق من البيانات",
+              weinstein_results: {},
+              trend_template_ok: false,
+              trend_template_evaluated: false,
+              trend_template_status: "UNAVAILABLE",
+              trend_template_label: "بانتظار إعادة التحقق",
+              trend_template_conditions: {},
+              fundamentals_evaluated: false,
+              fundamentals_ok: false,
+              fundamentals_status: "UNAVAILABLE",
+              fundamentals_label: "بانتظار إعادة التحقق",
+              fundamentals_conditions: {},
+              fundamentals_metrics: {},
+              trend_template_metrics: {},
+              trend_template_proxy_thresholds: {},
+              trend_template_transition_evidence: {},
+              vcp_reason: "بانتظار إعادة التحقق من البيانات.",
+              pullback_reason: "بانتظار إعادة التحقق من البيانات.",
+              vcp_ok: false,
+              vcp_evaluated: false,
+              vcp_label: "نتيجة محفوظة — بانتظار إعادة التحقق",
+              vcp_conditions: {},
+              pullback_ok: false,
+              pullback_evaluated: false,
+              pullback_label: "نتيجة محفوظة — بانتظار إعادة التحقق",
+              pullback_diagnostics: {},
+              valid_plan: false,
+              stop_loss: null,
+              entry_zone_low: null,
+              entry_zone_high: null,
+              target: null,
+              target_2: null,
+              target_3: null,
+              plan_status: "STALE_DATA",
               // Never restore a cached live tick as though it were a completed
               // daily close. Without a reference candle, wait for a fresh quote.
               price: item.reference_price ?? null,
@@ -1753,7 +1799,7 @@
               ? "mini-badge wait"
               : "mini-badge diagnostic";
         const weinsteinNames = {
-          STAGE_1: "المرحلة الأولى — التماسك",
+          STAGE_1: "المرحلة الأولى — بناء القاعدة",
           STAGE_2: "المرحلة الثانية — الاتجاه الصاعد",
           STAGE_3: "المرحلة الثالثة — التوزيع",
           STAGE_4: "المرحلة الرابعة — الهبوط",
@@ -1790,7 +1836,7 @@
         if (refs.cFundamentalsBadge.textContent !== fBadgeTxt) refs.cFundamentalsBadge.textContent = fBadgeTxt;
         refs.cFundamentalsBox.dataset.result = fundamentalsOk ? "passed" : fundamentalsEvaluated ? "failed" : "pending";
 
-        const vcpOk = item.vcp_ok === true || item.setup_path === "VCP_PATH";
+        const vcpOk = item.vcp_ok === true;
         const vcpEvaluated = item.vcp_evaluated === true;
         const vBadgeCls = `mini-badge ${vcpOk ? "ok" : vcpEvaluated ? item.diagnostic_only ? "diagnostic" : "wait" : "wait"}`;
         const vBadgeTxt = vcpOk ? "تحقق ✓" : vcpEvaluated ? (item.vcp_label ? translateDiagnosticText(item.vcp_label) : "لم يتحقق") : (item.vcp_label || "لم يتم التشغيل — المراحل السابقة لم تجتز");
@@ -1798,7 +1844,7 @@
         if (refs.cVcpBadge.textContent !== vBadgeTxt) refs.cVcpBadge.textContent = vBadgeTxt;
         refs.cVcpBox.dataset.result = vcpOk ? "passed" : vcpEvaluated && !item.diagnostic_only ? "pending" : vcpEvaluated ? "unknown" : "pending";
 
-        const pullbackOk = item.pullback_ok === true || item.setup_path === "PULLBACK_PATH";
+        const pullbackOk = item.pullback_ok === true;
         const pullbackEvaluated = item.pullback_evaluated === true;
         const pBadgeCls = `mini-badge ${pullbackOk ? "ok" : pullbackEvaluated ? item.diagnostic_only ? "diagnostic" : "wait" : "wait"}`;
         const pBadgeTxt = pullbackOk ? "اكتمل ✓" : pullbackEvaluated ? (item.diagnostic_only ? (item.pullback_label ? translateDiagnosticText(item.pullback_label) : "تشخيص فقط") : (item.pullback_label ? translateDiagnosticText(item.pullback_label) : "قيد الانتظار")) : (item.pullback_label || "لم يتم التشغيل — المراحل السابقة لم تجتز");
@@ -1965,8 +2011,8 @@
       function cardPriority(item) {
         if (!item || typeof item !== "object") return 0;
         const trendTemplateOk = item.trend_template_ok === true && item.weinstein_gate_passed === true && item.fundamentals_ok === true;
-        const vcpOk = item.vcp_ok === true || item.setup_path === "VCP_PATH";
-        const pullbackOk = item.pullback_ok === true || item.setup_path === "PULLBACK_PATH";
+        const vcpOk = item.vcp_ok === true;
+        const pullbackOk = item.pullback_ok === true;
         if (!trendTemplateOk) return 0;
         if (vcpOk && pullbackOk) return 3;
         if (vcpOk || pullbackOk) return 2;

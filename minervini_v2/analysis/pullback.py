@@ -65,7 +65,7 @@ def detect_pullback(
 ) -> PullbackResult:
     """
     Apply the five reference conditions:
-    1) 3%-12% pullback from the highest high in the last 20 bars to today's low.
+    1) 3%-12% pullback from the highest high in the 20 completed bars before today to today's low.
     2) Today's low is within 2% of EMA21 or SMA50, while close >= 99% of SMA50.
     3) Mean volume of the prior three bars is below 85% of the prior 50-bar mean.
     4) Today's close is above today's open and yesterday's high.
@@ -147,7 +147,8 @@ def detect_pullback(
         ma_distance_pct = (current_low - sma50_value) / sma50_value * 100.0
 
     prior = data.iloc[:-1]
-    recent = data.tail(pullback_lookback)
+    # The resume candle is not part of the prior swing-high reference.
+    recent = prior.tail(pullback_lookback)
     pullback_high = float(recent["high"].max())
     pullback_depth_pct = (
         (pullback_high - current_low) / pullback_high * 100.0

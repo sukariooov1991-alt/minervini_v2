@@ -38,6 +38,12 @@ class PullbackResumeRegressions(unittest.TestCase):
         self.assertTrue(result.resume_candidate)
         self.assertFalse(result.resume_signal)
 
+    def test_resume_candle_high_is_excluded_from_prior_pullback_high(self):
+        frame = make_pullback_frame()
+        frame.iloc[-1, frame.columns.get_loc("high")] = 120.0
+        result = detect_pullback(frame, allow_resume=False, proximity_pct=3.0)
+        self.assertEqual(result.pullback_high, 110.0)
+
     def test_resume_volume_threshold_must_exceed_one(self):
         with self.assertRaises(ValueError):
             detect_pullback(make_pullback_frame(), resume_volume_threshold=1.0)

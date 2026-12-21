@@ -420,6 +420,66 @@ class CardStatusLabelTests(unittest.TestCase):
 
 
 class ScannerCardMappingTests(unittest.TestCase):
+    def test_retained_setup_is_not_reported_as_currently_qualified_after_gate_failure(self):
+        scanner = MinerviniScanner()
+        scanner._stock_data["AAPL"] = Stage2SourceAlignmentTests.rising_history(periods=260)
+        scanner.results["AAPL"] = {
+            "stage": "TREND_TEMPLATE_FAILED",
+            "setup_path": "VCP_PATH",
+            "retained_setup_path": "VCP_PATH",
+            "weinstein_gate_passed": True,
+            "weinstein": {"available": True, "stage": "STAGE_2", "is_confirmed": True},
+            "trend_template": {"passed": False, "status": "TREND_TEMPLATE_NOT_CONFIRMED", "criteria": {}, "metrics": {}},
+            "fundamentals": {"available": True, "passed": True, "conditions": {}, "metrics": {}},
+            "vcp": {"is_vcp": True, "pattern_state": "VCP_BREAKOUT", "conditions": {}, "breakout": {}},
+            "pullback": {},
+            "setup_candidates": [],
+            "latest_alert": {},
+        }
+        try:
+            card = scanner.build_card_for_symbol("AAPL")
+            self.assertFalse(card["confirmed"])
+            self.assertFalse(card["vcp_ok"])
+            self.assertIsNone(card["setup_path"])
+            self.assertEqual(card["retained_setup_path"], "VCP_PATH")
+        finally:
+            scanner.close()
+
+    def test_stale_fallback_card_cannot_keep_old_green_qualification_flags(self):
+        scanner = MinerviniScanner()
+        scanner._saved_cards["AAPL"] = {
+            "symbol": "AAPL",
+            "stage": "READY_FOR_LIVE_MONITORING",
+            "setup_path": "VCP_PATH",
+            "confirmed": True,
+            "trend_template_ok": True,
+            "vcp_ok": True,
+            "pullback_ok": False,
+            "valid_plan": True,
+            "stop_loss": 95.0,
+            "entry_zone_low": 100.0,
+            "target": 110.0,
+        }
+        scanner.results["AAPL"] = {
+            "stage": "DATA_ERROR",
+            "reason": "Yahoo refresh failed",
+            "latest_alert": {},
+            "data_quality": {},
+        }
+        try:
+            card = scanner.build_card_for_symbol("AAPL")
+            self.assertEqual(card["stage"], "STALE_DATA")
+            self.assertFalse(card["confirmed"])
+            self.assertFalse(card["trend_template_ok"])
+            self.assertFalse(card["vcp_ok"])
+            self.assertFalse(card["pullback_ok"])
+            self.assertFalse(card["valid_plan"])
+            self.assertIsNone(card["setup_path"])
+            self.assertEqual(card["retained_setup_path"], "VCP_PATH")
+            self.assertIsNone(card["stop_loss"])
+        finally:
+            scanner.close()
+
     def test_accumulation_diagnostic_is_exposed_from_pipeline_result(self):
         scanner = MinerviniScanner()
         diagnostic = {
@@ -645,11 +705,15 @@ class InstitutionalAccumulationDiagnosticTests(unittest.TestCase):
             {"trend_template": {}, "vcp": {}, "pullback": {}},
         )
         self.assertIn(
-            "final contraction's average volume is below the average Volume of prior.tail(50)",
+            "final contraction's average volume is below both the first contraction's average volume and the average Volume of prior.tail(50)",
             prompt,
         )
         self.assertIn(
             "volume_multiple_required",
+            prompt,
+        )
+        self.assertIn(
+            "20 bars before the latest bar",
             prompt,
         )
         self.assertIn(
@@ -670,6 +734,11 @@ class DashboardStage2LabelTests(unittest.TestCase):
         ).read_text(encoding="utf-8")
         self.assertIn('"1_price_above_ma150_and_ma200"', dashboard)
         self.assertIn('"2_ma150_above_ma200"', dashboard)
+        self.assertIn('STAGE_1: "المرحلة الأولى — بناء القاعدة"', dashboard)
+        self.assertNotIn('item.vcp_ok === true || item.setup_path === "VCP_PATH"', dashboard)
+        self.assertNotIn('item.pullback_ok === true || item.setup_path === "PULLBACK_PATH"', dashboard)
+        self.assertIn("A browser snapshot is historical context only", dashboard)
+        self.assertIn("retained_setup_path: item.setup_path || item.retained_setup_path || null", dashboard)
 
 
     def test_trend_template_rejects_multiple_intraday_bars_per_session(self):

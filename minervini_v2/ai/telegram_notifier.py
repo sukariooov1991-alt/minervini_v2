@@ -25,7 +25,15 @@ def build_candidate_message(symbol: str, result: dict, audit: dict | None = None
     vcp = result.get("vcp") or {}
     pullback = result.get("pullback") or {}
     stage = result.get("stage", "UNKNOWN")
-    setup_path = result.get("setup_path") or "WAITING"
+    setup_path = (
+        result.get("setup_path")
+        if stage == "READY_FOR_LIVE_MONITORING"
+        else (
+            f"مسار سابق قيد المراقبة: {result.get('retained_setup_path')}"
+            if result.get("retained_setup_path")
+            else "بانتظار التأهيل"
+        )
+    )
     audit = audit or {}
     audit_status = audit.get("status", "NOT_RUN")
     headline = (
@@ -37,7 +45,7 @@ def build_candidate_message(symbol: str, result: dict, audit: dict | None = None
         "اجتاز"
         if trend_template.get("passed")
         else "لم يُشغّل لأن Weinstein لم يؤكد المرحلة الثانية"
-        if trend_template.get("status") in {"NOT_REACHED", "SKIPPED"} or not trend_template
+        if trend_template.get("status") in {"NOT_REACHED", "SKIPPED", "SKIPPED_WEINSTEIN_GATE"} or not trend_template
         else "بيانات غير كافية"
         if trend_template.get("status") == "INSUFFICIENT_DATA"
         else "لم يجتز"

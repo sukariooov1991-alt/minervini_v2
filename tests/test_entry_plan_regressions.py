@@ -22,6 +22,45 @@ def make_history(periods=70):
     )
 
 class EntryPlanRegressionTests(unittest.TestCase):
+    def test_entry_volume_baseline_excludes_same_session_signal_candle(self):
+        history = make_history(periods=80)
+        history.iloc[-1, history.columns.get_loc("volume")] = 1_410_000.0
+        alert = calculate_entry_alert(
+            history,
+            indicator_df=history,
+            setup_type="VCP",
+            vcp_pivot_price=100.0,
+            vcp_stop_price=98.0,
+            market_session="REGULAR",
+            volume_is_live=True,
+        )
+        self.assertAlmostEqual(alert.breakout_volume_ratio, 1.41, places=8)
+        self.assertTrue(alert.volume_confirmed)
+
+    def test_live_resistance_includes_most_recent_completed_session(self):
+        history = make_history(periods=80)
+        history.iloc[-1, history.columns.get_loc("high")] = 102.0
+        live_date = history.index[-1] + pd.offsets.BDay(1)
+        live = history.copy()
+        live.loc[live_date] = {
+            "open": 101.0,
+            "high": 102.0,
+            "low": 100.5,
+            "close": 101.5,
+            "volume": 1_410_000.0,
+        }
+        alert = calculate_entry_alert(
+            live,
+            indicator_df=history,
+            setup_type="VCP",
+            vcp_pivot_price=100.5,
+            vcp_stop_price=98.5,
+            market_session="REGULAR",
+            volume_is_live=True,
+        )
+        self.assertEqual(alert.nearest_resistance, 102.0)
+        self.assertAlmostEqual(alert.breakout_volume_ratio, 1.41, places=8)
+
     def test_later_exchange_open_replaces_initial_price_fallback(self):
         dates = pd.bdate_range("2026-01-02", periods=60)
         close = np.linspace(40.0, 60.0, len(dates))

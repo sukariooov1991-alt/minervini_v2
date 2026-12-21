@@ -162,8 +162,13 @@ def analyze_vcp(
         )
         # Depth limits are configurable screening proxies, not fixed
         # percentages mandated by Minervini.
+        # The final contraction must show lower average volume than the
+        # first contraction as well as drying below the prior 50-bar baseline.
+        # This is an operational VCP volume-progression check, not a universal
+        # numeric rule stated by Minervini.
         dry_up = bool(
             len(volumes) >= MINIMUM_CONTRACTIONS
+            and volumes[-1] < volumes[0]
             and volumes[-1] < volume_reference
         )
     else:
@@ -243,7 +248,8 @@ def analyze_vcp(
     failed = [name for name in ("contract", "dry", "above", "breakout") if not conditions[name]]
     reason = (
         "Two to six progressively shallower contractions, a tight final "
-        "contraction, final-contraction volume below its 50-bar average, "
+        "contraction, final-contraction volume below the first contraction "
+        "and its 50-bar average, "
         "price above SMA50, and a pivot breakout with the configured volume "
         "multiple were confirmed."
         if is_vcp

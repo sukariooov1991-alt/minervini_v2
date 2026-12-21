@@ -64,12 +64,20 @@ machine-readable cutoffs. Accordingly:
   or when session state is unknown before the regular close.
 - Invalid daily OHLCV is rejected by the shared validator rather than silently
   discarded.
+- A stale-cache fallback may remain visible for monitoring with a freshness
+  warning, but it cannot create a new confirmed VCP/Pullback daily signal until
+  the historical feed refreshes.
 
 ## Classification and qualification semantics
 
 - Each of the four detectors reports its own conditions, metrics, and
   heuristic score.
-- One unique confirmed stage produces CONFIRMED.
+- One unique confirmed stage produces CONFIRMED when the available stage evidence
+  is sufficient to distinguish it from adjacent stages.
+- If Stage 1 or Stage 3 lacks the weekly history needed for its detector and a
+  rising Stage 2 30-week average is still inside the configured 3.5% flat-zone
+  threshold shared by those stages, Stage 2 remains PROVISIONAL; no Trend
+  Template gate is opened.
 - Multiple confirmed stage detectors produce CONFLICTED; no gate is opened.
 - A best-fit stage with unmet required conditions is
   PROVISIONAL; it is display-only.
