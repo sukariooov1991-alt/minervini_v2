@@ -736,6 +736,8 @@ class DashboardStage2LabelTests(unittest.TestCase):
         self.assertIn('"2_ma150_above_ma200"', dashboard)
         self.assertNotIn('item.vcp_ok === true || item.setup_path === "VCP_PATH"', dashboard)
         self.assertNotIn('item.pullback_ok === true || item.setup_path === "PULLBACK_PATH"', dashboard)
+        self.assertIn("A browser snapshot is historical context only", dashboard)
+        self.assertIn("retained_setup_path: item.setup_path || item.retained_setup_path || null", dashboard)
 
 
     def test_trend_template_rejects_multiple_intraday_bars_per_session(self):
