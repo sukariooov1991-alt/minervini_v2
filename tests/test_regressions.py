@@ -734,6 +734,7 @@ class DashboardStage2LabelTests(unittest.TestCase):
         ).read_text(encoding="utf-8")
         self.assertIn('"1_price_above_ma150_and_ma200"', dashboard)
         self.assertIn('"2_ma150_above_ma200"', dashboard)
+        self.assertIn('STAGE_1: "المرحلة الأولى — بناء القاعدة"', dashboard)
         self.assertNotIn('item.vcp_ok === true || item.setup_path === "VCP_PATH"', dashboard)
         self.assertNotIn('item.pullback_ok === true || item.setup_path === "PULLBACK_PATH"', dashboard)
         self.assertIn("A browser snapshot is historical context only", dashboard)
