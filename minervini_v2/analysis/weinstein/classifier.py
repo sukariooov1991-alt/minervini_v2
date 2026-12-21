@@ -92,9 +92,34 @@ def analyze_weinstein_stages(
 
     if len(candidates) == 1:
         label = candidates[0]
-        confirmed = True
-        classification_status = "CONFIRMED"
-        diagnosis_reason = f"{label.replace('_', ' ')} is the unique confirmed stage."
+        stage2_report = reports.get("STAGE_2") or {}
+        stage2_slope = (stage2_report.get("metrics") or {}).get("ma30_slope_13w_pct")
+        stage2_transition_ambiguous = (
+            label == "STAGE_2"
+            and any(
+                not (reports.get(stage_name) or {}).get("available")
+                for stage_name in ("STAGE_1", "STAGE_3")
+            )
+            and stage2_slope is not None
+            and 0 < float(stage2_slope) <= 3.5
+        )
+        if stage2_transition_ambiguous:
+            # Stage 1 and Stage 3 both use a flat 30-week average. If either
+            # detector lacks enough history and the Stage 2 average is still
+            # inside that flat zone, a rising-but-flat average is not enough
+            # evidence to open the Trend Template gate.
+            confirmed = False
+            classification_status = "PROVISIONAL"
+            diagnosis_reason = (
+                "Stage 2 fits the available data, but the 30-week average "
+                "slope remains inside the Stage 1/Stage 3 flat zone while "
+                "one of those stage detectors is unavailable. More weekly "
+                "history is required before opening the Stage 2 gate."
+            )
+        else:
+            confirmed = True
+            classification_status = "CONFIRMED"
+            diagnosis_reason = f"{label.replace('_', ' ')} is the unique confirmed stage."
     elif len(candidates) > 1:
         # Do not arbitrarily choose between multiple fully qualifying stages.
         # Keep a provisional best-fit label for display, but explicitly surface
