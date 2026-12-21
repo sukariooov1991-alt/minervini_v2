@@ -64,6 +64,9 @@ machine-readable cutoffs. Accordingly:
   or when session state is unknown before the regular close.
 - Invalid daily OHLCV is rejected by the shared validator rather than silently
   discarded.
+- A stale-cache fallback may remain visible for monitoring with a freshness
+  warning, but it cannot create a new confirmed VCP/Pullback daily signal until
+  the historical feed refreshes.
 
 ## Classification and qualification semantics
 
