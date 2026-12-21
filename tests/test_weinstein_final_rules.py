@@ -78,7 +78,7 @@ class WeinsteinFinalRuleTests(unittest.TestCase):
         self.assertFalse(result["thresholds_are_source_rules"])
         self.assertIn(
             result["classification_status"],
-            {"CONFIRMED", "CONFLICTED", "TRANSITION_OR_UNCONFIRMED", "UNAVAILABLE"},
+            {"CONFIRMED", "CONFLICTED", "PROVISIONAL", "UNAVAILABLE"},
         )
         self.assertEqual(
             result["stage2_gate_passed"],
