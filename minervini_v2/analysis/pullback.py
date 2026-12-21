@@ -147,7 +147,8 @@ def detect_pullback(
         ma_distance_pct = (current_low - sma50_value) / sma50_value * 100.0
 
     prior = data.iloc[:-1]
-    recent = data.tail(pullback_lookback)
+    # The resume candle is not part of the prior swing-high reference.
+    recent = prior.tail(pullback_lookback)
     pullback_high = float(recent["high"].max())
     pullback_depth_pct = (
         (pullback_high - current_low) / pullback_high * 100.0
