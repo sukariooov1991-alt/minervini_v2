@@ -36,6 +36,8 @@ breakout volume and resistance.
   area and trades below a declining 30-week average; lower highs/lows and
   negative price structure support the diagnosis.
 
+- Mansfield relative strength versus the market benchmark is supporting context only. It does not replace the 30-week stage structure and does not add an eighth Minervini Trend Template rule.
+
 ## Source rules versus implementation heuristics
 
 Weinstein describes chart structures, not a complete set of universal
