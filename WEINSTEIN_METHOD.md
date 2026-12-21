@@ -72,7 +72,7 @@ machine-readable cutoffs. Accordingly:
 - One unique confirmed stage produces CONFIRMED.
 - Multiple confirmed stage detectors produce CONFLICTED; no gate is opened.
 - A best-fit stage with unmet required conditions is
-  TRANSITION_OR_UNCONFIRMED; it is display-only.
+  PROVISIONAL; it is display-only.
 - Insufficient/invalid weekly data produces UNAVAILABLE.
 - stage2_gate_passed is true only when stage == STAGE_2 and
   is_confirmed == true.
