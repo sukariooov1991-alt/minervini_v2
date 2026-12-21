@@ -77,6 +77,7 @@ class ConfirmedSetupPersistenceTests(unittest.TestCase):
             "minervini_v2.scanner.evaluate_stock",
             return_value={
                 "stage": "FUNDAMENTALS_UNAVAILABLE",
+                "weinstein_gate_passed": True,
                 "trend_template": {"passed": True, "score": 7},
             },
         ):
