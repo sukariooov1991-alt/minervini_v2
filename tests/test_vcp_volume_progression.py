@@ -26,12 +26,14 @@ class VCPVolumeProgressionTests(unittest.TestCase):
         return [
             {
                 "high_index": 10, "low_index": 20,
+                "high_date": "2026-01-19", "low_date": "2026-02-02",
                 "high_price": 110.0, "low_price": 100.0,
                 "depth_pct": 9.0909, "average_volume": 800_000.0,
                 "volume": 8_000_000.0,
             },
             {
                 "high_index": 30, "low_index": 40,
+                "high_date": "2026-02-16", "low_date": "2026-03-02",
                 "high_price": 108.0, "low_price": 103.0,
                 "depth_pct": 4.6296, "average_volume": final_volume,
                 "volume": final_volume * 10,
