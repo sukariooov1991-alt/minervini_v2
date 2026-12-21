@@ -5,6 +5,7 @@ import pandas as pd
 
 from minervini_v2.analysis.entry_alerts import LiveEntryAlertMonitor, calculate_entry_alert
 from minervini_v2.analysis.trade_plan import generate_trade_plan
+from minervini_v2.scanner import _card_trade_plan_fields
 
 
 def make_history(periods=70):
@@ -153,6 +154,52 @@ class EntryPlanRegressionTests(unittest.TestCase):
         self.assertIn("booleans", risk["reason"])
         self.assertFalse(atr["valid_plan"])
         self.assertIn("atr_period", atr["reason"])
+
+
+    def test_card_hides_trade_levels_when_plan_is_invalid(self):
+        fields = _card_trade_plan_fields({
+            "valid_plan": False,
+            "status": "Invalid_Plan",
+            "stop_loss": 95.0,
+            "entry_zone_low": 100.0,
+            "entry_zone_high": 105.0,
+            "target": 110.0,
+            "target_2": 115.0,
+            "target_3": 120.0,
+            "stop_distance_pct": 8.0,
+            "trailing_stop_sma50": 90.0,
+        })
+        self.assertFalse(fields["valid_plan"])
+        for key in (
+            "stop_loss", "entry_zone_low", "entry_zone_high",
+            "target", "target_2", "target_3", "risk_pct",
+            "trailing_stop_sma50",
+        ):
+            self.assertIsNone(fields[key])
+        self.assertEqual(fields["plan_status"], "Invalid_Plan")
+
+    def test_card_keeps_trade_levels_when_plan_is_valid(self):
+        fields = _card_trade_plan_fields({
+            "valid_plan": True,
+            "status": "In_Buy_Zone",
+            "stop_loss": 95.0,
+            "entry_zone_low": 100.0,
+            "entry_zone_high": 105.0,
+            "target": 110.0,
+            "target_2": 115.0,
+            "target_3": 120.0,
+            "stop_distance_pct": 5.0,
+            "trailing_stop_sma50": 92.0,
+        })
+        self.assertTrue(fields["valid_plan"])
+        self.assertEqual(fields["stop_loss"], 95.0)
+        self.assertEqual(fields["entry_zone_low"], 100.0)
+        self.assertEqual(fields["entry_zone_high"], 105.0)
+        self.assertEqual(fields["target"], 110.0)
+        self.assertEqual(fields["target_2"], 115.0)
+        self.assertEqual(fields["target_3"], 120.0)
+        self.assertEqual(fields["risk_pct"], 5.0)
+        self.assertEqual(fields["trailing_stop_sma50"], 92.0)
 
     def test_invalid_risk_plan_is_not_mislabeled_as_stop_loss_hit(self):
         data = make_history()
