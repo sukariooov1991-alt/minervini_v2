@@ -265,6 +265,7 @@ def evaluate_stock(
         stale_sessions = int(history_attrs.get("stale_sessions", 0) or 0)
         history_is_stale = bool(history_attrs.get("data_stale")) or stale_sessions > 0
         if history_is_stale:
+            stale_sessions = max(stale_sessions, 1)
             # A short stale-cache fallback is useful for display and monitoring,
             # but it must not create a new daily VCP/Pullback confirmation from
             # a session that Yahoo has not yet refreshed.
