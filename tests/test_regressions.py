@@ -445,6 +445,41 @@ class ScannerCardMappingTests(unittest.TestCase):
         finally:
             scanner.close()
 
+    def test_stale_fallback_card_cannot_keep_old_green_qualification_flags(self):
+        scanner = MinerviniScanner()
+        scanner._saved_cards["AAPL"] = {
+            "symbol": "AAPL",
+            "stage": "READY_FOR_LIVE_MONITORING",
+            "setup_path": "VCP_PATH",
+            "confirmed": True,
+            "trend_template_ok": True,
+            "vcp_ok": True,
+            "pullback_ok": False,
+            "valid_plan": True,
+            "stop_loss": 95.0,
+            "entry_zone_low": 100.0,
+            "target": 110.0,
+        }
+        scanner.results["AAPL"] = {
+            "stage": "DATA_ERROR",
+            "reason": "Yahoo refresh failed",
+            "latest_alert": {},
+            "data_quality": {},
+        }
+        try:
+            card = scanner.build_card_for_symbol("AAPL")
+            self.assertEqual(card["stage"], "STALE_DATA")
+            self.assertFalse(card["confirmed"])
+            self.assertFalse(card["trend_template_ok"])
+            self.assertFalse(card["vcp_ok"])
+            self.assertFalse(card["pullback_ok"])
+            self.assertFalse(card["valid_plan"])
+            self.assertIsNone(card["setup_path"])
+            self.assertEqual(card["retained_setup_path"], "VCP_PATH")
+            self.assertIsNone(card["stop_loss"])
+        finally:
+            scanner.close()
+
     def test_accumulation_diagnostic_is_exposed_from_pipeline_result(self):
         scanner = MinerviniScanner()
         diagnostic = {
