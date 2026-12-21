@@ -153,7 +153,8 @@ def analyze_vcp(
             depths and depths[-1] <= max_final_contraction_depth_pct
         )
         total_depth_pct = (
-            (float(contractions[0]["high_price"]) / final_low - 1.0) * 100.0
+            (float(contractions[0]["high_price"]) - final_low)
+            / float(contractions[0]["high_price"]) * 100.0
             if final_low > 0 else float("inf")
         )
         total_depth_within_limit = bool(total_depth_pct <= max_total_depth_pct)
