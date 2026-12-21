@@ -114,7 +114,7 @@ def analyze_weinstein_stages(
         # has entered that stage. It never qualifies the stock for Stage 2.
         label = top_name
         confirmed = False
-        classification_status = "TRANSITION_OR_UNCONFIRMED"
+        classification_status = "PROVISIONAL"
         diagnosis_reason = (
             f"{label.replace('_', ' ')} is the closest configured diagnostic fit, "
             "but its required structure is not fully confirmed."
