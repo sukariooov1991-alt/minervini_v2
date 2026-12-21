@@ -105,6 +105,25 @@ def _card_status_label(
     return "نتيجة التحليل"
 
 
+def _card_trade_plan_fields(alert_data: Dict[str, Any]) -> Dict[str, Any]:
+    """Expose trade levels on a card only when the calculated plan is valid."""
+    valid_plan = alert_data.get("valid_plan") is True
+    return {
+        "stop_loss": alert_data.get("stop_loss") if valid_plan else None,
+        "entry_zone_low": alert_data.get("entry_zone_low") if valid_plan else None,
+        "entry_zone_high": alert_data.get("entry_zone_high") if valid_plan else None,
+        "target": alert_data.get("target") if valid_plan else None,
+        "target_2": alert_data.get("target_2") if valid_plan else None,
+        "target_3": alert_data.get("target_3") if valid_plan else None,
+        "valid_plan": alert_data.get("valid_plan"),
+        "plan_status": alert_data.get("status"),
+        "risk_pct": alert_data.get("stop_distance_pct") if valid_plan else None,
+        "trailing_stop_sma50": (
+            alert_data.get("trailing_stop_sma50") if valid_plan else None
+        ),
+    }
+
+
 def _build_entry_kwargs(result: Dict[str, Any]) -> Dict[str, Any]:
     setup_path = result.get("setup_path")
     if setup_path == "VCP_PATH" or result.get("preview_setup_type") == "VCP":
@@ -1476,16 +1495,7 @@ class MinerviniScanner:
                 if is_ready
                 else (item.get("reason") or "اكتمل التحليل الأولي؛ راجع نتائج الفلاتر.")
             ),
-            "stop_loss": alert_data.get("stop_loss"),
-            "entry_zone_low": alert_data.get("entry_zone_low"),
-            "entry_zone_high": alert_data.get("entry_zone_high"),
-            "target": alert_data.get("target"),
-            "target_2": alert_data.get("target_2"),
-            "target_3": alert_data.get("target_3"),
-            "valid_plan": alert_data.get("valid_plan"),
-            "plan_status": alert_data.get("status"),
-            "risk_pct": alert_data.get("stop_distance_pct"),
-            "trailing_stop_sma50": alert_data.get("trailing_stop_sma50"),
+            **_card_trade_plan_fields(alert_data),
         }
         self._saved_cards[canonical] = dict(card_payload)
         return card_payload
