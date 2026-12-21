@@ -37,7 +37,7 @@ def build_candidate_message(symbol: str, result: dict, audit: dict | None = None
         "اجتاز"
         if trend_template.get("passed")
         else "لم يُشغّل لأن Weinstein لم يؤكد المرحلة الثانية"
-        if trend_template.get("status") in {"NOT_REACHED", "SKIPPED"} or not trend_template
+        if trend_template.get("status") in {"NOT_REACHED", "SKIPPED", "SKIPPED_WEINSTEIN_GATE"} or not trend_template
         else "بيانات غير كافية"
         if trend_template.get("status") == "INSUFFICIENT_DATA"
         else "لم يجتز"
