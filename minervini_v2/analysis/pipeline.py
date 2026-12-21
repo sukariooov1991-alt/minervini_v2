@@ -118,6 +118,7 @@ def evaluate_stock(
         weinstein = analyze_weinstein_stages(
             completed_history_df if completed_history_df is not None else stock_df,
             market_session=market_session,
+            benchmark_data=index_df,
         )
     except Exception as exc:
         logger.exception("WEINSTEIN_DIAGNOSTIC_FAILED | symbol=%s", symbol)
