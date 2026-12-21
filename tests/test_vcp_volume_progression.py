@@ -59,5 +59,45 @@ class VCPVolumeProgressionTests(unittest.TestCase):
         self.assertTrue(result["conditions"]["dry"])
 
 
+    def test_total_base_depth_uses_decline_from_first_peak(self):
+        contractions = [
+            {
+                "high_index": 5, "low_index": 10,
+                "high_date": "2026-01-12", "low_date": "2026-01-19",
+                "high_price": 100.0, "low_price": 80.0,
+                "depth_pct": 20.0, "average_volume": 900_000.0,
+                "volume": 4_500_000.0,
+            },
+            {
+                "high_index": 15, "low_index": 20,
+                "high_date": "2026-02-02", "low_date": "2026-02-09",
+                "high_price": 80.0, "low_price": 72.0,
+                "depth_pct": 10.0, "average_volume": 700_000.0,
+                "volume": 3_500_000.0,
+            },
+            {
+                "high_index": 25, "low_index": 30,
+                "high_date": "2026-02-16", "low_date": "2026-02-23",
+                "high_price": 72.0, "low_price": 65.0,
+                "depth_pct": (72.0 - 65.0) / 72.0 * 100.0,
+                "average_volume": 600_000.0,
+                "volume": 3_000_000.0,
+            },
+        ]
+        with patch(
+            "minervini_v2.analysis.vcp._contraction_sequence",
+            return_value=contractions,
+        ):
+            result = analyze_vcp(self._frame())
+
+        self.assertAlmostEqual(
+            result["price_contraction"]["total_base_depth_pct"],
+            35.0,
+            places=4,
+        )
+        self.assertTrue(result["conditions"]["total_base_depth_within_limit"])
+        self.assertTrue(result["conditions"]["contract"])
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -35,6 +35,6 @@ Breakout, volume, and price-structure checks are retained as additional diagnost
 
 ## API
 
-`analyze_weinstein_stages(daily_data, market_session=None)` returns `stage`, `label`, `is_confirmed`, `classification_status` (CONFIRMED / PROVISIONAL / UNAVAILABLE), `completed_weekly_bars`, `as_of_week`, `stage_results`, and `qualification_role="qualification_gate"`. A provisional stage is the closest diagnostic classification only. Only a confirmed `STAGE_2` advances.
+`analyze_weinstein_stages(daily_data, market_session=None, benchmark_data=None)` returns `stage`, `label`, `is_confirmed`, `classification_status` (CONFIRMED / PROVISIONAL / UNAVAILABLE), `completed_weekly_bars`, `as_of_week`, `stage_results`, and `qualification_role="qualification_gate"`. A provisional stage is the closest diagnostic classification only. Only a confirmed `STAGE_2` advances.
 
-Each entry in `stage_results` contains `available`, `is_stage`, `score`, `threshold`, `conditions`, `metrics`, and `reason`.
+Each entry in `stage_results` contains `available`, `is_stage`, `score`, `threshold`, `conditions`, `metrics`, and `reason`. When a market benchmark is supplied, the current Mansfield relative-strength reading is also exposed as supporting diagnostic context; it is not a Weinstein gate and is not part of Minervini's seven Trend Template conditions.
