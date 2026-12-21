@@ -420,6 +420,31 @@ class CardStatusLabelTests(unittest.TestCase):
 
 
 class ScannerCardMappingTests(unittest.TestCase):
+    def test_retained_setup_is_not_reported_as_currently_qualified_after_gate_failure(self):
+        scanner = MinerviniScanner()
+        scanner._stock_data["AAPL"] = Stage2SourceAlignmentTests.rising_history(periods=260)
+        scanner.results["AAPL"] = {
+            "stage": "TREND_TEMPLATE_FAILED",
+            "setup_path": "VCP_PATH",
+            "retained_setup_path": "VCP_PATH",
+            "weinstein_gate_passed": True,
+            "weinstein": {"available": True, "stage": "STAGE_2", "is_confirmed": True},
+            "trend_template": {"passed": False, "status": "TREND_TEMPLATE_NOT_CONFIRMED", "criteria": {}, "metrics": {}},
+            "fundamentals": {"available": True, "passed": True, "conditions": {}, "metrics": {}},
+            "vcp": {"is_vcp": True, "pattern_state": "VCP_BREAKOUT", "conditions": {}, "breakout": {}},
+            "pullback": {},
+            "setup_candidates": [],
+            "latest_alert": {},
+        }
+        try:
+            card = scanner.build_card_for_symbol("AAPL")
+            self.assertFalse(card["confirmed"])
+            self.assertFalse(card["vcp_ok"])
+            self.assertIsNone(card["setup_path"])
+            self.assertEqual(card["retained_setup_path"], "VCP_PATH")
+        finally:
+            scanner.close()
+
     def test_accumulation_diagnostic_is_exposed_from_pipeline_result(self):
         scanner = MinerviniScanner()
         diagnostic = {
