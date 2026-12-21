@@ -1790,7 +1790,7 @@
         if (refs.cFundamentalsBadge.textContent !== fBadgeTxt) refs.cFundamentalsBadge.textContent = fBadgeTxt;
         refs.cFundamentalsBox.dataset.result = fundamentalsOk ? "passed" : fundamentalsEvaluated ? "failed" : "pending";
 
-        const vcpOk = item.vcp_ok === true || item.setup_path === "VCP_PATH";
+        const vcpOk = item.vcp_ok === true;
         const vcpEvaluated = item.vcp_evaluated === true;
         const vBadgeCls = `mini-badge ${vcpOk ? "ok" : vcpEvaluated ? item.diagnostic_only ? "diagnostic" : "wait" : "wait"}`;
         const vBadgeTxt = vcpOk ? "تحقق ✓" : vcpEvaluated ? (item.vcp_label ? translateDiagnosticText(item.vcp_label) : "لم يتحقق") : (item.vcp_label || "لم يتم التشغيل — المراحل السابقة لم تجتز");
@@ -1798,7 +1798,7 @@
         if (refs.cVcpBadge.textContent !== vBadgeTxt) refs.cVcpBadge.textContent = vBadgeTxt;
         refs.cVcpBox.dataset.result = vcpOk ? "passed" : vcpEvaluated && !item.diagnostic_only ? "pending" : vcpEvaluated ? "unknown" : "pending";
 
-        const pullbackOk = item.pullback_ok === true || item.setup_path === "PULLBACK_PATH";
+        const pullbackOk = item.pullback_ok === true;
         const pullbackEvaluated = item.pullback_evaluated === true;
         const pBadgeCls = `mini-badge ${pullbackOk ? "ok" : pullbackEvaluated ? item.diagnostic_only ? "diagnostic" : "wait" : "wait"}`;
         const pBadgeTxt = pullbackOk ? "اكتمل ✓" : pullbackEvaluated ? (item.diagnostic_only ? (item.pullback_label ? translateDiagnosticText(item.pullback_label) : "تشخيص فقط") : (item.pullback_label ? translateDiagnosticText(item.pullback_label) : "قيد الانتظار")) : (item.pullback_label || "لم يتم التشغيل — المراحل السابقة لم تجتز");
@@ -1965,8 +1965,8 @@
       function cardPriority(item) {
         if (!item || typeof item !== "object") return 0;
         const trendTemplateOk = item.trend_template_ok === true && item.weinstein_gate_passed === true && item.fundamentals_ok === true;
-        const vcpOk = item.vcp_ok === true || item.setup_path === "VCP_PATH";
-        const pullbackOk = item.pullback_ok === true || item.setup_path === "PULLBACK_PATH";
+        const vcpOk = item.vcp_ok === true;
+        const pullbackOk = item.pullback_ok === true;
         if (!trendTemplateOk) return 0;
         if (vcpOk && pullbackOk) return 3;
         if (vcpOk || pullbackOk) return 2;
