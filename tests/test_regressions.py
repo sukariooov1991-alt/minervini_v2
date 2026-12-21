@@ -645,11 +645,15 @@ class InstitutionalAccumulationDiagnosticTests(unittest.TestCase):
             {"trend_template": {}, "vcp": {}, "pullback": {}},
         )
         self.assertIn(
-            "final contraction's average volume is below the average Volume of prior.tail(50)",
+            "final contraction's average volume is below both the first contraction's average volume and the average Volume of prior.tail(50)",
             prompt,
         )
         self.assertIn(
             "volume_multiple_required",
+            prompt,
+        )
+        self.assertIn(
+            "20 bars before the latest bar",
             prompt,
         )
         self.assertIn(
