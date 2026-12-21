@@ -89,7 +89,7 @@ class WeinsteinPackageAlignmentTests(unittest.TestCase):
     def test_stage4_uses_confirmed_weekly_swing_highs_and_lows(self):
         index = pd.date_range("2024-01-05", periods=70, freq="W-FRI")
         positions = np.arange(len(index), dtype=float)
-        close = 150.0 - 0.8 * positions + 5.0 * np.sin(positions * np.pi / 4.0)
+        close = 150.0 - 0.8 * positions + 5.0 * np.sin(positions * np.pi / 2.0)
         frame = pd.DataFrame(
             {
                 "Open": close * 0.999,
