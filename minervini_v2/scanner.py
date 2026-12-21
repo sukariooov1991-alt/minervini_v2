@@ -538,8 +538,10 @@ class _WaitingCandidateMonitor:
         # Do not run Minervini's daily Trend Template outside Weinstein
         # Stage 2. Its live recalculation is conditional on the same first gate
         # used by the historical pipeline.
-        current_result = self.scanner.results.get(self.symbol) or {}
-        self.weinstein_gate_passed = bool(current_result.get("weinstein_gate_passed"))
+        # The monitor owns the latest completed-daily gate state. A daily
+        # refresh can advance Weinstein Stage 2 before the previous scanner
+        # snapshot is replaced; rereading that stale snapshot here would
+        # overwrite the refreshed gate and keep Trend Template disabled.
         if self.weinstein_gate_passed:
             try:
                 self.trend_template = check_trend_template(
