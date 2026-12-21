@@ -1,11 +1,10 @@
-"""Shared weekly-data preparation and stage-scoring helpers for Weinstein.
+"""Shared weekly-data preparation and stage-analysis helpers.
 
-All four weekly stage reports are evaluated independently. A uniquely
-confirmed Weinstein Stage 2 is the first qualification gate before the
-separate Minervini daily Trend Template. Stage 1, 3 and 4 remain visible
-diagnostic classifications and never remove a stock card. Thresholds are
-configurable project screening proxies, not numeric rules attributed to
-Stan Weinstein.
+The 30-week simple moving average is the primary Weinstein reference.
+Numeric tolerances and score weights are implementation heuristics, not
+numeric thresholds stated by Weinstein. Scores are screening diagnostics,
+not probabilities. Only a confirmed Stage 2 opens Minervini's separate
+Trend Template gate.
 """
 from __future__ import annotations
 
@@ -13,10 +12,9 @@ from typing import Any
 import math
 
 import numpy as np
-
-from ..ohlcv_validation import validate_daily_ohlcv
 import pandas as pd
 
+from ..ohlcv_validation import validate_daily_ohlcv
 from minervini_v2.data.market_time import last_trading_day_of_week, now_et
 
 
@@ -61,17 +59,33 @@ def _weekly_bars(daily: pd.DataFrame, market_session: str | None) -> pd.DataFram
     }).dropna(subset=["Open", "High", "Low", "Close"])
     if weekly.empty:
         return weekly
-    # Never classify from a partially formed current week during regular hours.
-    # Do not discard a fully completed prior week merely because the live quote
-    # monitor is running in the following week's regular session.
+
     last_daily_date = daily.index[-1].date()
-    if str(market_session or "").upper() == "REGULAR":
-        today = now_et().date()
+    today = now_et().date()
+    session = str(market_session or "").strip().upper()
+
+    # A daily bar dated today is not assumed complete during PRE/REGULAR
+    # trading. If session state is unknown, use the exchange clock and remain
+    # conservative before the regular close. POST/CLOSED bars are complete.
+    if last_daily_date == today:
+        current_time = now_et()
+        if session in {"PRE", "PRE_MARKET", "REGULAR", "OPEN"} or (
+            session not in {"POST", "POST_MARKET", "CLOSED"}
+            and (current_time.hour, current_time.minute) < (16, 0)
+        ):
+            return weekly.iloc[:-1]
+
+    # If the latest daily bar belongs to the current week while the market is
+    # open, discard that partial weekly bucket even when the vendor's last
+    # daily bar is from an earlier weekday.
+    if session in {"PRE", "PRE_MARKET", "REGULAR", "OPEN"}:
         current_week_start = today - pd.Timedelta(days=today.weekday())
         last_bar_week_start = last_daily_date - pd.Timedelta(days=last_daily_date.weekday())
         if last_bar_week_start == current_week_start:
             return weekly.iloc[:-1]
-    # A week is complete only when its final scheduled NYSE session is present.
+
+    # A weekly candle is complete only when its final scheduled NYSE session
+    # is present. This also handles holiday-shortened trading weeks.
     scheduled_last_session = last_trading_day_of_week(last_daily_date)
     if scheduled_last_session is None or last_daily_date != scheduled_last_session:
         weekly = weekly.iloc[:-1]
@@ -92,24 +106,41 @@ def _base_report(stage: str, weekly: pd.DataFrame, required: int) -> dict[str, A
         return {
             "stage": stage, "available": False, "is_stage": False,
             "score": None, "threshold": None, "conditions": {},
-            "metrics": {"completed_weekly_bars": int(len(weekly)), "required_weekly_bars": required},
+            "metrics": {
+                "completed_weekly_bars": int(len(weekly)),
+                "required_weekly_bars": required,
+            },
             "reason": f"Need {required} completed weekly bars; received {len(weekly)}.",
         }
     return {}
 
 
-def _finish(stage: str, conditions: dict, weights: dict, metrics: dict,
-            threshold: float, required_conditions: tuple[str, ...]) -> dict[str, Any]:
-    score = round(sum(weights[key] for key, passed in conditions.items() if passed), 2)
+def _finish(
+    stage: str,
+    conditions: dict,
+    weights: dict,
+    metrics: dict,
+    threshold: float,
+    required_conditions: tuple[str, ...],
+) -> dict[str, Any]:
+    score = round(
+        sum(weights[key] for key, passed in conditions.items() if passed),
+        2,
+    )
     passed = all(conditions[key] for key in required_conditions) and score >= threshold
     return {
-        "stage": stage, "available": True, "is_stage": bool(passed),
-        "score": score, "threshold": threshold, "conditions": conditions,
+        "stage": stage,
+        "available": True,
+        "is_stage": bool(passed),
+        "score": score,
+        "threshold": threshold,
+        "conditions": conditions,
         "metrics": metrics,
+        "score_is_probability": False,
+        "threshold_is_source_rule": False,
         "reason": (
             f"{stage} structure confirmed by the configured screening rules."
-            if passed else f"{stage} structure not confirmed; review the individual conditions."
+            if passed else
+            f"{stage} structure not confirmed; review the individual conditions."
         ),
     }
-
-
