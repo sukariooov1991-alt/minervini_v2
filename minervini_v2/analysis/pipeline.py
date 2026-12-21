@@ -257,6 +257,23 @@ def evaluate_stock(
             )
         else:
             signal_confirmation_allowed = bool(allow_completed_signal_confirmation)
+
+        history_for_freshness = (
+            completed_history_df if completed_history_df is not None else stock_df
+        )
+        history_attrs = getattr(history_for_freshness, "attrs", {}) or {}
+        stale_sessions = int(history_attrs.get("stale_sessions", 0) or 0)
+        history_is_stale = bool(history_attrs.get("data_stale")) or stale_sessions > 0
+        if history_is_stale:
+            # A short stale-cache fallback is useful for display and monitoring,
+            # but it must not create a new daily VCP/Pullback confirmation from
+            # a session that Yahoo has not yet refreshed.
+            signal_confirmation_allowed = False
+            result["daily_signal_confirmation_blocked"] = True
+            result["daily_signal_confirmation_block_reason"] = (
+                f"Historical candles are {stale_sessions} trading session(s) stale; "
+                "new VCP/Pullback signals remain diagnostic until data refreshes."
+            )
         try:
             vcp = analyze_vcp(stock_df, allow_breakout=signal_confirmation_allowed)
         except Exception as exc:
