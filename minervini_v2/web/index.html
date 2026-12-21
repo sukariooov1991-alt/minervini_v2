@@ -2271,7 +2271,6 @@
           if (!response.ok) return;
           const data = await response.json();
           if (data.session) setMarketStatus(data.session);
-          if (data.scan) updateBulkScanProgress(data.scan);
         } catch (_) {
           // يعمل محلياً دون خادم عند فتح الملف مباشرة
         }
