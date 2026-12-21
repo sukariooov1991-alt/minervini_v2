@@ -25,7 +25,15 @@ def build_candidate_message(symbol: str, result: dict, audit: dict | None = None
     vcp = result.get("vcp") or {}
     pullback = result.get("pullback") or {}
     stage = result.get("stage", "UNKNOWN")
-    setup_path = result.get("setup_path") or "WAITING"
+    setup_path = (
+        result.get("setup_path")
+        if stage == "READY_FOR_LIVE_MONITORING"
+        else (
+            f"مسار سابق قيد المراقبة: {result.get('retained_setup_path')}"
+            if result.get("retained_setup_path")
+            else "بانتظار التأهيل"
+        )
+    )
     audit = audit or {}
     audit_status = audit.get("status", "NOT_RUN")
     headline = (
