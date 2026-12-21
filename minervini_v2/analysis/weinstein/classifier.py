@@ -81,6 +81,10 @@ def analyze_weinstein_stages(
     top_name = ranked[0][0] if ranked else None
     top_score = ranked[0][1] if ranked else None
     runner_score = ranked[1][1] if len(ranked) > 1 else None
+    score_margin = (
+        round(top_score - runner_score, 2)
+        if top_score is not None and runner_score is not None else None
+    )
     fit_ratio_margin = (
         round(ranked[0][2] - ranked[1][2], 4)
         if len(ranked) > 1 else None
@@ -130,6 +134,7 @@ def analyze_weinstein_stages(
         "top_scoring_detector": top_name,
         "top_detector_score": top_score,
         "runner_up_score": runner_score,
+        "score_margin_diagnostic_only": score_margin,
         "fit_ratio_margin_diagnostic_only": fit_ratio_margin,
         "minimum_score_override": threshold_kwargs.get("threshold"),
         "completed_weekly_bars": int(len(weekly)),
