@@ -23,6 +23,7 @@ def analyze_weinstein_stages(
     daily_data: pd.DataFrame,
     *,
     market_session: str | None = None,
+    benchmark_data: pd.DataFrame | None = None,
     minimum_score: float | None = None,
 ) -> dict[str, Any]:
     """Diagnose all four Weinstein stages from completed weekly bars.
@@ -37,6 +38,31 @@ def analyze_weinstein_stages(
 
     daily = _normalise_daily(daily_data)
     weekly = _weekly_bars(daily, market_session)
+    market_rs_value = None
+    benchmark_error = None
+    if benchmark_data is not None:
+        try:
+            benchmark_daily = _normalise_daily(benchmark_data)
+            benchmark_weekly = _weekly_bars(benchmark_daily, market_session)
+            aligned = pd.concat(
+                [
+                    weekly["Close"].rename("stock"),
+                    benchmark_weekly["Close"].rename("benchmark"),
+                ],
+                axis=1,
+                join="inner",
+            ).dropna()
+            if len(aligned) >= 52:
+                relative_ratio = aligned["stock"] / aligned["benchmark"]
+                relative_average = relative_ratio.rolling(52, min_periods=52).mean()
+                mansfield = ((relative_ratio / relative_average) - 1.0) * 100.0
+                valid_mansfield = mansfield.dropna()
+                if not valid_mansfield.empty:
+                    market_rs_value = float(valid_mansfield.iloc[-1])
+        except Exception as exc:
+            # Relative strength is supporting context only; a benchmark
+            # formatting/data issue must never block the four stage reports.
+            benchmark_error = str(exc)
     detectors = {
         "STAGE_1": lambda: detect_weinstein_stage1(weekly, **threshold_kwargs),
         "STAGE_2": lambda: detect_weinstein_stage2(weekly, **threshold_kwargs),
@@ -149,6 +175,18 @@ def analyze_weinstein_stages(
             "but its required structure is not fully confirmed."
         )
 
+    stage2_metrics = reports.get("STAGE_2", {}).get("metrics")
+    if isinstance(stage2_metrics, dict):
+        stage2_metrics.update({
+            "market_rs_mansfield_pct": (
+                round(market_rs_value, 4) if market_rs_value is not None else None
+            ),
+            "market_rs_positive": (
+                market_rs_value > 0 if market_rs_value is not None else None
+            ),
+            "market_rs_available": market_rs_value is not None,
+        })
+
     return {
         "stage": label,
         "label": STAGE_LABELS.get(label, label),
@@ -167,6 +205,15 @@ def analyze_weinstein_stages(
         "minimum_score_override": threshold_kwargs.get("threshold"),
         "completed_weekly_bars": int(len(weekly)),
         "as_of_week": weekly.index[-1].date().isoformat() if len(weekly) else None,
+        "market_relative_strength": {
+            "available": market_rs_value is not None,
+            "mansfield_pct": (
+                round(market_rs_value, 4) if market_rs_value is not None else None
+            ),
+            "positive": market_rs_value > 0 if market_rs_value is not None else None,
+            "qualification_role": "diagnostic_only",
+            "benchmark_error": benchmark_error,
+        },
         "stage_results": reports,
         "scores_are_probabilities": False,
         "thresholds_are_source_rules": False,
