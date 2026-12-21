@@ -1279,7 +1279,7 @@ class MinerviniScanner:
         card_payload = {
             "symbol": canonical,
             "stage": stage,
-            "setup_path": item.get("setup_path"),
+            "setup_path": item.get("setup_path") if is_ready else None,
             "market_filter": dict(item.get("market_filter") or self.market_status),
             # Weinstein is the first qualification gate; card visibility remains independent.
             "weinstein_gate_passed": bool(item.get("weinstein_gate_passed")),
