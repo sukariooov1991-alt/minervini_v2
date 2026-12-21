@@ -1,0 +1,97 @@
+import unittest
+from datetime import datetime
+from unittest.mock import patch
+from zoneinfo import ZoneInfo
+
+import numpy as np
+import pandas as pd
+
+from minervini_v2.analysis.weinstein import analyze_weinstein_stages, detect_weinstein_stage2
+from minervini_v2.analysis.weinstein._core import _weekly_bars
+
+
+def daily_frame(weeks=90, trend=0.006):
+    dates = pd.bdate_range("2024-01-01", periods=weeks * 5)
+    close = 50.0 * np.power(1.0 + trend, np.arange(len(dates)) / 5.0)
+    return pd.DataFrame(
+        {
+            "open": close * 0.999,
+            "high": close * 1.01,
+            "low": close * 0.99,
+            "close": close,
+            "volume": np.full(len(dates), 1_000_000.0),
+        },
+        index=dates,
+    )
+
+
+class WeinsteinFinalRuleTests(unittest.TestCase):
+    def test_stage2_continuation_does_not_need_a_new_breakout_each_week(self):
+        dates = pd.date_range("2024-01-05", periods=80, freq="W-FRI")
+        close = np.linspace(50.0, 110.0, len(dates))
+        close[-1] = 104.0
+        weekly = pd.DataFrame(
+            {
+                "Open": close * 0.999,
+                "High": close * 1.01,
+                "Low": close * 0.99,
+                "Close": close,
+                "Volume": np.full(len(dates), 1_000_000.0),
+            },
+            index=dates,
+        )
+        result = detect_weinstein_stage2(weekly)
+        self.assertFalse(result["conditions"]["breakout_above_prior_resistance"])
+        self.assertTrue(result["conditions"]["price_above_30_week_average"])
+        self.assertTrue(result["conditions"]["30_week_average_rising"])
+        self.assertTrue(result["conditions"]["positive_13_week_price_trend"])
+        self.assertTrue(result["is_stage"])
+
+    def test_friday_daily_bar_is_not_assumed_complete_before_close(self):
+        dates = pd.bdate_range(end="2026-12-18", periods=260)
+        close = np.linspace(50.0, 100.0, len(dates))
+        frame = pd.DataFrame(
+            {
+                "Open": close * 0.999,
+                "High": close * 1.01,
+                "Low": close * 0.99,
+                "Close": close,
+                "Volume": np.full(len(dates), 500_000.0),
+            },
+            index=dates,
+        )
+        market_now = datetime(2026, 12, 18, 11, 0, tzinfo=ZoneInfo("America/New_York"))
+        with patch(
+            "minervini_v2.analysis.weinstein._core.now_et",
+            return_value=market_now,
+        ):
+            weekly = _weekly_bars(frame, market_session=None)
+        self.assertEqual(len(weekly), 51)
+
+    def test_all_four_stage_reports_remain_visible_and_scores_are_not_probabilities(self):
+        result = analyze_weinstein_stages(daily_frame(), market_session="CLOSED")
+        self.assertEqual(
+            set(result["stage_results"]),
+            {"STAGE_1", "STAGE_2", "STAGE_3", "STAGE_4"},
+        )
+        self.assertFalse(result["scores_are_probabilities"])
+        self.assertFalse(result["thresholds_are_source_rules"])
+        self.assertIn(
+            result["classification_status"],
+            {"CONFIRMED", "CONFLICTED", "TRANSITION_OR_UNCONFIRMED", "UNAVAILABLE"},
+        )
+        self.assertEqual(
+            result["stage2_gate_passed"],
+            result["stage"] == "STAGE_2" and result["is_confirmed"],
+        )
+
+    def test_stage1_volume_drying_is_not_a_qualification_condition(self):
+        result = analyze_weinstein_stages(daily_frame(weeks=90), market_session="CLOSED")
+        stage1 = result["stage_results"]["STAGE_1"]
+        if stage1["available"]:
+            self.assertNotIn("volume_drying_up", stage1["conditions"])
+            self.assertIn("volume_drying_up_observation_only", stage1["metrics"])
+
+
+if __name__ == "__main__":
+    unittest.main()
