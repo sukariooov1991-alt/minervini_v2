@@ -84,6 +84,33 @@ class ConfirmedSetupPersistenceTests(unittest.TestCase):
         self.assertEqual(monitor.confirmed_setup["setup_path"], "PULLBACK_PATH")
         self.assertEqual(monitor.confirmed_setup["entry_preview"]["pivot_price"], 50.0)
 
+    def test_daily_refresh_preserves_confirmed_setup_when_upstream_gates_still_pass(self):
+        monitor = object.__new__(_WaitingCandidateMonitor)
+        monitor.symbol = "TEST"
+        monitor.base_df = pd.DataFrame(
+            {"open": [10.0, 10.0], "high": [11.0, 11.0], "low": [9.0, 9.0],
+             "close": [10.0, 10.0], "volume": [100.0, 100.0]},
+            index=pd.bdate_range("2026-01-02", periods=2),
+        )
+        monitor.scanner = SimpleNamespace(index_df=pd.DataFrame(), breadth_pct=None)
+        monitor.quarterly_fundamentals = pd.DataFrame()
+        monitor.confirmed_setup = dict(self.confirmed)
+        monitor.data_quality = {}
+        monitor.weinstein_gate_passed = True
+        monitor.trend_template = {"passed": True, "score": 7}
+        with patch(
+            "minervini_v2.scanner.evaluate_stock",
+            return_value={
+                "stage": "WAITING",
+                "weinstein_gate_passed": True,
+                "trend_template": {"passed": True, "score": 7},
+                "fundamentals": {"available": True, "passed": True},
+            },
+        ):
+            monitor._refresh_daily_qualification()
+        self.assertEqual(monitor.confirmed_setup["setup_path"], "PULLBACK_PATH")
+        self.assertEqual(monitor.confirmed_setup["entry_preview"]["pivot_price"], 50.0)
+
     def test_weinstein_gate_failure_does_not_retain_an_old_setup(self):
         result = {"stage": "WEINSTEIN_NOT_STAGE2"}
         self.assertFalse(
