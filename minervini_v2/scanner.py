@@ -285,7 +285,8 @@ class _WaitingCandidateMonitor:
         self.fundamentals_retry_after = 0.0
         self.fundamentals_error = None
         initial_trend = initial_result.get("trend_template")
-        self.weinstein_gate_passed = bool(initial_result.get("weinstein_gate_passed"))
+        self.strategy = str(initial_result.get("strategy") or scanner.strategy).upper()
+        self.weinstein_gate_passed = self.strategy == "MINERVINI" or bool(initial_result.get("weinstein_gate_passed"))
         self.trend_template = dict(initial_trend) if initial_trend is not None else None
         if self.trend_template is None and self.weinstein_gate_passed:
             self.trend_template = check_trend_template(self.base_df)
@@ -350,6 +351,7 @@ class _WaitingCandidateMonitor:
                 allow_completed_signal_confirmation=True,
                 quarterly_fundamentals=self.quarterly_fundamentals,
                 allow_fundamentals_fetch=False,
+                strategy=self.strategy,
             )
             refreshed_setup = self._confirmed_setup_snapshot(daily_result)
             previous_setup = self.confirmed_setup
@@ -594,6 +596,7 @@ class _WaitingCandidateMonitor:
             allow_completed_signal_confirmation=False,
             quarterly_fundamentals=self.quarterly_fundamentals,
             allow_fundamentals_fetch=False,
+            strategy=self.strategy,
         )
         if result.get("stage") == "FUNDAMENTALS_UNAVAILABLE" and self.quarterly_fundamentals is None:
             result["fundamentals_fetch_pending"] = self._schedule_fundamentals_refresh()
@@ -738,6 +741,7 @@ class _WaitingCandidateMonitor:
 class MinerviniScanner:
     def __init__(self, index_symbol: str = "^GSPC", breadth_pct: Optional[float] = None):
         self.index_symbol = index_symbol
+        self.strategy = "MINERVINI"
         self.breadth_pct = breadth_pct
         self._explicit_breadth_pct = breadth_pct is not None
         self._explicit_breadth_value = breadth_pct
@@ -766,6 +770,23 @@ class MinerviniScanner:
         self._fundamentals_refresh_executor = ThreadPoolExecutor(
             max_workers=2, thread_name_prefix="quarterly-fundamentals-refresh"
         )
+    def set_strategy(self, strategy: str) -> list[Dict[str, Any]]:
+        """Switch the active strategy and recompute every visible symbol from source candles."""
+        selected = str(strategy or "").strip().upper()
+        if selected not in {"MINERVINI", "WEINSTEIN"}:
+            raise ValueError("strategy must be MINERVINI or WEINSTEIN")
+        if selected == self.strategy:
+            return self.to_ui_cards(include_waiting=True)
+        self.strategy = selected
+        for symbol, frame in list(self._stock_data.items()):
+            self._evaluate_loaded_symbol(symbol, frame)
+            monitor = self.live_monitors.get(symbol)
+            if isinstance(monitor, _WaitingCandidateMonitor):
+                replacement = _WaitingCandidateMonitor(self, symbol, frame)
+                self.live_monitors[symbol] = replacement
+                self.longbridge.register_monitor(symbol, replacement)
+        return self.to_ui_cards(include_waiting=True)
+
     @staticmethod
     def _canonical_symbol(symbol: str) -> str:
         return LongbridgeLiveProvider.canonical_symbol(symbol)
@@ -909,6 +930,7 @@ class MinerviniScanner:
                 # monitor, which knows when its current bar is partial.
                 market_session="CLOSED",
                 allow_completed_signal_confirmation=True,
+                strategy=self.strategy,
             )
         except Exception as exc:
             logger.error(
@@ -1326,7 +1348,7 @@ class MinerviniScanner:
         alert_data = latest_alert or alert_preview or {}
         retained_setup_path = item.get("retained_setup_path")
         setup_gates_passed = bool(
-            item.get("weinstein_gate_passed")
+            item.get("strategy", self.strategy) == "MINERVINI"
             and trend_template.get("passed") is True
             and (item.get("fundamentals") or {}).get("passed") is True
         )
@@ -1367,10 +1389,11 @@ class MinerviniScanner:
         card_payload = {
             "symbol": canonical,
             "stage": stage,
+            "strategy": item.get("strategy", self.strategy),
             "setup_path": item.get("setup_path") if is_ready else None,
             "market_filter": dict(item.get("market_filter") or self.market_status),
-            # Weinstein is the first qualification gate; card visibility remains independent.
-            "weinstein_gate_passed": bool(item.get("weinstein_gate_passed")),
+            # Strategy-specific diagnostics are shown without cross-strategy gating.
+            "weinstein_gate_passed": bool(item.get("weinstein_gate_passed")) if item.get("strategy", self.strategy) == "WEINSTEIN" else None,
             "weinstein_evaluated": bool(weinstein.get("available")),
             "weinstein_stage": weinstein.get("stage", "UNAVAILABLE"),
             "weinstein_label": weinstein.get("label", "بيانات Weinstein غير متاحة"),
@@ -1419,17 +1442,12 @@ class MinerviniScanner:
             "live_monitor_created": live_monitor_created,
             "live_monitor_subscribed": live_monitor_active,
             "live_monitor_error": item.get("live_monitor_error"),
-            "institutional_accumulation": (
-                item.get("institutional_accumulation")
-                or trend_template.get("institutional_accumulation")
-                or {}
-            ),
             "trend_template_status": trend_template.get("status"),
             "trend_template_ok": trend_template.get("passed") is True,
             "trend_template_evaluated": (trend_template.get("score") is not None or trend_template.get("status") == "INSUFFICIENT_DATA"),
             "trend_template_label": (
                 "اجتاز Trend Template ✓" if trend_template.get("passed") is True
-                else "لم يتم التشغيل — Weinstein Stage 2 غير مؤكد" if trend_template.get("status") == "SKIPPED_WEINSTEIN_GATE"
+                else "لم يتم التشغيل" if item.get("strategy", self.strategy) == "WEINSTEIN"
                 else "بيانات غير كافية لتصنيف Trend Template" if trend_template.get("status") == "INSUFFICIENT_DATA"
                 else "شروط Trend Template السبعة غير مكتملة"
             ),
