@@ -539,6 +539,7 @@ class ScannerAppState:
                 ]
             return {
                 "session": self.current_session(),
+                "strategy": self.scanner.strategy,
                 "cards": cards,
             }
 
@@ -851,6 +852,26 @@ def create_handler(state: ScannerAppState) -> Callable[..., SimpleHTTPRequestHan
                 self.send_error(HTTPStatus.FORBIDDEN, "Request origin is not allowed")
                 return
             path = self.path.split("?", 1)[0]
+            if path == "/api/strategy":
+                try:
+                    payload = _read_json_payload(self)
+                    if payload is None:
+                        return
+                    strategy = str(payload.get("strategy") or "").strip().upper()
+                    if strategy not in {"MINERVINI", "WEINSTEIN"}:
+                        self._send_json({"error": "الاستراتيجية يجب أن تكون MINERVINI أو WEINSTEIN."}, status=400)
+                        return
+                    cards = state.scanner.set_strategy(strategy)
+                    state._publish_all_symbol_updates()
+                    self._send_json({
+                        "strategy": strategy,
+                        "cards": cards,
+                        "session": state.current_session(),
+                    }, status=200)
+                except Exception as exc:
+                    logger.exception("STRATEGY_SWITCH_FAILED | strategy=%s", payload.get("strategy") if isinstance(payload, dict) else None)
+                    self._send_json({"error": str(exc)}, status=500)
+                return
             if path == "/api/analyze":
                 try:
                     payload = _read_json_payload(self)
