@@ -1804,7 +1804,7 @@
         const trendHasCriteria = trendTemplateChecks.length === 7;
         const tBadgeCls = `mini-badge ${trendTemplateOk ? "ok" : trendTemplateEvaluated && trendHasCriteria ? "no" : "wait"}`;
         const trendWaitingText = "بانتظار تقييم Trend Template";
-        const tBadgeTxt = trendTemplateEvaluated && trendHasCriteria ? `${trendPassedCount}/${trendTotalCount} — ${trendTemplateOk ? "اجتاز ✓" : "لم يجتز"}` : item.trend_template_status === "SKIPPED_WEINSTEIN_GATE" ? "لم يتم التشغيل — Weinstein Stage 2 غير مؤكد" : trendTemplateEvaluated ? "بيانات غير كافية" : trendWaitingText;
+        const tBadgeTxt = trendTemplateEvaluated && trendHasCriteria ? `${trendPassedCount}/${trendTotalCount} — ${trendTemplateOk ? "اجتاز ✓" : "لم يجتز"}` : item.trend_template_status === "NOT_APPLICABLE_WEINSTEIN_STRATEGY" ? "غير مطبق في استراتيجية Weinstein" : trendTemplateEvaluated ? "بيانات غير كافية" : trendWaitingText;
         if (refs.cTrendBadge.className !== tBadgeCls) refs.cTrendBadge.className = tBadgeCls;
         if (refs.cTrendBadge.textContent !== tBadgeTxt) refs.cTrendBadge.textContent = tBadgeTxt;
         refs.cTrendBox.dataset.result = trendTemplateOk ? "passed" : trendTemplateEvaluated && trendHasCriteria ? "failed" : "pending";
