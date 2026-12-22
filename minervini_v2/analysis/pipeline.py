@@ -163,7 +163,6 @@ def evaluate_stock(
     # Minervini is an independent strategy: no Weinstein stage gate is applied.
     result["weinstein"] = None
     result["weinstein_gate_passed"] = None
-    weinstein_stage2_passed = True
 
     # The seven-condition Trend Template is evaluated independently in Minervini mode.
     stage_started = time.perf_counter()
@@ -187,7 +186,7 @@ def evaluate_stock(
     else:
         result["stage"] = "FUNDAMENTALS_PENDING"
 
-    # SEPA fundamentals are fetched only after both technical gates pass.
+    # EPS fundamentals are fetched only after the seven technical conditions pass.
     # A provider outage is visible as unavailable and never fabricates growth.
     fundamentals = None
     if trend_template_passed:
