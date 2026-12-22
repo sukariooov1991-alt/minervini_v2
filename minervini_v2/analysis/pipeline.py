@@ -7,14 +7,13 @@ import logging
 import time
 import pandas as pd
 
-from .accumulation import analyze_institutional_accumulation
 from .trend_template import check_trend_template
 from .vcp import analyze_vcp, vcp_path_passed
 from .pullback import detect_pullback, pullback_path_passed
 from .market_filter import check_market_regime
 from .entry_alerts import LiveEntryAlertMonitor, calculate_entry_alert
 from .weinstein import analyze_weinstein_stages
-from .fundamentals import evaluate_fundamentals
+from .fundamentals import evaluate_eps_growth
 from minervini_v2.data.yahoo_provider import fetch_yahoo_quarterly_fundamentals
 
 logger = logging.getLogger("minervini_v2.scanner")
@@ -90,15 +89,20 @@ def evaluate_stock(
     allow_completed_signal_confirmation: Optional[bool] = None,
     quarterly_fundamentals: Optional[pd.DataFrame] = None,
     allow_fundamentals_fetch: bool = True,
+    strategy: str = "MINERVINI",
+    market_context_override: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
-    """Route Weinstein Stage 2 -> seven-rule Trend Template -> SEPA -> VCP or Pullback."""
+    """Evaluate one explicitly selected strategy; market context is shared."""
+    strategy = str(strategy or "MINERVINI").strip().upper()
+    if strategy not in {"MINERVINI", "WEINSTEIN"}:
+        raise ValueError("strategy must be MINERVINI or WEINSTEIN")
 
     result = {
         "symbol": symbol,
+        "strategy": strategy,
         "stage": "UNKNOWN",
         "trend_template": None,
         "weinstein": None,
-        "institutional_accumulation": None,
         "vcp": None,
         "pullback": None,
         "market_filter": None,
@@ -111,83 +115,66 @@ def evaluate_stock(
 
     started_at = time.perf_counter()
     logger.info("بدء تحليل السهم | الرمز: %s | عدد الشموع: %d", symbol, len(stock_df))
-    # Weinstein Stage 1-4 is the first routing layer. The four reports are
-    # always computed so the card can explain the stock's actual market stage.
-    # Only a uniquely confirmed Weinstein Stage 2 advances to Minervini TT.
-    try:
-        weinstein = analyze_weinstein_stages(
-            completed_history_df if completed_history_df is not None else stock_df,
-            market_session=market_session,
-            benchmark_data=index_df,
+    if strategy == "WEINSTEIN":
+        try:
+            weinstein = analyze_weinstein_stages(
+                completed_history_df if completed_history_df is not None else stock_df,
+                market_session=market_session,
+                benchmark_data=index_df,
+            )
+        except Exception as exc:
+            logger.exception("WEINSTEIN_DIAGNOSTIC_FAILED | symbol=%s", symbol)
+            weinstein = {
+                "stage": "UNAVAILABLE", "label": "بيانات Weinstein غير متاحة",
+                "available": False, "is_confirmed": False,
+                "qualification_role": "diagnostic_only", "stage_results": {},
+                "reason": str(exc), "error": str(exc),
+            }
+        result["weinstein"] = weinstein
+        result["stage"] = (
+            f"WEINSTEIN_{weinstein.get('stage')}"
+            if weinstein.get("stage") in {"STAGE_1", "STAGE_2", "STAGE_3", "STAGE_4"}
+            else "WEINSTEIN_UNAVAILABLE"
         )
-    except Exception as exc:
-        logger.exception("WEINSTEIN_DIAGNOSTIC_FAILED | symbol=%s", symbol)
-        weinstein = {
-            "stage": "UNAVAILABLE",
-            "label": "بيانات Weinstein غير متاحة",
-            "available": False,
-            "is_confirmed": False,
-            "qualification_role": "qualification_gate",
-            "stage_results": {},
-            "reason": str(exc),
-            "error": str(exc),
+        result["reason"] = weinstein.get("reason") or weinstein.get("label")
+        result["diagnostic_only"] = not bool(weinstein.get("is_confirmed"))
+        result["vcp"] = {
+            "is_vcp": False, "pattern_state": "NOT_REACHED", "evaluated": False,
+            "qualification_role": "not_applicable", "conditions": {},
+            "reason": "VCP is not part of the selected Weinstein strategy.",
         }
-    result["weinstein"] = weinstein
-    logger.info(
-        "WEINSTEIN_STAGE_RESULT | symbol=%s | stage=%s | confirmed=%s | weekly_bars=%s",
-        symbol, weinstein.get("stage"), weinstein.get("is_confirmed"),
-        weinstein.get("completed_weekly_bars"),
-    )
-    weinstein_stage2_passed = (
-        weinstein.get("stage") == "STAGE_2"
-        and weinstein.get("is_confirmed") is True
-    )
-    result["weinstein_gate_passed"] = bool(weinstein_stage2_passed)
+        result["pullback"] = {
+            "pullback_active": False, "resume_signal": False, "evaluated": False,
+            "status": "NOT_REACHED", "qualification_role": "not_applicable",
+            "reason": "Pullback is not part of the selected Weinstein strategy.",
+        }
+        try:
+            result["market_filter"] = dict(market_context_override) if market_context_override is not None else check_market_regime(index_df, breadth_pct=breadth_pct)
+        except Exception as exc:
+            logger.exception("MARKET_CONTEXT_DIAGNOSTIC_FAILED | symbol=%s", symbol)
+            result["market_filter"] = {
+                "market_favorable": None, "regime": "UNKNOWN",
+                "available": False, "data_error": str(exc),
+                "reasons": ["Market context unavailable; strategy diagnosis is unchanged."],
+            }
+        result["market_warning"] = result["market_filter"].get("market_favorable") is False
+        return result
 
-    # Trend Template is evaluated only after Weinstein Stage 2. Its seven
-    # conditions are unchanged; relative strength remains deliberately absent.
+    # Minervini is an independent strategy: no Weinstein stage gate is applied.
+    result["weinstein"] = None
+    result["weinstein_gate_passed"] = None
+
+    # The seven-condition Trend Template is evaluated independently in Minervini mode.
     stage_started = time.perf_counter()
-    if weinstein_stage2_passed:
-        trend_template = dict(trend_template_override) if trend_template_override is not None else check_trend_template(stock_df)
-    else:
-        trend_template = {
-            "passed": False, "score": None, "total_criteria": 7,
-            "status": "SKIPPED_WEINSTEIN_GATE",
-            "criteria": {}, "conditions": {}, "metrics": {},
-            "reason": "لم يتأكد Weinstein Stage 2؛ لم يتم تشغيل Trend Template.",
-            "qualification_role": "not_reached",
-        }
+    trend_template = dict(trend_template_override) if trend_template_override is not None else check_trend_template(stock_df)
     result["trend_template"] = trend_template
     logger.info(
         "TREND_TEMPLATE_RESULT | symbol=%s | passed=%s | score=%s/7 | elapsed_seconds=%.3f",
         symbol, trend_template.get("passed"), trend_template.get("score"),
         time.perf_counter() - stage_started,
     )
-    # Weekly institutional-demand clues remain diagnostic and cannot alter
-    # the seven-condition qualification result.
-    try:
-        accumulation = analyze_institutional_accumulation(
-            completed_history_df if completed_history_df is not None else stock_df
-        )
-    except Exception as exc:
-        logger.exception("INSTITUTIONAL_VOLUME_DIAGNOSTIC_FAILED | symbol=%s", symbol)
-        accumulation = {
-            "status": "DIAGNOSTIC_ERROR",
-            "qualification_role": "diagnostic_only",
-            "reason": str(exc),
-        }
-    result["institutional_accumulation"] = accumulation
-    result["trend_template"]["institutional_accumulation"] = accumulation
-
-    trend_template_passed = bool(trend_template.get("passed", False)) and weinstein_stage2_passed
-    if not weinstein_stage2_passed:
-        result["stage"] = "WEINSTEIN_NOT_STAGE2"
-        result["reason"] = (
-            weinstein.get("reason")
-            or "السهم لم يتأكد ضمن Weinstein Stage 2؛ لم ينتقل إلى Trend Template."
-        )
-        result["diagnostic_only"] = True
-    elif not trend_template_passed:
+    trend_template_passed = bool(trend_template.get("passed", False))
+    if not trend_template_passed:
         result["stage"] = "TREND_TEMPLATE_FAILED"
         result["reason"] = (
             trend_template.get("reason") or
@@ -199,7 +186,7 @@ def evaluate_stock(
     else:
         result["stage"] = "FUNDAMENTALS_PENDING"
 
-    # SEPA fundamentals are fetched only after both technical gates pass.
+    # EPS fundamentals are fetched only after the seven technical conditions pass.
     # A provider outage is visible as unavailable and never fabricates growth.
     fundamentals = None
     if trend_template_passed:
@@ -212,7 +199,7 @@ def evaluate_stock(
                         "a background refresh is required."
                     )
                 quarterly = fetch_yahoo_quarterly_fundamentals(symbol)
-            fundamentals = evaluate_fundamentals(quarterly)
+            fundamentals = evaluate_eps_growth(quarterly)
         except Exception as exc:
             logger.warning("FUNDAMENTALS_UNAVAILABLE | symbol=%s | error=%s", symbol, exc)
             fundamentals = {
@@ -373,7 +360,7 @@ def evaluate_stock(
     # The general market filter remains contextual and warning-only; it is
     # not inserted as a stock qualification stage.
     try:
-        market = check_market_regime(index_df, breadth_pct=breadth_pct)
+        market = dict(market_context_override) if market_context_override is not None else check_market_regime(index_df, breadth_pct=breadth_pct)
     except Exception as exc:
         # Market context is warning-only; an index/breadth error cannot revoke
         # an otherwise confirmed VCP or Pullback setup.

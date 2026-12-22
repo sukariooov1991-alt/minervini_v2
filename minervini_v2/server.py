@@ -539,6 +539,7 @@ class ScannerAppState:
                 ]
             return {
                 "session": self.current_session(),
+                "strategy": self.scanner.strategy,
                 "cards": cards,
             }
 
@@ -579,11 +580,19 @@ class ScannerAppState:
                 result_snapshot = dict(source_result)
                 frame_snapshot = source_frame.copy() if source_frame is not None else None
 
-            if gemini_is_configured() and frame_snapshot is not None:
+            if (
+                gemini_is_configured()
+                and frame_snapshot is not None
+                and result_snapshot.get("strategy", "MINERVINI") == "MINERVINI"
+            ):
                 audit = audit_symbol(symbol, frame_snapshot, result_snapshot)
             else:
                 audit = {
-                    "status": "NOT_CONFIGURED" if not gemini_is_configured() else "NO_CANDLE_DATA",
+                    "status": (
+                        "NOT_APPLICABLE_WEINSTEIN"
+                        if result_snapshot.get("strategy") == "WEINSTEIN"
+                        else "NOT_CONFIGURED" if not gemini_is_configured() else "NO_CANDLE_DATA"
+                    ),
                     "summary": (
                         "Gemini API key is not configured."
                         if not gemini_is_configured()
@@ -617,8 +626,13 @@ class ScannerAppState:
 
             if (
                 telegram_is_configured()
-                and notification_snapshot.get("stage")
-                in {"WAITING", "READY_FOR_LIVE_MONITORING"}
+                and (
+                    notification_snapshot.get("stage") in {"WAITING", "READY_FOR_LIVE_MONITORING"}
+                    or (
+                        notification_snapshot.get("strategy") == "WEINSTEIN"
+                        and str(notification_snapshot.get("stage", "")).startswith("WEINSTEIN_")
+                    )
+                )
             ):
                 send_candidate_notification(symbol, notification_snapshot, audit)
 
@@ -851,6 +865,30 @@ def create_handler(state: ScannerAppState) -> Callable[..., SimpleHTTPRequestHan
                 self.send_error(HTTPStatus.FORBIDDEN, "Request origin is not allowed")
                 return
             path = self.path.split("?", 1)[0]
+            if path == "/api/strategy":
+                payload = {}
+                try:
+                    payload = _read_json_payload(self)
+                    if payload is None:
+                        return
+                    strategy = str(payload.get("strategy") or "").strip().upper()
+                    if strategy not in {"MINERVINI", "WEINSTEIN"}:
+                        self._send_json({"error": "الاستراتيجية يجب أن تكون MINERVINI أو WEINSTEIN."}, status=400)
+                        return
+                    if strategy != state.scanner.strategy:
+                        for symbol in set(state.scanner._card_order) | set(state.scanner.results):
+                            state.invalidate_symbol_services(symbol)
+                    cards = state.scanner.set_strategy(strategy)
+                    state._publish_all_symbol_updates()
+                    self._send_json({
+                        "strategy": strategy,
+                        "cards": cards,
+                        "session": state.current_session(),
+                    }, status=200)
+                except Exception as exc:
+                    logger.exception("STRATEGY_SWITCH_FAILED | strategy=%s", payload.get("strategy") if isinstance(payload, dict) else None)
+                    self._send_json({"error": str(exc)}, status=500)
+                return
             if path == "/api/analyze":
                 try:
                     payload = _read_json_payload(self)
@@ -863,6 +901,14 @@ def create_handler(state: ScannerAppState) -> Callable[..., SimpleHTTPRequestHan
                     if len(symbol) > 24 or any(ch.isspace() for ch in symbol):
                         self._send_json({"error": "رمز السهم غير صالح."}, status=400)
                         return
+                    requested_strategy = str(payload.get("strategy") or state.scanner.strategy).strip().upper()
+                    if requested_strategy not in {"MINERVINI", "WEINSTEIN"}:
+                        self._send_json({"error": "الاستراتيجية غير صالحة."}, status=400)
+                        return
+                    if requested_strategy != state.scanner.strategy:
+                        for existing_symbol in set(state.scanner._card_order) | set(state.scanner.results):
+                            state.invalidate_symbol_services(existing_symbol)
+                        state.scanner.set_strategy(requested_strategy)
                     canonical = state.scanner._canonical_symbol(symbol)
                     service_generation = state.begin_symbol_analysis(canonical)
                     result = state.scanner.scan_symbol(canonical)

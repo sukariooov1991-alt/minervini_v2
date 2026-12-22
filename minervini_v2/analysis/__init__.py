@@ -23,10 +23,8 @@ from .trend_template import (
 )
 
 # 3. SEPA reported fundamentals.
-from .fundamentals import evaluate_fundamentals
+from .fundamentals import evaluate_eps_growth, evaluate_fundamentals
 
-# Supporting accumulation evidence; diagnostic only.
-from .accumulation import analyze_institutional_accumulation
 
 # 4. Independent setup paths: either VCP or Pullback may qualify.
 from .vcp import analyze_vcp, vcp_path_passed
@@ -54,7 +52,7 @@ __all__ = [
     "analyze_trend_template",
     "check_trend_template",
     "evaluate_fundamentals",
-    "analyze_institutional_accumulation",
+    "evaluate_eps_growth",
     "analyze_vcp",
     "vcp_path_passed",
     "detect_pullback",

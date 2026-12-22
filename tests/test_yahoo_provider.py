@@ -5,7 +5,8 @@ from unittest.mock import patch
 
 import pandas as pd
 
-from minervini_v2.data.yahoo_provider import fetch_yahoo
+from minervini_v2.data.yahoo_provider import fetch_yahoo, fetch_yahoo_quarterly_fundamentals
+from minervini_v2.data import yahoo_provider
 
 
 class YahooRepairRegressionTests(unittest.TestCase):
@@ -20,6 +21,59 @@ class YahooRepairRegressionTests(unittest.TestCase):
             },
             index=pd.date_range("2026-12-01", periods=2, freq="B"),
         )
+
+
+    def test_quarterly_eps_fetch_does_not_require_revenue_row(self):
+        periods = pd.to_datetime([
+            "2024-03-31", "2024-06-30", "2024-09-30", "2024-12-31", "2025-03-31"
+        ])
+        releases = periods + pd.Timedelta(days=30)
+        statement = pd.DataFrame(
+            [[1.0, 1.1, 1.0, 1.2, 1.5]],
+            index=["Diluted EPS"],
+            columns=periods,
+        )
+        earnings = pd.DataFrame(
+            {"epsActual": [1.0, 1.1, 1.0, 1.2, 1.5]},
+            index=releases,
+        )
+
+        class FakeTicker:
+            def get_income_stmt(self, freq="quarterly"):
+                return statement if freq == "quarterly" else pd.DataFrame()
+
+            def get_earnings_history(self):
+                return earnings
+
+            def get_eps_revisions(self):
+                return pd.DataFrame()
+
+            def get_eps_trend(self):
+                return pd.DataFrame()
+
+            def get_earnings_estimate(self):
+                return pd.DataFrame()
+
+            def get_revenue_estimate(self):
+                return pd.DataFrame()
+
+            def get_growth_estimates(self):
+                return pd.DataFrame()
+
+        fake_yf = types.ModuleType("yfinance")
+        fake_yf.__path__ = []
+        fake_yf.Ticker = lambda symbol: FakeTicker()
+        yahoo_provider._FUNDAMENTALS_CACHE.clear()
+        with (
+            patch.dict(sys.modules, {"yfinance": fake_yf}),
+            patch("minervini_v2.data.yahoo_provider._wait_for_yahoo_cooldown"),
+        ):
+            result = fetch_yahoo_quarterly_fundamentals("EPS_ONLY_TEST")
+
+        self.assertEqual(len(result), 5)
+        self.assertTrue(result["revenue"].isna().all())
+        self.assertTrue(result["reported_at"].notna().all())
+        yahoo_provider._FUNDAMENTALS_CACHE.clear()
 
     def test_yahoo_history_requests_repair_without_changing_raw_price_basis(self):
         calls = []

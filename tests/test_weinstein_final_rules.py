@@ -106,7 +106,7 @@ class WeinsteinFinalRuleTests(unittest.TestCase):
             {"CONFIRMED", "CONFLICTED", "PROVISIONAL", "UNAVAILABLE"},
         )
         self.assertEqual(
-            result["stage2_gate_passed"],
+            result["stage2_confirmed"],
             result["stage"] == "STAGE_2" and result["is_confirmed"],
         )
 

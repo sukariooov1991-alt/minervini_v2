@@ -130,6 +130,10 @@
       background-color: var(--accent-red);
     }
 
+    .strategy-select-row { display:flex; align-items:center; gap:10px; width:100%; }
+    .strategy-select-row label { color:var(--text-muted); font-size:.82rem; font-weight:700; }
+    .strategy-select-row select { flex:1; min-height:42px; border:1px solid var(--border-subtle); border-radius:10px; background:var(--bg-card); color:var(--text-main); padding:8px 12px; font:inherit; }
+
     .symbol-search {
       display: flex;
       align-items: stretch;
@@ -191,6 +195,8 @@
       gap: 12px;
       margin-top: 2px;
     }
+
+    .criterion-box[hidden], .entry-footer[hidden] { display: none !important; }
 
     .stock-card {
       background-color: var(--bg-card);
@@ -1190,6 +1196,14 @@
         </div>
       </div>
 
+      <div class="strategy-select-row">
+        <label for="strategySelect">الاستراتيجية</label>
+        <select id="strategySelect" aria-label="اختيار الاستراتيجية">
+          <option value="MINERVINI">Minervini</option>
+          <option value="WEINSTEIN">Weinstein</option>
+        </select>
+      </div>
+
       <form id="symbolSearchForm" class="symbol-search" autocomplete="off">
         <input id="symbolSearchInput" type="text" name="symbol" placeholder="اكتب رمز السهم مثل AAPL" aria-label="رمز السهم" required />
         <button id="symbolSearchBtn" type="submit" aria-label="بحث عن السهم" title="بحث">
@@ -1208,6 +1222,9 @@
       const searchForm = document.getElementById("symbolSearchForm");
       const searchInput = document.getElementById("symbolSearchInput");
       const searchBtn = document.getElementById("symbolSearchBtn");
+      const strategySelect = document.getElementById("strategySelect");
+      const STORAGE_STRATEGY_KEY = "minervini_selected_strategy_v1";
+      let selectedStrategy = "MINERVINI";
       let activeSearchSymbol = null;
       const cardsArea = document.getElementById("cardsArea");
 
@@ -1223,9 +1240,10 @@
       let wsReconnectTimerId = null;
       let wsHeartbeatTimerId = null;
       let wsSocket = null;
-      const STORAGE_CARDS_KEY = "minervini_saved_cards_v1";
+      const STORAGE_CARDS_KEY = "minervini_saved_cards_v2";
       const STORAGE_DISMISSED_KEY = "minervini_dismissed_symbols_v1";
       const STORAGE_ACTIVE_SYMBOL_KEY = "minervini_active_symbol_v1";
+      const strategyStorageKey = (base) => `${base}_${selectedStrategy.toLowerCase()}`;
       const cardOrder = [];
       const cardsBySymbol = new Map();
       const cardDomBySymbol = new Map();
@@ -1257,7 +1275,7 @@
             const response = await fetch("/api/analyze", {
               method: "POST",
               headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ symbol })
+              body: JSON.stringify({ symbol, strategy: selectedStrategy })
             });
             const data = await response.json();
             if (response.ok && data.card) {
@@ -1276,7 +1294,12 @@
 
       function loadPersistedState() {
         try {
-          const rawDismissed = localStorage.getItem(STORAGE_DISMISSED_KEY);
+          const savedStrategy = String(localStorage.getItem(STORAGE_STRATEGY_KEY) || "MINERVINI").toUpperCase();
+          selectedStrategy = ["MINERVINI", "WEINSTEIN"].includes(savedStrategy) ? savedStrategy : "MINERVINI";
+          strategySelect.value = selectedStrategy;
+        } catch (_) {}
+        try {
+          const rawDismissed = localStorage.getItem(strategyStorageKey(STORAGE_DISMISSED_KEY));
           if (rawDismissed) {
             const arr = JSON.parse(rawDismissed);
             if (Array.isArray(arr)) {
@@ -1289,10 +1312,19 @@
 
         let savedCards = [];
         try {
-          const rawCards = localStorage.getItem(STORAGE_CARDS_KEY);
+          let rawCards = localStorage.getItem(strategyStorageKey(STORAGE_CARDS_KEY));
+          let legacySnapshot = false;
+          if (!rawCards) {
+            rawCards = localStorage.getItem("minervini_saved_cards_v1");
+            legacySnapshot = Boolean(rawCards);
+          }
           if (rawCards) {
             const parsed = JSON.parse(rawCards);
-            if (Array.isArray(parsed)) savedCards = parsed;
+            if (Array.isArray(parsed)) {
+              savedCards = legacySnapshot
+                ? parsed.map(item => ({ ...item, strategy: selectedStrategy }))
+                : parsed.filter(item => String(item.strategy || "MINERVINI").toUpperCase() === selectedStrategy);
+            }
           }
         } catch (_) {}
 
@@ -1386,7 +1418,8 @@
           const list = cardOrder
             .map((sym) => cardsBySymbol.get(sym))
             .filter((item) => item && item.symbol && !dismissedSymbols.has(String(item.symbol).toUpperCase()));
-          localStorage.setItem(STORAGE_CARDS_KEY, JSON.stringify(list));
+          localStorage.setItem(STORAGE_CARDS_KEY, JSON.stringify(list.filter(item => String(item.strategy || "MINERVINI").toUpperCase() === selectedStrategy)));
+          localStorage.setItem(STORAGE_STRATEGY_KEY, selectedStrategy);
           localStorage.setItem(STORAGE_DISMISSED_KEY, JSON.stringify(Array.from(dismissedSymbols)));
           if (activeSearchSymbol) {
             localStorage.setItem(STORAGE_ACTIVE_SYMBOL_KEY, activeSearchSymbol);
@@ -1426,7 +1459,7 @@
         const box = document.createElement("div");
         box.className = "criterion-box";
         if (kind) box.dataset.kind = kind;
-        const stageNumbers = { weinstein: "1", trend: "2", fundamentals: "3", accumulation: "D", vcp: "4", pullback: "4", market: "D" };
+        const stageNumbers = { weinstein: "1", trend: "1", fundamentals: "2", vcp: "3", pullback: "3", market: "عام" };
         box.setAttribute("role", "button");
         box.setAttribute("tabindex", "0");
         box.setAttribute("aria-expanded", "false");
@@ -1599,10 +1632,9 @@
         const cWeinstein = createCriterionBox("Weinstein Stage 1–4", "بوابة المرحلة الأولى — متوسط 30 أسبوعاً", "weinstein");
         const cTrend = createCriterionBox("Minervini Trend Template", "سبعة شروط إلزامية 7/7 — دون RS", "trend");
         const cFundamentals = createCriterionBox("SEPA Fundamentals", "نمو EPS والمبيعات الفصلية", "fundamentals");
-        const cAccumulation = createCriterionBox("دليل التجميع المؤسسي", "طلب/عرض من السعر والحجم — تشخيص فقط", "accumulation");
         const cVcp = createCriterionBox("VCP", "نموذج الانكماش ونقطة الاختراق", "vcp");
         const cPullback = createCriterionBox("Pullback", "نموذج التراجع واستعادة الاتجاه", "pullback");
-        const cMarket = createCriterionBox("السوق العام", "اتجاه السوق والمؤشرات العامة", "market");
+        const cMarket = createCriterionBox("حالة السوق العام", "S&P 500 — صاعد أو عرضي أو هابط", "market");
 
         criteriaRow.setAttribute("aria-label", "مراحل التحليل المستمر");
         // Keep the qualification path visually ordered. Independent
@@ -1612,7 +1644,6 @@
         criteriaRow.appendChild(cFundamentals.box);
         criteriaRow.appendChild(cVcp.box);
         criteriaRow.appendChild(cPullback.box);
-        criteriaRow.appendChild(cAccumulation.box);
         criteriaRow.appendChild(cMarket.box);
 
         const footer = document.createElement("div");
@@ -1632,6 +1663,7 @@
 
         const refs = {
           card,
+          footer,
           symCode,
           pVal,
           pLbl,
@@ -1641,21 +1673,18 @@
           cTrendBox: cTrend.box,
           cWeinsteinBox: cWeinstein.box,
           cFundamentalsBox: cFundamentals.box,
-          cAccumulationBox: cAccumulation.box,
           cVcpBox: cVcp.box,
           cPullbackBox: cPullback.box,
           cMarketBox: cMarket.box,
           cTrendBadge: cTrend.badge,
           cWeinsteinBadge: cWeinstein.badge,
           cFundamentalsBadge: cFundamentals.badge,
-          cAccumulationBadge: cAccumulation.badge,
           cVcpBadge: cVcp.badge,
           cPullbackBadge: cPullback.badge,
           cMarketBadge: cMarket.badge,
           trendTemplateDetails: cTrend.detailList,
           weinsteinDetails: cWeinstein.detailList,
           fundamentalsDetails: cFundamentals.detailList,
-          accumulationDetails: cAccumulation.detailList,
           vcpDetails: cVcp.detailList,
           pullbackDetails: cPullback.detailList,
           marketDetails: cMarket.detailList,
@@ -1752,6 +1781,13 @@
       }
 
       function updateCardInPlace(refs, item) {
+        const isWeinsteinStrategy = String(item.strategy || "MINERVINI").toUpperCase() === "WEINSTEIN";
+        refs.cWeinsteinBox.hidden = !isWeinsteinStrategy;
+        refs.cTrendBox.hidden = isWeinsteinStrategy;
+        refs.cFundamentalsBox.hidden = isWeinsteinStrategy;
+        refs.cVcpBox.hidden = isWeinsteinStrategy;
+        refs.cPullbackBox.hidden = isWeinsteinStrategy;
+        refs.footer.hidden = isWeinsteinStrategy;
         const symbol = item.symbol || refs.symCode.textContent || "AAPL";
         if (refs.symCode.textContent !== symbol) refs.symCode.textContent = symbol;
         refs.pLbl.textContent = item.price_is_live ? "السعر اللحظي" : "آخر إغلاق يومي";
@@ -1780,7 +1816,7 @@
         const trendHasCriteria = trendTemplateChecks.length === 7;
         const tBadgeCls = `mini-badge ${trendTemplateOk ? "ok" : trendTemplateEvaluated && trendHasCriteria ? "no" : "wait"}`;
         const trendWaitingText = "بانتظار تقييم Trend Template";
-        const tBadgeTxt = trendTemplateEvaluated && trendHasCriteria ? `${trendPassedCount}/${trendTotalCount} — ${trendTemplateOk ? "اجتاز ✓" : "لم يجتز"}` : item.trend_template_status === "SKIPPED_WEINSTEIN_GATE" ? "لم يتم التشغيل — Weinstein Stage 2 غير مؤكد" : trendTemplateEvaluated ? "بيانات غير كافية" : trendWaitingText;
+        const tBadgeTxt = trendTemplateEvaluated && trendHasCriteria ? `${trendPassedCount}/${trendTotalCount} — ${trendTemplateOk ? "اجتاز ✓" : "لم يجتز"}` : item.trend_template_status === "NOT_APPLICABLE_WEINSTEIN_STRATEGY" ? "غير مطبق في استراتيجية Weinstein" : trendTemplateEvaluated ? "بيانات غير كافية" : trendWaitingText;
         if (refs.cTrendBadge.className !== tBadgeCls) refs.cTrendBadge.className = tBadgeCls;
         if (refs.cTrendBadge.textContent !== tBadgeTxt) refs.cTrendBadge.textContent = tBadgeTxt;
         refs.cTrendBox.dataset.result = trendTemplateOk ? "passed" : trendTemplateEvaluated && trendHasCriteria ? "failed" : "pending";
@@ -1944,31 +1980,9 @@
           fundamentalsDetails.push(`${translateDiagnosticText(key)}: ${passed === true ? "اجتاز" : passed === false ? "لم يجتز" : "غير متاح"}`);
         });
         if (fundamentals.eps_yoy_growth_pct != null) fundamentalsDetails.push(`نمو EPS سنوياً: ${Number(fundamentals.eps_yoy_growth_pct).toFixed(1)}%`);
-        if (fundamentals.sales_yoy_growth_pct != null) fundamentalsDetails.push(`نمو المبيعات سنوياً: ${Number(fundamentals.sales_yoy_growth_pct).toFixed(1)}%`);
         if (fundamentals.latest_report_date) fundamentalsDetails.push(`تاريخ آخر تقرير: ${fundamentals.latest_report_date}`);
         if (fundamentals.latest_report_age_days != null) fundamentalsDetails.push(`عمر التقرير: ${fundamentals.latest_report_age_days} يوم`);
         setDetails(refs.fundamentalsDetails, fundamentalsDetails);
-
-        const accumulation = item.institutional_accumulation || {};
-        const dailyAccumulation = accumulation.daily_evidence || {};
-        const accumulationDetails = [];
-        if (accumulation.reason) accumulationDetails.push(formatReason(accumulation.reason));
-        if (accumulation.weeks_analyzed != null) accumulationDetails.push(`الأسابيع المكتملة: ${accumulation.weeks_analyzed}`);
-        if (accumulation.up_weeks != null && accumulation.down_weeks != null) accumulationDetails.push(`الأسابيع الصاعدة / الهابطة: ${accumulation.up_weeks} / ${accumulation.down_weeks}`);
-        if (accumulation.up_to_down_average_volume_ratio != null) accumulationDetails.push(`نسبة متوسط حجم الأسابيع الصاعدة إلى الهابطة: ${accumulation.up_to_down_average_volume_ratio}`);
-        if (dailyAccumulation.sessions_analyzed != null) accumulationDetails.push(`الجلسات اليومية المحللة: ${dailyAccumulation.sessions_analyzed}`);
-        if (dailyAccumulation.up_days != null && dailyAccumulation.down_days != null) accumulationDetails.push(`الأيام الصاعدة / الهابطة: ${dailyAccumulation.up_days} / ${dailyAccumulation.down_days}`);
-        if (dailyAccumulation.up_days_on_above_prior_50_session_volume != null) accumulationDetails.push(`أيام الصعود بحجم أعلى من متوسط 50 جلسة: ${dailyAccumulation.up_days_on_above_prior_50_session_volume}؛ أيام الهبوط بالحجم الأعلى: ${dailyAccumulation.down_days_on_above_prior_50_session_volume}`);
-        if (dailyAccumulation.largest_up_day_volume_multiple_of_prior_50_session_average != null) accumulationDetails.push(`أكبر حجم في يوم صاعد مقارنة بمتوسط 50 جلسة: ${dailyAccumulation.largest_up_day_volume_multiple_of_prior_50_session_average}×`);
-        if (dailyAccumulation.demand_days_followed_by_heavier_down_volume_within_5_sessions != null) accumulationDetails.push(`أيام طلب أعقبها هبوط بحجم أكبر خلال 5 جلسات: ${dailyAccumulation.demand_days_followed_by_heavier_down_volume_within_5_sessions}`);
-        setDetails(refs.accumulationDetails, accumulationDetails);
-        const accumulationAvailable = accumulation.status !== "INSUFFICIENT_DATA" &&
-          (Number(accumulation.weeks_analyzed || 0) > 0 || Number(dailyAccumulation.sessions_analyzed || 0) > 0);
-        const accumulationBadgeCls = "mini-badge wait";
-        const accumulationBadgeTxt = accumulationAvailable ? "دليل تشخيصي متاح" : "بيانات غير كافية";
-        if (refs.cAccumulationBadge.className !== accumulationBadgeCls) refs.cAccumulationBadge.className = accumulationBadgeCls;
-        if (refs.cAccumulationBadge.textContent !== accumulationBadgeTxt) refs.cAccumulationBadge.textContent = accumulationBadgeTxt;
-        refs.cAccumulationBox.dataset.result = accumulationAvailable ? "pending" : "unknown";
 
         const vcpDetails = [];
         if (item.vcp_reason) vcpDetails.push(formatReason(item.vcp_reason));
@@ -2010,7 +2024,10 @@
       // displayed on the card but must never demote an otherwise valid setup.
       function cardPriority(item) {
         if (!item || typeof item !== "object") return 0;
-        const trendTemplateOk = item.trend_template_ok === true && item.weinstein_gate_passed === true && item.fundamentals_ok === true;
+        if (String(item.strategy || "MINERVINI").toUpperCase() === "WEINSTEIN") {
+          return String(item.weinstein_stage || "").startsWith("STAGE_") && item.weinstein_confirmed === true ? 1 : 0;
+        }
+        const trendTemplateOk = item.trend_template_ok === true && item.fundamentals_ok === true;
         const vcpOk = item.vcp_ok === true;
         const pullbackOk = item.pullback_ok === true;
         if (!trendTemplateOk) return 0;
@@ -2265,12 +2282,65 @@
         }
       }
 
+      async function changeStrategy(nextStrategy) {
+        const normalized = String(nextStrategy || "").toUpperCase();
+        const previousSymbols = cardOrder.slice();
+        if (!["MINERVINI", "WEINSTEIN"].includes(normalized)) return;
+        strategySelect.disabled = true;
+        try {
+          const response = await fetch("/api/strategy", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ strategy: normalized })
+          });
+          const data = await response.json();
+          if (!response.ok) throw new Error(data.error || "تعذر تغيير الاستراتيجية");
+          selectedStrategy = normalized;
+          strategySelect.value = normalized;
+          dismissedSymbols.clear();
+          try {
+            const rawDismissed = localStorage.getItem(strategyStorageKey(STORAGE_DISMISSED_KEY));
+            const parsedDismissed = rawDismissed ? JSON.parse(rawDismissed) : [];
+            if (Array.isArray(parsedDismissed)) parsedDismissed.forEach(symbol => dismissedSymbols.add(String(symbol).toUpperCase()));
+          } catch (_) {}
+          localStorage.setItem(STORAGE_STRATEGY_KEY, selectedStrategy);
+          cardsBySymbol.clear();
+          cardDomBySymbol.forEach(refs => refs.card.remove());
+          cardDomBySymbol.clear();
+          cardOrder.splice(0, cardOrder.length);
+          liveQuoteCards.clear();
+          applyCardsSnapshot(data.cards || [], true);
+          for (const symbol of previousSymbols) {
+            if (cardsBySymbol.has(symbol) || dismissedSymbols.has(symbol)) continue;
+            try {
+              const analyzeResponse = await fetch("/api/analyze", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ symbol, strategy: selectedStrategy })
+              });
+              const analyzeData = await analyzeResponse.json();
+              if (analyzeResponse.ok && analyzeData.card) upsertCardIncremental(analyzeData.card);
+            } catch (_) {}
+          }
+          persistCardsState();
+        } catch (error) {
+          strategySelect.value = selectedStrategy;
+          console.error("Strategy switch failed:", error);
+        } finally {
+          strategySelect.disabled = false;
+        }
+      }
+
       async function refreshStatus() {
         try {
           const response = await fetch("/api/status");
           if (!response.ok) return;
           const data = await response.json();
           if (data.session) setMarketStatus(data.session);
+          if (data.strategy && !localStorage.getItem(STORAGE_STRATEGY_KEY)) {
+            selectedStrategy = String(data.strategy).toUpperCase();
+            strategySelect.value = selectedStrategy;
+          }
         } catch (_) {
           // يعمل محلياً دون خادم عند فتح الملف مباشرة
         }
@@ -2330,6 +2400,8 @@
         }
       }
 
+      strategySelect.addEventListener("change", () => changeStrategy(strategySelect.value));
+
       searchForm.addEventListener("submit", (event) => {
         event.preventDefault();
         searchSymbol();
@@ -2338,9 +2410,11 @@
       // Restore the last manually searched symbol and its saved card before
       // connecting; the server snapshot then refreshes it when still available.
       loadPersistedState();
-      // The server supplies the authoritative session from market_time.py.
-      connectWebSocket();
-      refreshStatus();
+      // Synchronize the persisted strategy with the server before restoring any cards.
+      changeStrategy(selectedStrategy).finally(() => {
+        connectWebSocket();
+        refreshStatus();
+      });
       // Refresh the exchange session label periodically so it advances
       // automatically across overnight, pre-market, regular and after-hours.
       setInterval(refreshStatus, 30000);

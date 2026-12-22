@@ -265,9 +265,14 @@ def fetch_yahoo_quarterly_fundamentals(symbol: str) -> pd.DataFrame:
                 return statement.loc[rows[candidate.casefold()]]
         raise ValueError("Yahoo quarterly statement is missing " + " / ".join(candidates))
 
-    revenue = find_row(("Total Revenue", "Operating Revenue", "Revenue"))
     eps = find_row(("Diluted EPS", "Basic EPS", "Normalized Diluted EPS"))
     periods = pd.to_datetime(statement.columns, errors="coerce")
+    try:
+        revenue = find_row(("Total Revenue", "Operating Revenue", "Revenue"))
+    except ValueError:
+        # Minervini qualification uses reported EPS only. Preserve missing
+        # revenue as an optional diagnostic rather than blocking EPS analysis.
+        revenue = pd.Series([float("nan")] * len(periods), index=periods)
 
     def optional_row(candidates):
         for candidate in candidates:
@@ -282,9 +287,9 @@ def fetch_yahoo_quarterly_fundamentals(symbol: str) -> pd.DataFrame:
         "gross_profit": optional_row(("Gross Profit",)),
         "operating_income": optional_row(("Operating Income", "Operating Income Loss")),
         "net_income": optional_row(("Net Income", "Net Income Common Stockholders")),
-    }).dropna(subset=["period", "eps", "revenue"]).sort_values("period").reset_index(drop=True)
+    }).dropna(subset=["period", "eps"]).sort_values("period").reset_index(drop=True)
     if out.empty:
-        raise ValueError(f"Yahoo quarterly EPS/revenue rows are unusable for {symbol}")
+        raise ValueError(f"Yahoo quarterly EPS rows are unusable for {symbol}")
 
     # Only map unambiguous actual release dates; do not guess from fiscal period ends.
     out["reported_at"] = pd.NaT

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import threading
 from concurrent.futures import ThreadPoolExecutor
 import math
 import traceback
@@ -84,10 +85,10 @@ def _card_status_label(
         return "جاهز — اشتراك Longbridge غير نشط"
     if is_ready:
         return "جاهز للمراقبة — دون سعر حي"
-    if stage == "WEINSTEIN_NOT_STAGE2":
-        if weinstein_stage in {"STAGE_1", "STAGE_3", "STAGE_4"}:
-            return f"تشخيص Weinstein: {weinstein_stage.replace('_', ' ')} — لا ينتقل إلى Trend Template"
-        return "لم يتأكد تصنيف Weinstein Stage 2"
+    if stage.startswith("WEINSTEIN_STAGE_"):
+        return f"تشخيص Weinstein — {stage.replace('WEINSTEIN_STAGE_', 'المرحلة ')}"
+    if stage == "WEINSTEIN_UNAVAILABLE":
+        return "بيانات Weinstein غير متاحة"
     if stage == "TREND_TEMPLATE_FAILED":
         return "لم يجتز Trend Template"
     if stage == "FUNDAMENTALS_UNAVAILABLE":
@@ -202,6 +203,8 @@ def _restore_confirmed_setup_for_monitoring(
     levels remain monitored until an upstream gate fails for a real reason or
     the live plan reports invalidation.
     """
+    if str(result.get("strategy") or "MINERVINI").upper() == "WEINSTEIN":
+        return False
     if not confirmed_setup:
         return False
 
@@ -285,7 +288,8 @@ class _WaitingCandidateMonitor:
         self.fundamentals_retry_after = 0.0
         self.fundamentals_error = None
         initial_trend = initial_result.get("trend_template")
-        self.weinstein_gate_passed = bool(initial_result.get("weinstein_gate_passed"))
+        self.strategy = str(initial_result.get("strategy") or getattr(scanner, "strategy", "MINERVINI")).upper()
+        self.weinstein_gate_passed = self.strategy == "MINERVINI" or bool(initial_result.get("weinstein_gate_passed"))
         self.trend_template = dict(initial_trend) if initial_trend is not None else None
         if self.trend_template is None and self.weinstein_gate_passed:
             self.trend_template = check_trend_template(self.base_df)
@@ -294,11 +298,11 @@ class _WaitingCandidateMonitor:
                 "passed": False,
                 "score": None,
                 "total_criteria": 7,
-                "status": "SKIPPED_WEINSTEIN_GATE",
+                "status": "NOT_APPLICABLE_WEINSTEIN_STRATEGY",
                 "criteria": {},
                 "conditions": {},
                 "metrics": {},
-                "reason": "لم يتأكد Weinstein Stage 2؛ لم يتم تشغيل Trend Template.",
+                "reason": "Trend Template لا ينتمي إلى الاستراتيجية المختارة (Weinstein).",
                 "qualification_role": "not_reached",
             }
         self.entry_monitor = None
@@ -339,7 +343,8 @@ class _WaitingCandidateMonitor:
         return True
 
     def _refresh_daily_qualification(self) -> None:
-        """Refresh daily stages only when a new completed daily base is available."""
+        """Refresh the selected strategy only when a new completed daily base is available."""
+        self.strategy = str(getattr(self, "strategy", getattr(self.scanner, "strategy", "MINERVINI"))).upper()
         try:
             daily_result = evaluate_stock(
                 symbol=self.symbol,
@@ -350,6 +355,8 @@ class _WaitingCandidateMonitor:
                 allow_completed_signal_confirmation=True,
                 quarterly_fundamentals=self.quarterly_fundamentals,
                 allow_fundamentals_fetch=False,
+                strategy=self.strategy,
+                market_context_override=getattr(self.scanner, "market_status", None),
             )
             refreshed_setup = self._confirmed_setup_snapshot(daily_result)
             previous_setup = self.confirmed_setup
@@ -358,7 +365,7 @@ class _WaitingCandidateMonitor:
                 daily_trend = daily_result.get("trend_template") or {}
                 daily_fundamentals = daily_result.get("fundamentals") or {}
                 upstream_gates_passed = (
-                    daily_result.get("weinstein_gate_passed") is True
+                    (self.strategy == "MINERVINI" or daily_result.get("weinstein_gate_passed") is True)
                     and daily_trend.get("passed") is True
                 )
                 previous_fundamentals = previous_setup.get("fundamentals") or {}
@@ -390,7 +397,7 @@ class _WaitingCandidateMonitor:
                     )
             self.confirmed_setup = refreshed_setup
             daily_trend = daily_result.get("trend_template")
-            daily_gate_passed = bool(daily_result.get("weinstein_gate_passed"))
+            daily_gate_passed = self.strategy == "MINERVINI" or bool(daily_result.get("weinstein_gate_passed"))
             if daily_trend is None and daily_gate_passed:
                 daily_trend = check_trend_template(self.base_df)
             self.weinstein_gate_passed = daily_gate_passed
@@ -432,6 +439,7 @@ class _WaitingCandidateMonitor:
         open_price: Optional[float] = None,
         **kwargs,
     ):
+        self.strategy = str(getattr(self, "strategy", getattr(self.scanner, "strategy", "MINERVINI"))).upper()
         values = [price, high, low, volume]
         if open_price is not None:
             values.append(open_price)
@@ -562,11 +570,11 @@ class _WaitingCandidateMonitor:
                 "passed": False,
                 "score": None,
                 "total_criteria": 7,
-                "status": "SKIPPED_WEINSTEIN_GATE",
+                "status": "NOT_APPLICABLE_WEINSTEIN_STRATEGY",
                 "criteria": {},
                 "conditions": {},
                 "metrics": {},
-                "reason": "لم يتأكد Weinstein Stage 2؛ لم يتم تشغيل Trend Template.",
+                "reason": "Trend Template لا ينتمي إلى الاستراتيجية المختارة (Weinstein).",
                 "qualification_role": "not_reached",
             }
 
@@ -594,6 +602,8 @@ class _WaitingCandidateMonitor:
             allow_completed_signal_confirmation=False,
             quarterly_fundamentals=self.quarterly_fundamentals,
             allow_fundamentals_fetch=False,
+            strategy=self.strategy,
+            market_context_override=self.scanner.market_status,
         )
         if result.get("stage") == "FUNDAMENTALS_UNAVAILABLE" and self.quarterly_fundamentals is None:
             result["fundamentals_fetch_pending"] = self._schedule_fundamentals_refresh()
@@ -634,6 +644,17 @@ class _WaitingCandidateMonitor:
         )
         if previous_result.get("live_monitor_error"):
             result["live_monitor_error"] = previous_result["live_monitor_error"]
+        if self.strategy != getattr(self.scanner, "strategy", self.strategy):
+            # A quote callback from the strategy that was just deselected must
+            # never overwrite the newly selected strategy's result snapshot.
+            return {
+                "latest_alert": {
+                    "last_price": float(price),
+                    "last_volume": float(volume) if volume_available else None,
+                    "price_is_live": True,
+                    "volume_is_live": volume_available,
+                }
+            }
         self.scanner.results[self.symbol] = result
         self.scanner._stock_data[self.symbol] = combined
         logger.info("LIVE_MONITOR_REEVALUATION_RESULT | symbol=%s | price=%.6f | stage=%s | setup_path=%s | vcp_state=%s | pullback_active=%s | reason=%s", self.symbol, float(price), result.get("stage"), result.get("setup_path"), (result.get("vcp") or {}).get("pattern_state"), (result.get("pullback") or {}).get("pullback_active"), result.get("reason"))
@@ -738,6 +759,8 @@ class _WaitingCandidateMonitor:
 class MinerviniScanner:
     def __init__(self, index_symbol: str = "^GSPC", breadth_pct: Optional[float] = None):
         self.index_symbol = index_symbol
+        self.strategy = "MINERVINI"
+        self._strategy_lock = threading.RLock()
         self.breadth_pct = breadth_pct
         self._explicit_breadth_pct = breadth_pct is not None
         self._explicit_breadth_value = breadth_pct
@@ -766,6 +789,27 @@ class MinerviniScanner:
         self._fundamentals_refresh_executor = ThreadPoolExecutor(
             max_workers=2, thread_name_prefix="quarterly-fundamentals-refresh"
         )
+    def set_strategy(self, strategy: str) -> list[Dict[str, Any]]:
+        """Switch the active strategy and recompute every visible symbol from source candles."""
+        with self._strategy_lock:
+            selected = str(strategy or "").strip().upper()
+            if selected not in {"MINERVINI", "WEINSTEIN"}:
+                raise ValueError("strategy must be MINERVINI or WEINSTEIN")
+            if selected == self.strategy:
+                return self.to_ui_cards(include_waiting=True)
+            self.strategy = selected
+            frames = dict(self._stock_data)
+            self.results.clear()
+            self._saved_cards.clear()
+            for symbol, frame in frames.items():
+                self._evaluate_loaded_symbol(symbol, frame)
+                monitor = self.live_monitors.get(symbol)
+                if isinstance(monitor, _WaitingCandidateMonitor):
+                    replacement = _WaitingCandidateMonitor(self, symbol, frame)
+                    self.live_monitors[symbol] = replacement
+                    self.longbridge.register_monitor(symbol, replacement)
+            return self.to_ui_cards(include_waiting=True)
+
     @staticmethod
     def _canonical_symbol(symbol: str) -> str:
         return LongbridgeLiveProvider.canonical_symbol(symbol)
@@ -894,6 +938,13 @@ class MinerviniScanner:
             self._card_order.remove(canonical)
 
     def _evaluate_loaded_symbol(self, symbol: str, stock_df: pd.DataFrame) -> Dict[str, Any]:
+        lock = getattr(self, "_strategy_lock", None)
+        if lock is None:
+            return self._evaluate_loaded_symbol_locked(symbol, stock_df)
+        with lock:
+            return self._evaluate_loaded_symbol_locked(symbol, stock_df)
+
+    def _evaluate_loaded_symbol_locked(self, symbol: str, stock_df: pd.DataFrame) -> Dict[str, Any]:
         canonical = self._canonical_symbol(symbol)
         self._stock_data[canonical] = stock_df
         started_at = time.perf_counter()
@@ -909,6 +960,8 @@ class MinerviniScanner:
                 # monitor, which knows when its current bar is partial.
                 market_session="CLOSED",
                 allow_completed_signal_confirmation=True,
+                strategy=self.strategy,
+                market_context_override=self.market_status,
             )
         except Exception as exc:
             logger.error(
@@ -919,6 +972,7 @@ class MinerviniScanner:
             )
             result = {
                 "symbol": canonical,
+                "strategy": self.strategy,
                 "stage": "ANALYSIS_ERROR",
                 "setup_path": None,
                 "trend_template": None,
@@ -990,6 +1044,7 @@ class MinerviniScanner:
             )
             result = {
                 "symbol": canonical,
+                "strategy": self.strategy,
                 "stage": "DATA_ERROR",
                 "setup_path": None,
                 "trend_template": None,
@@ -1215,6 +1270,7 @@ class MinerviniScanner:
             )
             return {
                 "symbol": canonical,
+                "strategy": self.strategy,
                 "stage": stage,
                 "setup_path": None,
                 "price": latest_alert.get("last_price") if latest_alert_price_is_live else reference_price,
@@ -1326,7 +1382,7 @@ class MinerviniScanner:
         alert_data = latest_alert or alert_preview or {}
         retained_setup_path = item.get("retained_setup_path")
         setup_gates_passed = bool(
-            item.get("weinstein_gate_passed")
+            item.get("strategy", self.strategy) == "MINERVINI"
             and trend_template.get("passed") is True
             and (item.get("fundamentals") or {}).get("passed") is True
         )
@@ -1367,10 +1423,11 @@ class MinerviniScanner:
         card_payload = {
             "symbol": canonical,
             "stage": stage,
+            "strategy": item.get("strategy", self.strategy),
             "setup_path": item.get("setup_path") if is_ready else None,
             "market_filter": dict(item.get("market_filter") or self.market_status),
-            # Weinstein is the first qualification gate; card visibility remains independent.
-            "weinstein_gate_passed": bool(item.get("weinstein_gate_passed")),
+            # Strategy-specific diagnostics are shown without cross-strategy gating.
+            "weinstein_gate_passed": bool(item.get("weinstein_gate_passed")) if item.get("strategy", self.strategy) == "WEINSTEIN" else None,
             "weinstein_evaluated": bool(weinstein.get("available")),
             "weinstein_stage": weinstein.get("stage", "UNAVAILABLE"),
             "weinstein_label": weinstein.get("label", "بيانات Weinstein غير متاحة"),
@@ -1382,10 +1439,10 @@ class MinerviniScanner:
             "fundamentals_ok": bool((item.get("fundamentals") or {}).get("passed")),
             "fundamentals_status": (item.get("fundamentals") or {}).get("status"),
             "fundamentals_label": (
-                "نمو الأرباح والمبيعات مؤكد ✓" if (item.get("fundamentals") or {}).get("passed") is True
+                "نمو EPS مؤكد ✓" if (item.get("fundamentals") or {}).get("passed") is True
                 else "لم يتم الفحص — المراحل السابقة لم تجتز" if (item.get("fundamentals") or {}).get("status") == "NOT_REACHED"
                 else "بيانات الأساسيات غير متاحة" if (item.get("fundamentals") or {}).get("available") is not True
-                else "نمو الأرباح والمبيعات دون العتبة"
+                else "نمو EPS دون العتبة"
             ),
             "fundamentals_reason": (item.get("fundamentals") or {}).get("reason"),
             "fundamentals_conditions": (item.get("fundamentals") or {}).get("conditions") or {},
@@ -1404,7 +1461,7 @@ class MinerviniScanner:
             "confirmed": bool(is_ready),
             "diagnostic_only": bool(
                 item.get("diagnostic_only")
-                or stage in {"WEINSTEIN_NOT_STAGE2", "TREND_TEMPLATE_FAILED", "FUNDAMENTALS_FAILED", "FUNDAMENTALS_UNAVAILABLE"}
+                or stage in {"TREND_TEMPLATE_FAILED", "FUNDAMENTALS_FAILED", "FUNDAMENTALS_UNAVAILABLE"}
             ),
             "status_label": _card_status_label(
                 stage, is_ready, live_monitor_created,
@@ -1419,17 +1476,12 @@ class MinerviniScanner:
             "live_monitor_created": live_monitor_created,
             "live_monitor_subscribed": live_monitor_active,
             "live_monitor_error": item.get("live_monitor_error"),
-            "institutional_accumulation": (
-                item.get("institutional_accumulation")
-                or trend_template.get("institutional_accumulation")
-                or {}
-            ),
             "trend_template_status": trend_template.get("status"),
             "trend_template_ok": trend_template.get("passed") is True,
             "trend_template_evaluated": (trend_template.get("score") is not None or trend_template.get("status") == "INSUFFICIENT_DATA"),
             "trend_template_label": (
                 "اجتاز Trend Template ✓" if trend_template.get("passed") is True
-                else "لم يتم التشغيل — Weinstein Stage 2 غير مؤكد" if trend_template.get("status") == "SKIPPED_WEINSTEIN_GATE"
+                else "لم يتم التشغيل" if item.get("strategy", self.strategy) == "WEINSTEIN"
                 else "بيانات غير كافية لتصنيف Trend Template" if trend_template.get("status") == "INSUFFICIENT_DATA"
                 else "شروط Trend Template السبعة غير مكتملة"
             ),
