@@ -167,6 +167,7 @@ class IndependentStrategyPipelineTests(unittest.TestCase):
 
 
 class FundamentalsQualificationTests(unittest.TestCase):
+    # Revenue support and annual EPS are both part of this qualification path.
     def test_eps_growth_requires_revenue_support_and_annual_eps_growth(self):
         periods = pd.to_datetime([
             "2024-03-31", "2024-06-30", "2024-09-30", "2024-12-31", "2025-03-31"
