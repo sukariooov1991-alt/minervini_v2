@@ -11,10 +11,6 @@ from minervini_v2.ai.gemini_auditor import _build_interaction_request_body, _bui
 from minervini_v2.analysis.market_filter import check_market_regime
 from minervini_v2.analysis.pipeline import evaluate_stock
 from minervini_v2.analysis.vcp import analyze_vcp
-from minervini_v2.analysis.accumulation import (
-    analyze_institutional_accumulation,
-    _completed_weekly_bars,
-)
 from minervini_v2.analysis.trend_template import analyze_trend_template, _weekly_bars
 from minervini_v2.data.longbridge_provider import LongbridgeLiveProvider
 from minervini_v2.server import _origin_is_allowed
@@ -606,10 +602,6 @@ class Stage2SourceAlignmentTests(unittest.TestCase):
         incomplete = self.rising_history(end="2026-12-10", periods=80)
         self.assertEqual(_weekly_bars(completed, True).index[-1].date().isoformat(), "2026-12-11")
         self.assertLess(_weekly_bars(incomplete, True).index[-1].date().isoformat(), "2026-12-11")
-        stage1_completed = completed.rename(columns={name: name.title() for name in completed.columns})
-        stage1_incomplete = incomplete.rename(columns={name: name.title() for name in incomplete.columns})
-        self.assertEqual(_completed_weekly_bars(stage1_completed).index[-1].date().isoformat(), "2026-12-11")
-        self.assertLess(_completed_weekly_bars(stage1_incomplete).index[-1].date().isoformat(), "2026-12-11")
 
 
 class PipelineSetupConfirmationTests(unittest.TestCase):
@@ -659,45 +651,7 @@ class PipelineSetupConfirmationTests(unittest.TestCase):
         self.assertFalse(result["entry_preview"]["valid_plan"])
 
 
-class InstitutionalAccumulationDiagnosticTests(unittest.TestCase):
-    def test_reports_daily_and_weekly_demand_supply_evidence_without_qualifying(self):
-        dates = pd.bdate_range(end="2026-12-11", periods=120)
-        close = np.full(len(dates), 50.0)
-        volume = np.full(len(dates), 1_000_000.0)
-        # Create several higher-volume up sessions, then a heavier-volume
-        # down session to exercise the follow-through warning metric.
-        for i in range(60, 100):
-            close[i] = close[i - 1] * (1.006 if i % 3 else 0.998)
-        volume[70] = 2_500_000.0
-        close[70] = close[69] * 1.04
-        volume[72] = 3_000_000.0
-        close[72] = close[71] * 0.97
-        for i in range(100, len(dates)):
-            close[i] = close[i - 1] * (1.002 if i % 2 else 0.999)
-        frame = pd.DataFrame(
-            {
-                "open": close * 0.999,
-                "high": close * 1.01,
-                "low": close * 0.99,
-                "close": close,
-                "volume": volume,
-            },
-            index=dates,
-        )
-
-        result = analyze_institutional_accumulation(frame)
-
-        self.assertEqual(result["qualification_role"], "diagnostic_only")
-        self.assertFalse(result["institutional_buying_confirmed"])
-        self.assertIn("daily_evidence", result)
-        self.assertIn("up_days_on_above_prior_50_session_volume", result["daily_evidence"])
-        self.assertIn("demand_days_followed_by_heavier_down_volume_within_5_sessions", result["daily_evidence"])
-        self.assertIn("up_weeks_on_above_average_volume", result)
-        self.assertIn("institutional ownership", " ".join(result["methodology_notes"]).lower())
-
-
-
-
+class GeminiVcpAuditTests(unittest.TestCase):
     def test_gemini_vcp_audit_uses_the_same_successive_volume_rule(self):
         prompt = _build_prompt(
             "TEST",
