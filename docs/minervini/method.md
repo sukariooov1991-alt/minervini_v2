@@ -27,7 +27,7 @@ The scanner therefore separates mandatory qualification checks from supporting d
 **Qualification checks**
 - Latest reported quarterly EPS growth versus the same fiscal quarter one year earlier; the default 20% floor is a project setting, not a universal Minervini rule.
 - Latest quarterly revenue/sales growth versus the same fiscal quarter one year earlier. Revenue growth must be positive by default; the source emphasizes strong growth but does not define a universal minimum percentage.
-- Positive annual EPS growth, comparing the latest four reported quarters with the preceding four.
+- Positive annual EPS growth, comparing the latest reported annual EPS with the preceding fiscal year.
 
 **Supporting evidence (displayed, not silently converted into extra gates)**
 - Sequential acceleration in quarterly EPS and revenue growth.
@@ -38,7 +38,7 @@ The scanner therefore separates mandatory qualification checks from supporting d
 
 The evaluator requires at least five valid quarterly observations for the latest YoY comparison and at least two reported annual statements for annual EPS/revenue growth. Yahoo commonly exposes fewer quarterly periods than the one-to-two-year review window; the implementation therefore fetches annual statements separately instead of inventing missing quarterly or TTM figures. It fails closed when reported revenue, sufficient history, or the actual latest report date is unavailable. It does not infer missing values or treat absent data as a pass. Yahoo's quarterly statement is the source for reported EPS, revenue and available profit lines. The actual release-date mapping remains separate from fiscal period-end dates.
 
-All numeric cutoffs and the use of TTM as an operational annual comparison are explicit implementation choices. The book describes the desired growth characteristics and quality checks; it does not prescribe the scanner's exact universal thresholds.
+All numeric cutoffs and the use of reported annual statements are explicit implementation choices. The book describes the desired growth characteristics and quality checks; it does not prescribe the scanner's exact universal thresholds.
 
 ## 3. VCP path
 
