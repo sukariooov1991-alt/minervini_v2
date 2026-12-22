@@ -65,8 +65,8 @@ def evaluate_eps_growth(
     for column in ("period", "reported_at"):
         q[column] = pd.to_datetime(q[column], errors="coerce", utc=True).dt.tz_convert(None)
     q["eps"] = pd.to_numeric(q["eps"], errors="coerce")
-    if q[["period", "eps", "reported_at"]].isna().any().any():
-        raise ValueError("quarterly EPS data or actual report dates are missing")
+    if q[["period", "eps"]].isna().any().any():
+        raise ValueError("quarterly EPS periods or values are missing")
     if not np.isfinite(q["eps"].to_numpy(dtype=float)).all():
         raise ValueError("quarterly EPS data contains non-finite values")
     q = q.sort_values("period").reset_index(drop=True)
@@ -84,10 +84,14 @@ def evaluate_eps_growth(
         reference = reference.tz_convert(None)
     reference = reference.normalize()
     reports = q["reported_at"].dt.normalize()
-    invalid = reports.isna() | (reports < q["period"].dt.normalize()) | (reports > reference)
+    invalid = reports.notna() & (
+        (reports < q["period"].dt.normalize()) | (reports > reference)
+    )
     if invalid.any():
         raise ValueError("reported_at contains an invalid or future report date")
     latest_report = reports.iloc[-1]
+    if pd.isna(latest_report):
+        raise ValueError("actual latest EPS release date is unavailable; report freshness cannot be verified")
     age = int((reference - latest_report).days)
     if age < 0 or age > max_report_age_days:
         raise ValueError(f"latest quarterly EPS report is stale or future-dated: {age} days")
