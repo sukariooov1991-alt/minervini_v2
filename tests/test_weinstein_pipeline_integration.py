@@ -143,7 +143,6 @@ class WeinsteinPipelineIntegrationTests(unittest.TestCase):
         with (
             patch("minervini_v2.analysis.pipeline.analyze_weinstein_stages", return_value=weinstein),
             patch("minervini_v2.analysis.pipeline.check_trend_template", return_value=trend),
-            patch("minervini_v2.analysis.pipeline.analyze_institutional_accumulation", return_value={}),
             patch("minervini_v2.analysis.pipeline.evaluate_fundamentals", return_value={
                 "available": True, "passed": True, "conditions": {}, "metrics": {}, "status": "PASSED"
             }),
