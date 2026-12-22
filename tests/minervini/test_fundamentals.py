@@ -39,6 +39,14 @@ class MinerviniFundamentalsTests(unittest.TestCase):
         self.assertFalse(result["passed"])
         self.assertFalse(result["conditions"]["quarterly_revenue_yoy_growth_supports_eps"])
 
+    def test_flat_sales_do_not_count_as_growth_support(self):
+        data = self.data.copy()
+        data["revenue"] = data["revenue"].astype(float)
+        data.loc[data.index[-1], "revenue"] = data.loc[data.index[-5], "revenue"]
+        result = evaluate_eps_growth(data, as_of_date="2027-06-30")
+        self.assertFalse(result["passed"])
+        self.assertFalse(result["conditions"]["quarterly_revenue_yoy_growth_supports_eps"])
+
     def test_missing_revenue_is_not_silently_ignored(self):
         with self.assertRaisesRegex(ValueError, "revenue"):
             evaluate_eps_growth(self.data.drop(columns=["revenue"]), as_of_date="2027-06-30")
