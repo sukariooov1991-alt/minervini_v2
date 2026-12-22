@@ -226,7 +226,7 @@ def evaluate_stock(
         result["reason"] = fundamentals.get("reason") or (
             "تعذر التحقق من بيانات الأساسيات الفصلية."
             if fundamentals.get("available") is not True
-            else "لم يجتز السهم فلتر نمو EPS والمبيعات."
+            else "لم يجتز السهم فحص نمو الأرباح المدعوم بنمو المبيعات."
         )
         result["diagnostic_only"] = True
     elif fundamentals_passed:

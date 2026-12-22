@@ -1510,10 +1510,10 @@ class MinerviniScanner:
             "fundamentals_ok": bool((item.get("fundamentals") or {}).get("passed")),
             "fundamentals_status": (item.get("fundamentals") or {}).get("status"),
             "fundamentals_label": (
-                "نمو EPS مؤكد ✓" if (item.get("fundamentals") or {}).get("passed") is True
+                "الأساسيات مؤكدة ✓" if (item.get("fundamentals") or {}).get("passed") is True
                 else "لم يتم الفحص — المراحل السابقة لم تجتز" if (item.get("fundamentals") or {}).get("status") == "NOT_REACHED"
                 else "بيانات الأساسيات غير متاحة" if (item.get("fundamentals") or {}).get("available") is not True
-                else "نمو EPS دون العتبة"
+                else "لم تجتز شروط نمو الأرباح والمبيعات"
             ),
             "fundamentals_reason": (item.get("fundamentals") or {}).get("reason"),
             "fundamentals_conditions": (item.get("fundamentals") or {}).get("conditions") or {},

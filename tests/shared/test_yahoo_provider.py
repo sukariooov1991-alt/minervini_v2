@@ -23,15 +23,20 @@ class YahooRepairRegressionTests(unittest.TestCase):
         )
 
 
-    def test_quarterly_eps_fetch_does_not_require_revenue_row(self):
+    def test_quarterly_fundamentals_fetch_requires_and_returns_revenue(self):
         periods = pd.to_datetime([
             "2024-03-31", "2024-06-30", "2024-09-30", "2024-12-31", "2025-03-31"
         ])
         releases = periods + pd.Timedelta(days=30)
         statement = pd.DataFrame(
-            [[1.0, 1.1, 1.0, 1.2, 1.5]],
-            index=["Diluted EPS"],
+            [[1.0, 1.1, 1.0, 1.2, 1.5], [100, 105, 110, 115, 130]],
+            index=["Diluted EPS", "Total Revenue"],
             columns=periods,
+        )
+        annual_statement = pd.DataFrame(
+            [[2.0, 3.0], [400, 500]],
+            index=["Diluted EPS", "Total Revenue"],
+            columns=pd.to_datetime(["2023-12-31", "2024-12-31"]),
         )
         earnings = pd.DataFrame(
             {"epsActual": [1.0, 1.1, 1.0, 1.2, 1.5]},
@@ -40,7 +45,7 @@ class YahooRepairRegressionTests(unittest.TestCase):
 
         class FakeTicker:
             def get_income_stmt(self, freq="quarterly"):
-                return statement if freq == "quarterly" else pd.DataFrame()
+                return statement if freq == "quarterly" else annual_statement
 
             def get_earnings_history(self):
                 return earnings
@@ -71,8 +76,11 @@ class YahooRepairRegressionTests(unittest.TestCase):
             result = fetch_yahoo_quarterly_fundamentals("EPS_ONLY_TEST")
 
         self.assertEqual(len(result), 5)
-        self.assertEqual(set(result.columns), {"period", "eps", "reported_at"})
+        self.assertTrue({"period", "eps", "revenue", "reported_at"}.issubset(result.columns))
+        self.assertEqual(result["revenue"].tolist(), [100, 105, 110, 115, 130])
         self.assertTrue(result["reported_at"].notna().all())
+        self.assertIn("annual_data", result.attrs)
+        self.assertEqual(len(result.attrs["annual_data"]), 2)
         yahoo_provider._FUNDAMENTALS_CACHE.clear()
 
     def test_yahoo_history_requests_repair_without_changing_raw_price_basis(self):

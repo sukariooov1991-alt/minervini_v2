@@ -166,8 +166,9 @@ class IndependentStrategyPipelineTests(unittest.TestCase):
             scanner.close()
 
 
-class EpsOnlyQualificationTests(unittest.TestCase):
-    def test_eps_can_pass_without_revenue_growth_gate(self):
+class FundamentalsQualificationTests(unittest.TestCase):
+    # Revenue support and annual EPS are both part of this qualification path.
+    def test_eps_growth_requires_revenue_support_and_annual_eps_growth(self):
         periods = pd.to_datetime([
             "2024-03-31", "2024-06-30", "2024-09-30", "2024-12-31", "2025-03-31"
         ])
@@ -175,15 +176,17 @@ class EpsOnlyQualificationTests(unittest.TestCase):
             "period": periods,
             "reported_at": periods + pd.Timedelta(days=30),
             "eps": [1.0, 1.1, 1.0, 1.2, 1.5],
+            "revenue": [100.0, 110.0, 108.0, 115.0, 130.0],
         })
-        result = evaluate_eps_growth(
-            frame, as_of_date="2025-05-15"
-        )
+        frame.attrs["annual_data"] = pd.DataFrame({
+            "period": pd.to_datetime(["2023-12-31", "2024-12-31"]),
+            "eps": [2.0, 3.0],
+            "revenue": [400.0, 450.0],
+        })
+        result = evaluate_eps_growth(frame, as_of_date="2025-05-15")
         self.assertTrue(result["passed"])
-        self.assertEqual(
-            list(result["conditions"]),
-            ["quarterly_eps_yoy_growth_meets_threshold"],
-        )
+        self.assertTrue(result["conditions"]["quarterly_revenue_yoy_growth_supports_eps"])
+        self.assertTrue(result["conditions"]["annual_eps_growth_positive"])
 
 
 if __name__ == "__main__":

@@ -18,17 +18,27 @@ All seven must pass. Weekly higher-high/higher-low structure, weekly volume evid
 
 The live monitor recalculates price-dependent conditions from each Longbridge quote. It preserves the regular-session 52-week range and does not treat extended-hours highs/lows as regular-session extremes.
 
-## 2. Quarterly EPS growth
+## 2. Fundamentals: earnings supported by sales
 
-EPS is the only fundamentals qualification condition in Minervini mode. Revenue growth, sales growth, margins, analyst estimates, and surprises are not gates.
+The Minervini fundamental review is not an EPS-only screen. The book's fundamentals discussion asks for strong quarterly EPS growth supported by strong quarterly sales/revenue growth, looks for acceleration over roughly one to two years, asks that strong quarterly performance translate into strong annual EPS, and evaluates expanding profit margins and earnings quality.
 
-- Compare the latest reported fiscal quarter with the same fiscal quarter one year earlier.
-- The default configured growth threshold is 20%; this is a screening setting, not a universal numeric rule quoted from Minervini.
-- At least five consecutive quarterly EPS observations are required, with fiscal period spacing validated.
-- The latest actual EPS release date must be available and no more than 150 days old by default. The evaluator fails closed when the actual release date is missing, future-dated, or stale.
-- Current EPS must be positive. A loss-to-profit comparison uses improvement relative to the absolute loss base and requires at least 100% improvement; this is an explicit project heuristic.
+The scanner therefore separates mandatory qualification checks from supporting diagnostics:
 
-EPS data is sourced from Yahoo quarterly statements and earnings-history release dates. Daily OHLCV cannot independently verify reported EPS. The provider fetches only the quarterly EPS row and its actual release-date mapping; revenue, annual statements, and analyst-estimate tables are not downloaded for this gate.
+**Qualification checks**
+- Latest reported quarterly EPS growth versus the same fiscal quarter one year earlier; the default 20% floor is a project setting, not a universal Minervini rule.
+- Latest quarterly revenue/sales growth versus the same fiscal quarter one year earlier. Revenue growth must be positive by default; the source emphasizes strong growth but does not define a universal minimum percentage.
+- Positive annual EPS growth, comparing the latest reported annual EPS with the preceding fiscal year.
+
+**Supporting evidence (displayed, not silently converted into extra gates)**
+- Sequential acceleration in quarterly EPS and revenue growth.
+- Annual reported revenue growth.
+- Gross, operating and net profit-margin direction.
+- Cash-flow support for net income when Yahoo supplies comparable operating-cash-flow data.
+- A Code 33 diagnostic when EPS, sales and margins show multi-quarter acceleration.
+
+The evaluator requires at least five valid quarterly observations for the latest YoY comparison and at least two reported annual statements for annual EPS/revenue growth. Yahoo commonly exposes fewer quarterly periods than the one-to-two-year review window; the implementation therefore fetches annual statements separately instead of inventing missing quarterly or TTM figures. It fails closed when reported revenue, sufficient history, or the actual latest report date is unavailable. It does not infer missing values or treat absent data as a pass. Yahoo's quarterly statement is the source for reported EPS, revenue and available profit lines. The actual release-date mapping remains separate from fiscal period-end dates.
+
+All numeric cutoffs and the reported annual comparisons are explicit implementation choices. The book describes the desired growth characteristics and quality checks; it does not prescribe the scanner's exact universal thresholds.
 
 ## 3. VCP path
 
@@ -82,6 +92,6 @@ These market-regime cutoffs are explicit operational settings, not a substitute 
 
 - No eighth relative-strength condition in Minervini Trend Template.
 - No Institutional Accumulation module or qualification field.
-- No revenue/sales-growth qualification gate.
+- EPS-only qualification is not used; quarterly sales/revenue growth supports EPS growth.
 - No Weinstein Stage gate in Minervini mode.
 - No automated buy/sell orders.

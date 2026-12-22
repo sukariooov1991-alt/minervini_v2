@@ -1630,7 +1630,7 @@
 
         const cWeinstein = createCriterionBox("Weinstein Stage 1–4", "تصنيف المراحل الأربع — متوسط 30 أسبوعاً", "weinstein");
         const cTrend = createCriterionBox("Minervini Trend Template", "سبعة شروط إلزامية 7/7 — دون RS", "trend");
-        const cFundamentals = createCriterionBox("Minervini EPS Growth", "نمو ربحية السهم الفصلية فقط", "fundamentals");
+        const cFundamentals = createCriterionBox("Minervini Earnings & Sales", "نمو الأرباح مدعوماً بنمو المبيعات", "fundamentals");
         const cVcp = createCriterionBox("VCP", "نموذج الانكماش ونقطة الاختراق", "vcp");
         const cPullback = createCriterionBox("Pullback", "نموذج التراجع واستعادة الاتجاه", "pullback");
         const cMarket = createCriterionBox("حالة السوق العام", "S&P 500 — صاعد أو عرضي أو هابط", "market");
@@ -1699,6 +1699,23 @@
       function translateDiagnosticText(value) {
         if (value == null || value === "") return "";
         let text = String(value);
+        const diagnosticLabels = {
+          quarterly_eps_yoy_growth_meets_threshold: "نمو EPS الفصلي يحقق الحد المعتمد",
+          quarterly_revenue_yoy_growth_supports_eps: "نمو المبيعات يدعم نمو الأرباح",
+          annual_eps_growth_positive: "نمو EPS السنوي إيجابي",
+          annual_revenue_growth_positive: "نمو الإيرادات السنوي إيجابي",
+          eps_growth_accelerating: "تسارع نمو EPS",
+          revenue_growth_accelerating: "تسارع نمو المبيعات",
+          gross_margin_expanding: "اتساع هامش الربح الإجمالي",
+          operating_margin_expanding: "اتساع هامش الربح التشغيلي",
+          net_margin_expanding: "اتساع هامش صافي الربح",
+          gross_margin_accelerating: "تسارع تحسن هامش الربح الإجمالي",
+          operating_margin_accelerating: "تسارع تحسن هامش الربح التشغيلي",
+          net_margin_accelerating: "تسارع تحسن هامش صافي الربح",
+          cash_flow_supports_net_income: "التدفق النقدي التشغيلي يدعم صافي الربح",
+          code_33_three_quarter_acceleration: "Code 33: تسارع الأرباح والمبيعات والهوامش"
+        };
+        if (Object.prototype.hasOwnProperty.call(diagnosticLabels, text)) return diagnosticLabels[text];
         const phrases = [
           [/At least 252 daily candles required; received (\d+)\./gi,
             "يلزم توفر 252 شمعة يومية على الأقل؛ المتوفر حالياً $1 شمعة."],
@@ -1976,7 +1993,13 @@
         Object.entries(item.fundamentals_conditions || {}).forEach(([key, passed]) => {
           fundamentalsDetails.push(`${translateDiagnosticText(key)}: ${passed === true ? "اجتاز" : passed === false ? "لم يجتز" : "غير متاح"}`);
         });
-        if (fundamentals.eps_yoy_growth_pct != null) fundamentalsDetails.push(`نمو EPS سنوياً: ${Number(fundamentals.eps_yoy_growth_pct).toFixed(1)}%`);
+        if (fundamentals.eps_yoy_growth_pct != null) fundamentalsDetails.push(`نمو EPS الفصلي سنوياً: ${Number(fundamentals.eps_yoy_growth_pct).toFixed(1)}%`);
+        if (fundamentals.revenue_yoy_growth_pct != null) fundamentalsDetails.push(`نمو المبيعات/الإيرادات الفصلي: ${Number(fundamentals.revenue_yoy_growth_pct).toFixed(1)}%`);
+        if (fundamentals.annual_eps_growth_pct != null) fundamentalsDetails.push(`نمو EPS السنوي: ${Number(fundamentals.annual_eps_growth_pct).toFixed(1)}%`);
+        if (fundamentals.annual_revenue_growth_pct != null) fundamentalsDetails.push(`نمو الإيرادات السنوي: ${Number(fundamentals.annual_revenue_growth_pct).toFixed(1)}%`);
+        for (const [key, label] of [["gross_margin", "هامش الربح الإجمالي"], ["operating_margin", "هامش الربح التشغيلي"], ["net_margin", "هامش صافي الربح"]]) {
+          if (fundamentals[key] != null) fundamentalsDetails.push(`${label}: ${Number(fundamentals[key]).toFixed(1)}%`);
+        }
         if (fundamentals.latest_report_date) fundamentalsDetails.push(`تاريخ آخر تقرير: ${fundamentals.latest_report_date}`);
         if (fundamentals.latest_report_age_days != null) fundamentalsDetails.push(`عمر التقرير: ${fundamentals.latest_report_age_days} يوم`);
         setDetails(refs.fundamentalsDetails, fundamentalsDetails);
