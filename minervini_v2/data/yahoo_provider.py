@@ -272,7 +272,7 @@ def fetch_yahoo_quarterly_fundamentals(symbol: str) -> pd.DataFrame:
     except ValueError:
         # Minervini qualification uses reported EPS only. Preserve missing
         # revenue as an optional diagnostic rather than blocking EPS analysis.
-        revenue = [float("nan")] * len(periods)
+        revenue = pd.Series([float("nan")] * len(periods), index=periods)
 
     def optional_row(candidates):
         for candidate in candidates:
