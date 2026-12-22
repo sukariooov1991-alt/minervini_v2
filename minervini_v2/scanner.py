@@ -396,9 +396,9 @@ class _WaitingCandidateMonitor:
                         previous_setup.get("setup_path"),
                     )
             self.confirmed_setup = refreshed_setup
-            daily_trend = daily_result.get("trend_template")
             minervini_enabled = self.strategy == "MINERVINI"
-            if daily_trend is None and daily_gate_passed:
+            daily_trend = daily_result.get("trend_template")
+            if daily_trend is None and minervini_enabled:
                 daily_trend = check_trend_template(self.base_df)
             self.minervini_enabled = minervini_enabled
             self.trend_template = dict(daily_trend) if daily_trend is not None else None

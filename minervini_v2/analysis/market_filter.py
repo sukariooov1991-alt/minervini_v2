@@ -134,7 +134,6 @@ def check_market_regime(
         return result
 
     close = clean["close"].reset_index(drop=True)
-    volume = clean["volume"].reset_index(drop=True)
     sma50 = close.rolling(50, min_periods=50).mean()
     sma200 = close.rolling(200, min_periods=200).mean()
 
