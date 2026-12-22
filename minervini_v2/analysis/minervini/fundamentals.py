@@ -129,6 +129,8 @@ def evaluate_eps_growth(
         raise ValueError("at least 2 annual EPS and revenue observations are required")
     if annual["period"].duplicated().any():
         raise ValueError("annual fiscal periods must be unique")
+    if annual["period"].iloc[-1] > reference or (reference - annual["period"].iloc[-1]).days > 550:
+        raise ValueError("latest reported annual statement is future-dated or stale")
     annual_eps_growth = _growth(float(annual["eps"].iloc[-1]), float(annual["eps"].iloc[-2]))
     annual_revenue_growth = _growth(float(annual["revenue"].iloc[-1]), float(annual["revenue"].iloc[-2]))
 
@@ -151,10 +153,10 @@ def evaluate_eps_growth(
     # Cash conversion is supporting evidence, never a substitute for reported EPS/sales.
     cash_flow_quality = None
     if "operating_cash_flow" in q and "net_income" in q:
-        cash_flow_quality = (
-            float(q["operating_cash_flow"].iloc[-4:].sum())
-            >= float(q["net_income"].iloc[-4:].sum())
-        )
+        cash = q["operating_cash_flow"].iloc[-4:]
+        net = q["net_income"].iloc[-4:]
+        if cash.notna().all() and net.notna().all():
+            cash_flow_quality = float(cash.sum()) >= float(net.sum())
 
     eps_positive = float(q["eps"].iloc[-1]) > 0
     sales_supported = sales_growth is not None and sales_growth >= float(min_revenue_yoy_growth_pct)
@@ -231,9 +233,9 @@ def evaluate_eps_growth(
             "cash_flow_supports_net_income": cash_flow_quality,
         },
         "reason": (
-            "Quarterly EPS growth is supported by revenue growth and positive annual TTM EPS growth."
+            "Quarterly EPS growth is supported by revenue growth and positive annual EPS growth."
             if passed else
-            "Fundamental qualification requires strong quarterly EPS growth supported by revenue growth and positive annual TTM EPS growth."
+            "Fundamental qualification requires strong quarterly EPS growth supported by revenue growth and positive annual EPS growth."
         ),
         "qualification_role": "qualification_gate",
         "supporting_role": "acceleration_margin_and_earnings_quality_diagnostics",
