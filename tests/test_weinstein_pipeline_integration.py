@@ -9,7 +9,7 @@ from minervini_v2.analysis.pipeline import evaluate_stock
 
 
 class WeinsteinPipelineIntegrationTests(unittest.TestCase):
-    def test_weinstein_is_reported_when_minervini_trend_template_fails(self):
+    def test_weinstein_strategy_reports_stage_without_running_minervini(self):
         dates = pd.bdate_range("2025-01-01", periods=260)
         close = np.linspace(40.0, 55.0, len(dates))
         frame = pd.DataFrame(
@@ -52,7 +52,7 @@ class WeinsteinPipelineIntegrationTests(unittest.TestCase):
         pb.assert_not_called()
         self.assertEqual(result["vcp"]["pattern_state"], "NOT_REACHED")
         self.assertEqual(result["pullback"]["status"], "NOT_REACHED")
-        self.assertTrue(result["diagnostic_only"])
+        self.assertFalse(result["diagnostic_only"])
 
 
     def test_live_regular_session_does_not_confirm_partial_daily_vcp_or_pullback(self):
