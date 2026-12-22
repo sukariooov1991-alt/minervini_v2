@@ -31,7 +31,7 @@ class WeinsteinShortHistoryAmbiguityTests(unittest.TestCase):
         self.assertEqual(result["stage"], "STAGE_2")
         self.assertEqual(result["classification_status"], "PROVISIONAL")
         self.assertFalse(result["is_confirmed"])
-        self.assertFalse(result["stage2_gate_passed"])
+        self.assertFalse(result["stage2_confirmed"])
         self.assertFalse(result["stage_results"]["STAGE_1"]["available"])
         self.assertFalse(result["stage_results"]["STAGE_3"]["available"])
 
@@ -42,7 +42,7 @@ class WeinsteinShortHistoryAmbiguityTests(unittest.TestCase):
         )
         self.assertEqual(result["stage"], "STAGE_2")
         self.assertEqual(result["classification_status"], "CONFIRMED")
-        self.assertTrue(result["stage2_gate_passed"])
+        self.assertTrue(result["stage2_confirmed"])
 
 
 if __name__ == "__main__":
