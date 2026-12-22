@@ -33,6 +33,7 @@ class MinerviniFundamentalsTests(unittest.TestCase):
 
     def test_eps_growth_without_sales_growth_fails(self):
         data = self.data.copy()
+        data["revenue"] = data["revenue"].astype(float)
         data.loc[data.index[-4:], "revenue"] = data.loc[data.index[-8:-4], "revenue"].to_numpy() * 0.95
         result = evaluate_eps_growth(data, as_of_date="2027-06-30")
         self.assertFalse(result["passed"])
