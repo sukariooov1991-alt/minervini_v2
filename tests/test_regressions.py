@@ -476,26 +476,6 @@ class ScannerCardMappingTests(unittest.TestCase):
         finally:
             scanner.close()
 
-    def test_accumulation_diagnostic_is_exposed_from_pipeline_result(self):
-        scanner = MinerviniScanner()
-        diagnostic = {
-            "status": "UP_WEEKS_AVERAGE_VOLUME_HIGHER",
-            "qualification_role": "diagnostic_only",
-        }
-        scanner.results["AAPL"] = {
-            "stage": "WAITING",
-            "institutional_accumulation": diagnostic,
-            "trend_template": {},
-            "vcp": {},
-            "pullback": {},
-        }
-        try:
-            card = scanner.build_card_for_symbol("AAPL")
-            self.assertEqual(card["institutional_accumulation"], diagnostic)
-        finally:
-            scanner.close()
-
-
 class GeminiStructuredOutputRequestTests(unittest.TestCase):
     def test_interactions_request_uses_documented_json_response_format(self):
         schema = {"type": "object", "properties": {"status": {"type": "string"}}}
@@ -637,7 +617,6 @@ class PipelineSetupConfirmationTests(unittest.TestCase):
                 "available": True, "passed": True, "score": 100,
                 "conditions": {"eps": True, "sales": True}, "metrics": {},
             }),
-            patch("minervini_v2.analysis.pipeline.analyze_institutional_accumulation", return_value={"qualification_role": "diagnostic_only"}),
             patch("minervini_v2.analysis.pipeline.analyze_vcp", return_value={"is_vcp": True, "pattern_state": "VCP_BREAKOUT"}),
             patch("minervini_v2.analysis.pipeline.detect_pullback", return_value=SimpleNamespace(to_dict=lambda: {"pullback_active": False, "resume_signal": False})),
             patch("minervini_v2.analysis.pipeline._setup_entry_candidates", return_value=[candidate]),
