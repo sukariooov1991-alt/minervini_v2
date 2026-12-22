@@ -1,4 +1,9 @@
-"""Minervini quarterly reported-EPS qualification; no revenue gate."""
+"""Fundamental growth and earnings-quality checks based on Mark Minervini's framework.
+
+Numeric cutoffs in this module are explicit scanner heuristics, not thresholds
+claimed as universal rules by Minervini. Sales growth, EPS growth, annual
+earnings and margin/quality evidence are kept distinct in the result.
+"""
 from __future__ import annotations
 
 from typing import Any
@@ -6,99 +11,188 @@ import numpy as np
 import pandas as pd
 
 
-def _eps_yoy_growth(current: float, prior_year: float) -> float | None:
-    """Calculate EPS improvement without misreading a negative comparison base."""
-    if prior_year > 0:
-        return (current / prior_year - 1.0) * 100.0
-    if prior_year < 0 and current > 0:
-        return (current - prior_year) / abs(prior_year) * 100.0
-    # A zero base has no meaningful percentage growth; a still-negative
-    # current EPS is not a profitable turnaround for this screening gate.
+def _growth(current: float, prior: float) -> float | None:
+    if prior > 0:
+        return (current / prior - 1.0) * 100.0
+    if prior < 0 and current > 0:
+        return (current - prior) / abs(prior) * 100.0
     return None
 
+
+def _acceleration(values: list[float | None]) -> bool | None:
+    """True when three consecutive YoY growth observations accelerate."""
+    valid = [value for value in values if value is not None and np.isfinite(value)]
+    if len(valid) < 3:
+        return None
+    return valid[-1] > valid[-2] > valid[-3]
+
+
+def _finite(value: Any) -> bool:
+    try:
+        return value is not None and np.isfinite(float(value))
+    except (TypeError, ValueError):
+        return False
 
 
 def evaluate_eps_growth(
     quarterly_data: pd.DataFrame,
     *,
     min_eps_yoy_growth_pct: float = 20.0,
+    min_revenue_yoy_growth_pct: float = 0.0,
     as_of_date: str | pd.Timestamp | None = None,
     max_report_age_days: int = 150,
 ) -> dict[str, Any]:
-    """Evaluate the reported quarterly EPS growth gate without requiring revenue data."""
+    """Evaluate quarterly EPS supported by sales, annual earnings and quality context."""
     if not isinstance(quarterly_data, pd.DataFrame):
         raise TypeError("quarterly_data must be a pandas DataFrame")
-    required = {"period", "eps", "reported_at"}
+    required = {"period", "eps", "revenue", "reported_at"}
     if not required.issubset(quarterly_data.columns):
-        raise ValueError(f"quarterly EPS data must contain columns: {sorted(required)}")
-    if isinstance(max_report_age_days, bool) or not isinstance(max_report_age_days, int) or max_report_age_days < 1:
-        raise ValueError("max_report_age_days must be a positive integer")
-    if isinstance(min_eps_yoy_growth_pct, bool) or not np.isfinite(float(min_eps_yoy_growth_pct)) or float(min_eps_yoy_growth_pct) < 0:
-        raise ValueError("min_eps_yoy_growth_pct must be a finite non-negative number")
-    if len(quarterly_data) < 5:
-        raise ValueError("at least 5 quarterly EPS observations are required")
+        raise ValueError(f"quarterly fundamentals must contain columns: {sorted(required)}")
+    for name, value in (
+        ("max_report_age_days", max_report_age_days),
+        ("min_eps_yoy_growth_pct", min_eps_yoy_growth_pct),
+        ("min_revenue_yoy_growth_pct", min_revenue_yoy_growth_pct),
+    ):
+        if isinstance(value, bool) or not _finite(value) or float(value) < (1 if name == "max_report_age_days" else 0):
+            raise ValueError(f"{name} must be a finite non-negative value")
+    if int(max_report_age_days) != max_report_age_days:
+        raise ValueError("max_report_age_days must be an integer")
 
-    q = quarterly_data.loc[:, ["period", "eps", "reported_at"]].copy()
+    q = quarterly_data.copy()
     for column in ("period", "reported_at"):
         q[column] = pd.to_datetime(q[column], errors="coerce", utc=True).dt.tz_convert(None)
-    q["eps"] = pd.to_numeric(q["eps"], errors="coerce")
-    if q[["period", "eps"]].isna().any().any():
-        raise ValueError("quarterly EPS periods or values are missing")
-    if not np.isfinite(q["eps"].to_numpy(dtype=float)).all():
-        raise ValueError("quarterly EPS data contains non-finite values")
-    q = q.sort_values("period").reset_index(drop=True)
+    for column in ("eps", "revenue", "net_income", "gross_profit", "operating_income"):
+        if column in q:
+            q[column] = pd.to_numeric(q[column], errors="coerce")
+    q = q.dropna(subset=["period", "eps", "revenue"]).sort_values("period").reset_index(drop=True)
+    if len(q) < 8:
+        raise ValueError("at least 8 quarterly EPS and revenue observations are required for YoY and TTM comparisons")
     if q["period"].duplicated().any():
-        raise ValueError("quarterly EPS periods must be unique")
+        raise ValueError("quarterly fiscal periods must be unique")
+    if not q["eps"].map(_finite).all() or not q["revenue"].map(_finite).all():
+        raise ValueError("quarterly EPS or revenue contains non-finite values")
     gaps = q["period"].diff().dropna().dt.days
     if not gaps.between(70, 110).all():
-        raise ValueError("quarterly EPS observations must be 70-110 days apart")
-    yoy_days = (q["period"].iloc[-1] - q["period"].iloc[-5]).days
-    if not 330 <= yoy_days <= 400:
-        raise ValueError("latest and year-ago fiscal EPS quarters are not comparable")
+        raise ValueError("quarterly observations must be 70-110 days apart")
+    if not 330 <= (q["period"].iloc[-1] - q["period"].iloc[-5]).days <= 400:
+        raise ValueError("latest and year-ago fiscal quarters are not comparable")
 
     reference = pd.Timestamp(as_of_date) if as_of_date is not None else pd.Timestamp.now(tz="UTC").tz_localize(None)
     if reference.tzinfo is not None:
         reference = reference.tz_convert(None)
     reference = reference.normalize()
     reports = q["reported_at"].dt.normalize()
-    invalid = reports.notna() & (
-        (reports < q["period"].dt.normalize()) | (reports > reference)
-    )
+    invalid = reports.notna() & ((reports < q["period"].dt.normalize()) | (reports > reference))
     if invalid.any():
         raise ValueError("reported_at contains an invalid or future report date")
     latest_report = reports.iloc[-1]
     if pd.isna(latest_report):
         raise ValueError("actual latest EPS release date is unavailable; report freshness cannot be verified")
     age = int((reference - latest_report).days)
-    if age < 0 or age > max_report_age_days:
-        raise ValueError(f"latest quarterly EPS report is stale or future-dated: {age} days")
+    if age < 0 or age > int(max_report_age_days):
+        raise ValueError(f"latest quarterly fundamentals report is stale or future-dated: {age} days")
 
-    eps_base = float(q["eps"].iloc[-5])
-    eps_now = float(q["eps"].iloc[-1])
-    growth = _eps_yoy_growth(eps_now, eps_base)
-    turnaround = eps_base < 0 and eps_now > 0
-    required_growth = max(float(min_eps_yoy_growth_pct), 100.0) if turnaround else float(min_eps_yoy_growth_pct)
-    passed = growth is not None and eps_now > 0 and growth >= required_growth
-    conditions = {"quarterly_eps_yoy_growth_meets_threshold": bool(passed)}
+    eps_yoy = [
+        _growth(float(q["eps"].iloc[i]), float(q["eps"].iloc[i - 4]))
+        for i in range(4, len(q))
+    ]
+    sales_yoy = [
+        _growth(float(q["revenue"].iloc[i]), float(q["revenue"].iloc[i - 4]))
+        for i in range(4, len(q))
+    ]
+    eps_growth = eps_yoy[-1]
+    sales_growth = sales_yoy[-1]
+    eps_accelerating = _acceleration(eps_yoy)
+    sales_accelerating = _acceleration(sales_yoy)
+
+    # TTM sums compare the latest four reported quarters with the preceding four.
+    eps_ttm_now = float(q["eps"].iloc[-4:].sum())
+    eps_ttm_prior = float(q["eps"].iloc[-8:-4].sum())
+    revenue_ttm_now = float(q["revenue"].iloc[-4:].sum())
+    revenue_ttm_prior = float(q["revenue"].iloc[-8:-4].sum())
+    annual_eps_growth = _growth(eps_ttm_now, eps_ttm_prior)
+    annual_revenue_growth = _growth(revenue_ttm_now, revenue_ttm_prior)
+
+    margins: dict[str, float | None] = {}
+    margin_expansion: dict[str, bool | None] = {}
+    for source, label in (("gross_profit", "gross_margin"), ("operating_income", "operating_margin"), ("net_income", "net_margin")):
+        if source not in q or q[source].notna().sum() < 5:
+            margins[label] = None
+            margin_expansion[label] = None
+            continue
+        current_margin = float(q[source].iloc[-1] / q["revenue"].iloc[-1] * 100.0)
+        prior_margin = float(q[source].iloc[-5] / q["revenue"].iloc[-5] * 100.0)
+        margins[label] = current_margin
+        margin_expansion[label] = current_margin > prior_margin
+
+    # Cash conversion is supporting evidence, never a substitute for reported EPS/sales.
+    cash_flow_quality = None
+    if "operating_cash_flow" in q and "net_income" in q:
+        cash_flow_quality = (
+            float(q["operating_cash_flow"].iloc[-4:].sum())
+            >= float(q["net_income"].iloc[-4:].sum())
+        )
+
+    eps_positive = float(q["eps"].iloc[-1]) > 0
+    sales_supported = sales_growth is not None and sales_growth >= float(min_revenue_yoy_growth_pct)
+    annual_eps_positive = annual_eps_growth is not None and annual_eps_growth > 0
+    passed = (
+        eps_growth is not None
+        and eps_growth >= float(min_eps_yoy_growth_pct)
+        and eps_positive
+        and sales_supported
+        and annual_eps_positive
+    )
+    conditions = {
+        "quarterly_eps_yoy_growth_meets_threshold": bool(eps_growth is not None and eps_growth >= float(min_eps_yoy_growth_pct) and eps_positive),
+        "quarterly_revenue_yoy_growth_supports_eps": bool(sales_supported),
+        "annual_ttm_eps_growth_positive": bool(annual_eps_positive),
+        "annual_ttm_revenue_growth_positive": bool(annual_revenue_growth is not None and annual_revenue_growth > 0),
+        "eps_growth_accelerating": eps_accelerating,
+        "revenue_growth_accelerating": sales_accelerating,
+        "gross_margin_expanding": margin_expansion["gross_margin"],
+        "operating_margin_expanding": margin_expansion["operating_margin"],
+        "net_margin_expanding": margin_expansion["net_margin"],
+        "cash_flow_supports_net_income": cash_flow_quality,
+        "code_33_three_quarter_acceleration": (
+            True if eps_accelerating is True and sales_accelerating is True
+            and any(value is True for value in margin_expansion.values()) else
+            False if eps_accelerating is not None and sales_accelerating is not None else None
+        ),
+    }
+    required_count = 4
+    required_passed = sum(conditions[key] is True for key in list(conditions)[:4])
     return {
-        "stage": "MINERVINI_EPS_GROWTH",
+        "stage": "MINERVINI_FUNDAMENTALS",
         "available": True,
         "passed": bool(passed),
         "status": "PASSED" if passed else "FAILED",
-        "score": 100.0 if passed else 0.0,
-        "total_criteria": 1,
+        "score": round(required_passed / required_count * 100.0, 1),
+        "total_criteria": required_count,
         "conditions": conditions,
         "metrics": {
             "latest_quarter": q["period"].iloc[-1].date().isoformat(),
             "latest_report_date": latest_report.date().isoformat(),
             "latest_report_age_days": age,
-            "eps_yoy_growth_pct": growth,
-            "eps_growth_required_pct": required_growth,
-            "eps_growth_is_turnaround": turnaround,
-            "min_eps_yoy_growth_pct": float(min_eps_yoy_growth_pct),
+            "eps_yoy_growth_pct": eps_growth,
+            "revenue_yoy_growth_pct": sales_growth,
+            "annual_ttm_eps_growth_pct": annual_eps_growth,
+            "annual_ttm_revenue_growth_pct": annual_revenue_growth,
+            "eps_growth_accelerating": eps_accelerating,
+            "revenue_growth_accelerating": sales_accelerating,
+            **margins,
+            "cash_flow_supports_net_income": cash_flow_quality,
         },
-        "reason": "Quarterly EPS growth passed." if passed else "Quarterly EPS growth did not meet the configured screening threshold.",
+        "reason": (
+            "Quarterly EPS growth is supported by revenue growth and positive annual TTM EPS growth."
+            if passed else
+            "Fundamental qualification requires strong quarterly EPS growth supported by revenue growth and positive annual TTM EPS growth."
+        ),
         "qualification_role": "qualification_gate",
+        "supporting_role": "acceleration_margin_and_earnings_quality_diagnostics",
+        "heuristics": {
+            "minimum_quarterly_eps_yoy_growth_pct": float(min_eps_yoy_growth_pct),
+            "minimum_quarterly_revenue_yoy_growth_pct": float(min_revenue_yoy_growth_pct),
+            "note": "Project screening settings; Minervini describes the growth characteristics but does not prescribe these universal numeric cutoffs.",
+        },
     }
-
-
