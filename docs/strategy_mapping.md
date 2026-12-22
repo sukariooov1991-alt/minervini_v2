@@ -5,7 +5,7 @@ The dashboard exposes two independent selectable strategies. Minervini V2 remain
 ## Minervini
 
 1. Trend Template: the project's seven mandatory conditions only. Relative Strength is deliberately excluded.
-2. Fundamentals: quarterly EPS growth must be supported by quarterly sales/revenue growth, and annual TTM EPS growth must be positive. Sequential EPS/sales acceleration, annual revenue growth, margin direction, cash-flow support and Code 33 are exposed as supporting diagnostics. Numeric cutoffs are identified as project heuristics, not quoted as universal Minervini rules.
+2. Fundamentals: quarterly EPS growth must be supported by quarterly sales/revenue growth, and annual reported EPS growth must be positive. Sequential EPS/sales acceleration, annual revenue growth, margin direction, cash-flow support and Code 33 are exposed as supporting diagnostics. Numeric cutoffs are identified as project heuristics, not quoted as universal Minervini rules.
 3. VCP and Pullback are the existing V2 setup paths and remain independent. Either confirmed path is sufficient. The V2 five-condition Pullback filter is preserved; the Stock Stage 1.4 prior-breakout pivot-retest helper is not substituted for it.
 4. Entry/stop/target previews are calculated only for a confirmed setup and a valid plan. Longbridge updates quotes and recalculates price-dependent entry models; it does not submit orders.
 
