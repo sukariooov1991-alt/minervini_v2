@@ -92,10 +92,6 @@ def _card_status_label(
         return f"تشخيص Weinstein — {stage.replace('WEINSTEIN_STAGE_', 'المرحلة ')}"
     if stage == "WEINSTEIN_UNAVAILABLE":
         return "بيانات Weinstein غير متاحة"
-    if stage == "WEINSTEIN_NOT_STAGE2":
-        if weinstein_stage in {"STAGE_1", "STAGE_3", "STAGE_4"}:
-            return f"تشخيص Weinstein: {weinstein_stage.replace('_', ' ')} — لا ينتقل إلى Trend Template"
-        return "لم يتأكد تصنيف Weinstein Stage 2"
     if stage == "TREND_TEMPLATE_FAILED":
         return "لم يجتز Trend Template"
     if stage == "FUNDAMENTALS_UNAVAILABLE":
@@ -303,11 +299,11 @@ class _WaitingCandidateMonitor:
                 "passed": False,
                 "score": None,
                 "total_criteria": 7,
-                "status": "SKIPPED_WEINSTEIN_GATE",
+                "status": "NOT_APPLICABLE_WEINSTEIN_STRATEGY",
                 "criteria": {},
                 "conditions": {},
                 "metrics": {},
-                "reason": "لم يتأكد Weinstein Stage 2؛ لم يتم تشغيل Trend Template.",
+                "reason": "Trend Template لا ينتمي إلى الاستراتيجية المختارة (Weinstein).",
                 "qualification_role": "not_reached",
             }
         self.entry_monitor = None
@@ -1453,7 +1449,7 @@ class MinerviniScanner:
             "confirmed": bool(is_ready),
             "diagnostic_only": bool(
                 item.get("diagnostic_only")
-                or stage in {"WEINSTEIN_NOT_STAGE2", "TREND_TEMPLATE_FAILED", "FUNDAMENTALS_FAILED", "FUNDAMENTALS_UNAVAILABLE"}
+                or stage in {"TREND_TEMPLATE_FAILED", "FUNDAMENTALS_FAILED", "FUNDAMENTALS_UNAVAILABLE"}
             ),
             "status_label": _card_status_label(
                 stage, is_ready, live_monitor_created,
