@@ -972,6 +972,7 @@ class MinerviniScanner:
             )
             result = {
                 "symbol": canonical,
+                "strategy": self.strategy,
                 "stage": "ANALYSIS_ERROR",
                 "setup_path": None,
                 "trend_template": None,
@@ -1043,6 +1044,7 @@ class MinerviniScanner:
             )
             result = {
                 "symbol": canonical,
+                "strategy": self.strategy,
                 "stage": "DATA_ERROR",
                 "setup_path": None,
                 "trend_template": None,
