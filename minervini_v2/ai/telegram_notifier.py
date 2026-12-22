@@ -19,7 +19,31 @@ def is_configured() -> bool:
 
 
 def build_candidate_message(symbol: str, result: dict, audit: dict | None = None) -> str:
-    weinstein = result.get("weinstein") or {}
+    strategy = str(result.get("strategy") or "MINERVINI").upper()
+    market = result.get("market_filter") or {}
+    market_labels = {
+        "BULLISH": "صاعد",
+        "SIDEWAYS": "عرضي",
+        "BEARISH": "هابط",
+        "UNKNOWN": "غير متاح",
+    }
+    market_line = f"حالة السوق العام (S&P 500): {market_labels.get(market.get('regime'), 'غير متاح')}"
+
+    if strategy == "WEINSTEIN":
+        weinstein = result.get("weinstein") or {}
+        stage = weinstein.get("stage", "UNAVAILABLE")
+        classification = weinstein.get("classification_status", "UNAVAILABLE")
+        lines = [
+            "WEINSTEIN V2 — تشخيص المرحلة",
+            f"الرمز: {symbol}",
+            f"المرحلة: {stage}",
+            f"حالة التصنيف: {classification}",
+            f"التفاصيل: {weinstein.get('reason') or weinstein.get('label') or 'لا يوجد تشخيص'}",
+            market_line,
+            "هذا تشخيص فني آلي للمراجعة وليس توصية استثمارية.",
+        ]
+        return "\n".join(lines)[:3900]
+
     trend_template = result.get("trend_template") or {}
     fundamentals = result.get("fundamentals") or {}
     vcp = result.get("vcp") or {}
@@ -42,23 +66,15 @@ def build_candidate_message(symbol: str, result: dict, audit: dict | None = None
         else "MINERVINI V2 — مرشح قيد المراقبة"
     )
     trend_template_label = (
-        "اجتاز"
-        if trend_template.get("passed")
-        else "لم يُشغّل لأن Weinstein لم يؤكد المرحلة الثانية"
-        if trend_template.get("status") in {"NOT_REACHED", "SKIPPED", "SKIPPED_WEINSTEIN_GATE"} or not trend_template
-        else "بيانات غير كافية"
-        if trend_template.get("status") == "INSUFFICIENT_DATA"
+        "اجتاز" if trend_template.get("passed")
+        else "بيانات غير كافية" if trend_template.get("status") == "INSUFFICIENT_DATA"
         else "لم يجتز"
     )
     fundamentals_label = (
-        "اجتازت"
-        if fundamentals.get("passed")
-        else "قيد جلب البيانات في الخلفية"
-        if result.get("fundamentals_fetch_pending")
-        else "لم تُشغّل بعد"
-        if fundamentals.get("status") == "NOT_REACHED"
-        else "البيانات غير متاحة"
-        if not fundamentals.get("available")
+        "اجتازت" if fundamentals.get("passed")
+        else "قيد جلب البيانات في الخلفية" if result.get("fundamentals_fetch_pending")
+        else "لم تُشغّل بعد" if fundamentals.get("status") == "NOT_REACHED"
+        else "البيانات غير متاحة" if not fundamentals.get("available")
         else "لم تجتز"
     )
     trend_template_score = trend_template.get("score_text")
@@ -74,17 +90,17 @@ def build_candidate_message(symbol: str, result: dict, audit: dict | None = None
         f"الرمز: {symbol}",
         f"الحالة: {stage}",
         f"المسار: {setup_path}",
-        f"Weinstein: {weinstein.get('stage', 'غير متاح')} — {weinstein.get('reason', 'لا يوجد تشخيص')}",
         f"Minervini Trend Template: {trend_template_label} ({trend_template_score})",
-        f"SEPA Fundamentals: {fundamentals_label}",
+        f"EPS Growth: {fundamentals_label}",
         f"VCP: {vcp.get('pattern_state', 'غير متاح')}",
         f"Pullback: {pullback_state}",
+        market_line,
         f"مراجعة Gemini: {audit_status}",
     ]
     if audit.get("scope"):
         lines.append(
             "نطاق Gemini: تمت مراجعة شروط Trend Template وVCP وPullback؛ "
-            "تصنيف Weinstein والأساسيات SEPA لم تتم مراجعتهما مستقلاً."
+            "لم تتم مراجعة بيانات الأرباح مستقلاً."
         )
     discrepancies = audit.get("discrepancies") or []
     if discrepancies:
@@ -94,8 +110,7 @@ def build_candidate_message(symbol: str, result: dict, audit: dict | None = None
     if summary:
         lines.append(f"ملخص Gemini: {str(summary)[:700]}")
     lines.append("هذه نتائج فنية آلية للمراجعة وليست توصية استثمارية.")
-    message = "\n".join(lines)
-    return message[:3900]
+    return "\n".join(lines)[:3900]
 
 
 def send_message(message: str, timeout: float = 12.0) -> bool:
