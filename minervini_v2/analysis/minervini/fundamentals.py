@@ -159,7 +159,7 @@ def evaluate_eps_growth(
             cash_flow_quality = float(cash.sum()) >= float(net.sum())
 
     eps_positive = float(q["eps"].iloc[-1]) > 0
-    sales_supported = sales_growth is not None and sales_growth >= float(min_revenue_yoy_growth_pct)
+    sales_supported = sales_growth is not None and sales_growth > 0 and sales_growth >= float(min_revenue_yoy_growth_pct)
     annual_eps_positive = annual_eps_growth is not None and annual_eps_growth > 0
     passed = (
         eps_growth is not None
