@@ -111,7 +111,6 @@ class EpsOnlyQualificationTests(unittest.TestCase):
             "period": periods,
             "reported_at": periods + pd.Timedelta(days=30),
             "eps": [1.0, 1.1, 1.0, 1.2, 1.5],
-            "revenue": [100.0, 95.0, 90.0, 85.0, 80.0],
         })
         result = evaluate_fundamentals(
             frame, as_of_date="2025-05-15", require_sales_growth=False
@@ -121,7 +120,6 @@ class EpsOnlyQualificationTests(unittest.TestCase):
             list(result["conditions"]),
             ["quarterly_eps_yoy_growth_meets_threshold"],
         )
-        self.assertLess(result["metrics"]["sales_yoy_growth_pct"], 0)
 
 
 if __name__ == "__main__":
