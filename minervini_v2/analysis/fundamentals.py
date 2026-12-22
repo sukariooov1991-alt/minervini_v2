@@ -49,6 +49,7 @@ def evaluate_fundamentals(
     require_acceleration: bool = False,
     as_of_date: str | pd.Timestamp | None = None,
     max_report_age_days: int = 150,
+    require_sales_growth: bool = True,
 ) -> dict[str, Any]:
     if not isinstance(quarterly_data, pd.DataFrame):
         raise TypeError("quarterly_data must be a pandas DataFrame")
@@ -63,6 +64,8 @@ def evaluate_fundamentals(
             raise ValueError(f"{name} must be a finite non-negative number")
     if not isinstance(require_acceleration, (bool, np.bool_)):
         raise ValueError("require_acceleration must be bool")
+    if not isinstance(require_sales_growth, (bool, np.bool_)):
+        raise ValueError("require_sales_growth must be bool")
     needed = 6 if require_acceleration else 5
     if len(quarterly_data) < needed:
         raise ValueError(f"at least {needed} quarterly observations are required")
@@ -332,11 +335,13 @@ def evaluate_fundamentals(
             and eps_now > 0
             and eps_growth >= eps_growth_required
         ),
-        "quarterly_sales_yoy_growth_meets_threshold": sales_growth >= float(min_sales_yoy_growth_pct),
     }
+    if require_sales_growth:
+        conditions["quarterly_sales_yoy_growth_meets_threshold"] = sales_growth >= float(min_sales_yoy_growth_pct)
     if require_acceleration:
         conditions["eps_growth_accelerating"] = eps_accel is not None and eps_accel > 0
-        conditions["sales_growth_accelerating"] = sales_accel is not None and sales_accel > 0
+        if require_sales_growth:
+            conditions["sales_growth_accelerating"] = sales_accel is not None and sales_accel > 0
     return {
         "stage": "MINERVINI_FUNDAMENTALS",
         "available": True,
@@ -398,7 +403,8 @@ def evaluate_fundamentals(
             "min_eps_yoy_growth_pct": float(min_eps_yoy_growth_pct),
             "min_sales_yoy_growth_pct": float(min_sales_yoy_growth_pct),
             "require_acceleration": bool(require_acceleration),
+            "require_sales_growth": bool(require_sales_growth),
         },
-        "reason": "Quarterly EPS and revenue growth passed." if all(conditions.values()) else "Quarterly EPS/revenue growth did not meet the configured screening thresholds.",
+        "reason": "Quarterly EPS growth passed." if not require_sales_growth and all(conditions.values()) else "Quarterly EPS and revenue growth passed." if all(conditions.values()) else "Quarterly earnings growth did not meet the configured screening thresholds.",
         "qualification_role": "qualification_gate",
     }
