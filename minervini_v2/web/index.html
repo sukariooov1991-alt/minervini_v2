@@ -1243,6 +1243,7 @@
       const STORAGE_CARDS_KEY = "minervini_saved_cards_v2";
       const STORAGE_DISMISSED_KEY = "minervini_dismissed_symbols_v1";
       const STORAGE_ACTIVE_SYMBOL_KEY = "minervini_active_symbol_v1";
+      const strategyStorageKey = (base) => `${base}_${selectedStrategy.toLowerCase()}`;
       const cardOrder = [];
       const cardsBySymbol = new Map();
       const cardDomBySymbol = new Map();
@@ -1298,7 +1299,7 @@
           strategySelect.value = selectedStrategy;
         } catch (_) {}
         try {
-          const rawDismissed = localStorage.getItem(STORAGE_DISMISSED_KEY);
+          const rawDismissed = localStorage.getItem(strategyStorageKey(STORAGE_DISMISSED_KEY));
           if (rawDismissed) {
             const arr = JSON.parse(rawDismissed);
             if (Array.isArray(arr)) {
@@ -1311,7 +1312,7 @@
 
         let savedCards = [];
         try {
-          const rawCards = localStorage.getItem(STORAGE_CARDS_KEY);
+          const rawCards = localStorage.getItem(strategyStorageKey(STORAGE_CARDS_KEY));
           if (rawCards) {
             const parsed = JSON.parse(rawCards);
             if (Array.isArray(parsed)) savedCards = parsed.filter(item => String(item.strategy || "MINERVINI").toUpperCase() === selectedStrategy);
@@ -2287,6 +2288,12 @@
           if (!response.ok) throw new Error(data.error || "تعذر تغيير الاستراتيجية");
           selectedStrategy = normalized;
           strategySelect.value = normalized;
+          dismissedSymbols.clear();
+          try {
+            const rawDismissed = localStorage.getItem(strategyStorageKey(STORAGE_DISMISSED_KEY));
+            const parsedDismissed = rawDismissed ? JSON.parse(rawDismissed) : [];
+            if (Array.isArray(parsedDismissed)) parsedDismissed.forEach(symbol => dismissedSymbols.add(String(symbol).toUpperCase()));
+          } catch (_) {}
           localStorage.setItem(STORAGE_STRATEGY_KEY, selectedStrategy);
           cardsBySymbol.clear();
           cardDomBySymbol.forEach(refs => refs.card.remove());
