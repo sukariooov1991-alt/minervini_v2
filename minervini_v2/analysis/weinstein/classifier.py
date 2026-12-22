@@ -28,9 +28,7 @@ def analyze_weinstein_stages(
 ) -> dict[str, Any]:
     """Diagnose all four Weinstein stages from completed weekly bars.
 
-    A single confirmed Stage 2 is the only route to Minervini Trend Template.
-    A provisional or conflicting stage is diagnostic only and cannot open
-    that gate. The detector scores are heuristics, never probabilities.
+    Weinstein is an independent strategy diagnosis. Every stage is evaluated and reported without gating Minervini. Provisional or conflicting stages remain diagnostic only. Scores are heuristics, not probabilities.
     """
     threshold_kwargs = {}
     if minimum_score is not None:
@@ -133,7 +131,7 @@ def analyze_weinstein_stages(
             # Stage 1 and Stage 3 both use a flat 30-week average. If either
             # detector lacks enough history and the Stage 2 average is still
             # inside that flat zone, a rising-but-flat average is not enough
-            # evidence to open the Trend Template gate.
+            # evidence to confirm a Stage 2 diagnosis.
             confirmed = False
             classification_status = "PROVISIONAL"
             diagnosis_reason = (

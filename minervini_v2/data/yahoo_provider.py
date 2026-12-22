@@ -211,11 +211,9 @@ def get_cached_yahoo_quarterly_fundamentals(symbol: str) -> pd.DataFrame | None:
 
 
 def fetch_yahoo_quarterly_fundamentals(symbol: str) -> pd.DataFrame:
-    """Fetch reported quarterly EPS/revenue plus optional margin/surprise diagnostics."""
-    import time as _time
-
+    """Fetch only reported quarterly EPS and its actual release date."""
     canonical = _yahoo_symbol(symbol)
-    now = _time.monotonic()
+    now = time.monotonic()
     with _FUNDAMENTALS_CACHE_LOCK:
         cached = _FUNDAMENTALS_CACHE.get(canonical)
         if cached and now - cached[0] < _FUNDAMENTALS_CACHE_TTL_SECONDS:
@@ -224,7 +222,7 @@ def fetch_yahoo_quarterly_fundamentals(symbol: str) -> pd.DataFrame:
     try:
         import yfinance as yf
     except ImportError as exc:
-        raise ImportError("yfinance is required for Yahoo quarterly fundamentals") from exc
+        raise ImportError("yfinance is required for Yahoo quarterly EPS data") from exc
 
     ticker = None
     statement = None
@@ -254,179 +252,80 @@ def fetch_yahoo_quarterly_fundamentals(symbol: str) -> pd.DataFrame:
             if is_auth or is_rate:
                 _extend_yahoo_cooldown(delay)
             else:
-                _time.sleep(delay)
+                time.sleep(delay)
     if not isinstance(statement, pd.DataFrame) or statement.empty:
-        raise ValueError(f"Yahoo quarterly financials failed for {symbol} after retries: {last_error}")
+        raise ValueError(f"Yahoo quarterly EPS fetch failed for {symbol} after retries: {last_error}")
 
     rows = {str(label).strip().casefold(): label for label in statement.index}
-    def find_row(candidates):
-        for candidate in candidates:
-            if candidate.casefold() in rows:
-                return statement.loc[rows[candidate.casefold()]]
-        raise ValueError("Yahoo quarterly statement is missing " + " / ".join(candidates))
+    eps_label = next(
+        (rows[name] for name in ("diluted eps", "basic eps", "normalized diluted eps") if name in rows),
+        None,
+    )
+    if eps_label is None:
+        raise ValueError(f"Yahoo quarterly statement is missing EPS for {symbol}")
 
-    eps = find_row(("Diluted EPS", "Basic EPS", "Normalized Diluted EPS"))
-    periods = pd.to_datetime(statement.columns, errors="coerce")
-    try:
-        revenue = find_row(("Total Revenue", "Operating Revenue", "Revenue"))
-    except ValueError:
-        # Minervini qualification uses reported EPS only. Preserve missing
-        # revenue as an optional diagnostic rather than blocking EPS analysis.
-        revenue = pd.Series([float("nan")] * len(periods), index=periods)
-
-    def optional_row(candidates):
-        for candidate in candidates:
-            if candidate.casefold() in rows:
-                return pd.to_numeric(statement.loc[rows[candidate.casefold()]].to_numpy(), errors="coerce")
-        return [float("nan")] * len(periods)
-
-    out = pd.DataFrame({
-        "period": periods,
-        "eps": pd.to_numeric(eps.to_numpy(), errors="coerce"),
-        "revenue": pd.to_numeric(revenue.to_numpy(), errors="coerce"),
-        "gross_profit": optional_row(("Gross Profit",)),
-        "operating_income": optional_row(("Operating Income", "Operating Income Loss")),
-        "net_income": optional_row(("Net Income", "Net Income Common Stockholders")),
-    }).dropna(subset=["period", "eps"]).sort_values("period").reset_index(drop=True)
+    periods = pd.DatetimeIndex(
+        pd.to_datetime(statement.columns, errors="coerce", utc=True)
+    ).tz_convert(None)
+    eps_values = pd.to_numeric(statement.loc[eps_label].to_numpy(), errors="coerce")
+    out = pd.DataFrame({"period": periods, "eps": eps_values})
+    out = out.dropna(subset=["period", "eps"]).sort_values("period").reset_index(drop=True)
     if out.empty:
         raise ValueError(f"Yahoo quarterly EPS rows are unusable for {symbol}")
-
-    # Only map unambiguous actual release dates; do not guess from fiscal period ends.
     out["reported_at"] = pd.NaT
-    surprise_data = pd.DataFrame(columns=["reported_at", "actual", "estimate", "surprise_pct"])
-    for attempt in range(1, 3):
-        try:
-            with _YAHOO_DOWNLOAD_SEMAPHORE:
-                _wait_for_yahoo_cooldown()
-                earnings = ticker.get_earnings_history()
-            if isinstance(earnings, pd.DataFrame) and not earnings.empty:
-                actual_col = next((c for c in earnings.columns if str(c).casefold() in
-                                   {"epsactual", "reported eps", "eps actual"}), None)
-                if actual_col is not None:
-                    dates = pd.DatetimeIndex(
-                        pd.to_datetime(earnings.index, errors="coerce", utc=True)
-                    ).tz_convert(None).normalize()
-                    actual = pd.to_numeric(earnings[actual_col], errors="coerce")
-                    estimate_col = next((c for c in earnings.columns if str(c).casefold() in
-                                         {"epsestimate", "eps estimate", "estimated eps"}), None)
-                    if estimate_col is not None:
-                        estimate = pd.to_numeric(earnings[estimate_col], errors="coerce")
-                        yahoo_surprise_col = next(
-                            (c for c in earnings.columns if str(c).casefold() == "surprisepercent"),
-                            None,
-                        )
-                        if yahoo_surprise_col is not None:
-                            surprise_pct = pd.to_numeric(earnings[yahoo_surprise_col], errors="coerce") * 100.0
-                        else:
-                            surprise_pct = ((actual / estimate) - 1.0) * 100.0
-                            surprise_pct = surprise_pct.where(estimate > 0)
-                        surprise_data = pd.DataFrame({
-                            "reported_at": dates,
-                            "actual": actual.to_numpy(),
-                            "estimate": estimate.to_numpy(),
-                            "surprise_pct": surprise_pct.to_numpy(),
-                        }).dropna(subset=["reported_at", "actual", "estimate"])
-                    release_dates = sorted(set(dates[actual.notna() & ~dates.isna()]))
-                    used = set()
-                    for i, period_end in enumerate(out["period"]):
-                        upper = out["period"].iloc[i + 1] if i + 1 < len(out) else period_end + pd.Timedelta(days=120)
-                        matches = [
-                            d for d in release_dates
-                            if period_end.normalize() < d <= upper.normalize() and d not in used
-                        ]
-                        if len(matches) == 1:
-                            out.loc[i, "reported_at"] = matches[0]
-                            used.add(matches[0])
-            break
-        except Exception as exc:
-            error_text = str(exc).lower()
-            is_auth = "401" in error_text or "unauthorized" in error_text or "invalid crumb" in error_text
-            is_rate = "429" in error_text or "too many requests" in error_text or "rate limited" in error_text
-            if attempt >= 2:
-                break
-            if is_auth or is_rate:
-                _extend_yahoo_cooldown(30)
-            else:
-                _time.sleep(RETRY_DELAY_SECONDS)
 
-    annual_fundamentals = pd.DataFrame(columns=["period", "eps", "revenue"])
-    annual_request_rate_limited = False
+    # Only map a uniquely identifiable actual EPS release to each fiscal
+    # quarter. Never infer a release date from the quarter-end date.
     try:
-        with _YAHOO_DOWNLOAD_SEMAPHORE:
-            _wait_for_yahoo_cooldown()
-            annual_statement = ticker.get_income_stmt(freq="yearly")
-        if isinstance(annual_statement, pd.DataFrame) and not annual_statement.empty:
-            annual_rows = {
-                str(label).strip().casefold(): label
-                for label in annual_statement.index
-            }
-            annual_revenue_label = next(
-                (annual_rows[name] for name in ("total revenue", "operating revenue", "revenue")
-                 if name in annual_rows),
-                None,
-            )
-            annual_eps_label = next(
-                (annual_rows[name] for name in ("diluted eps", "basic eps", "normalized diluted eps")
-                 if name in annual_rows),
-                None,
-            )
-            if annual_revenue_label is not None and annual_eps_label is not None:
-                annual_periods = pd.to_datetime(annual_statement.columns, errors="coerce")
-                annual_fundamentals = pd.DataFrame({
-                    "period": annual_periods,
-                    "eps": pd.to_numeric(
-                        annual_statement.loc[annual_eps_label].to_numpy(), errors="coerce"
-                    ),
-                    "revenue": pd.to_numeric(
-                        annual_statement.loc[annual_revenue_label].to_numpy(), errors="coerce"
-                    ),
-                }).dropna().sort_values("period").reset_index(drop=True)
-    except Exception as exc:
-        error_text = str(exc).lower()
-        annual_request_rate_limited = (
-            "429" in error_text or "too many requests" in error_text or "rate limited" in error_text
-        )
-        if annual_request_rate_limited:
-            _extend_yahoo_cooldown(60)
-        logger.debug(
-            "Yahoo annual financial statement unavailable | symbol=%s | error=%s",
-            symbol, exc,
-        )
-
-    analyst_estimates: dict[str, pd.DataFrame] = {}
-    for method_name in (
-        "get_eps_revisions",
-        "get_eps_trend",
-        "get_earnings_estimate",
-        "get_revenue_estimate",
-        "get_growth_estimates",
-    ):
-        if annual_request_rate_limited:
-            break
-        method = getattr(ticker, method_name, None)
-        if not callable(method):
-            continue
-        try:
-            with _YAHOO_DOWNLOAD_SEMAPHORE:
-                _wait_for_yahoo_cooldown()
-                table = method()
-            if isinstance(table, pd.DataFrame) and not table.empty:
-                analyst_estimates[method_name] = table.copy()
-        except Exception as exc:
-            error_text = str(exc).lower()
-            if "429" in error_text or "too many requests" in error_text or "rate limited" in error_text:
-                _extend_yahoo_cooldown(60)
+        for attempt in range(1, 3):
+            try:
+                with _YAHOO_DOWNLOAD_SEMAPHORE:
+                    _wait_for_yahoo_cooldown()
+                    earnings = ticker.get_earnings_history()
+                if isinstance(earnings, pd.DataFrame) and not earnings.empty:
+                    actual_col = next(
+                        (column for column in earnings.columns
+                         if str(column).strip().casefold() in {"epsactual", "reported eps", "eps actual"}),
+                        None,
+                    )
+                    if actual_col is not None:
+                        dates = pd.DatetimeIndex(
+                            pd.to_datetime(earnings.index, errors="coerce", utc=True)
+                        ).tz_convert(None).normalize()
+                        actual = pd.to_numeric(earnings[actual_col], errors="coerce")
+                        valid_dates = sorted(set(
+                            dates[actual.notna().to_numpy() & ~dates.isna()]
+                        ))
+                        used_dates = set()
+                        for index, period_end in enumerate(out["period"]):
+                            upper = (
+                                out["period"].iloc[index + 1]
+                                if index + 1 < len(out)
+                                else period_end + pd.Timedelta(days=120)
+                            )
+                            matches = [
+                                date for date in valid_dates
+                                if period_end.normalize() < date <= upper.normalize()
+                                and date not in used_dates
+                            ]
+                            if len(matches) == 1:
+                                out.loc[index, "reported_at"] = matches[0]
+                                used_dates.add(matches[0])
                 break
-            logger.debug(
-                "Yahoo optional analyst table unavailable | symbol=%s | table=%s | error=%s",
-                symbol,
-                method_name,
-                exc,
-            )
+            except Exception as exc:
+                error_text = str(exc).lower()
+                is_auth = "401" in error_text or "unauthorized" in error_text or "invalid crumb" in error_text
+                is_rate = "429" in error_text or "too many requests" in error_text or "rate limited" in error_text
+                if attempt >= 2:
+                    logger.debug("Yahoo actual EPS release dates unavailable | symbol=%s | error=%s", symbol, exc)
+                    break
+                if is_auth or is_rate:
+                    _extend_yahoo_cooldown(30)
+                else:
+                    time.sleep(RETRY_DELAY_SECONDS)
+    except Exception as exc:
+        logger.debug("Yahoo actual EPS release dates unavailable | symbol=%s | error=%s", symbol, exc)
 
-    out.attrs["earnings_surprises"] = surprise_data.sort_values("reported_at").reset_index(drop=True)
-    out.attrs["annual_fundamentals"] = annual_fundamentals
-    out.attrs["analyst_estimates"] = analyst_estimates
     with _FUNDAMENTALS_CACHE_LOCK:
         _FUNDAMENTALS_CACHE[canonical] = (now, out.copy())
     return out.copy()

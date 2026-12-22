@@ -3,7 +3,7 @@ import unittest
 import numpy as np
 import pandas as pd
 
-from minervini_v2.analysis.pullback import detect_pullback
+from minervini_v2.analysis.minervini.pullback import detect_pullback
 
 
 def make_pullback_frame():

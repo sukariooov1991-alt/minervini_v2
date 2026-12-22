@@ -3,8 +3,8 @@ import unittest
 import numpy as np
 import pandas as pd
 
-from minervini_v2.analysis.entry_alerts import LiveEntryAlertMonitor, calculate_entry_alert
-from minervini_v2.analysis.trade_plan import generate_trade_plan
+from minervini_v2.analysis.minervini.entry_alerts import LiveEntryAlertMonitor, calculate_entry_alert
+from minervini_v2.analysis.minervini.trade_plan import generate_trade_plan
 from minervini_v2.scanner import _card_trade_plan_fields
 
 

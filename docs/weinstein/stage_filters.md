@@ -5,9 +5,9 @@ The Minervini V2 scanner now calculates Weinstein-style weekly stage diagnostics
 ## Integration contract
 
 - The four Weinstein detectors always report independently so the card can show all four stage assessments and the current classification.
-- If exactly one stage is confirmed, that stage is the confirmed classification. If weekly evidence is available but no unique stage is confirmed, the classifier reports the closest stage as PROVISIONAL; a provisional label is diagnostic only and never opens a qualification gate.
+- If exactly one stage is confirmed, that stage is the confirmed classification. If weekly evidence is available but no unique stage is confirmed, the classifier reports the closest stage as PROVISIONAL; a provisional label remains diagnostic and is not promoted to CONFIRMED.
 - Weinstein selection reports the confirmed/provisional Stage 1–4 diagnosis only; it does not invoke Minervini filters.
-- A confirmed Stage 1, 2, 3 or 4 is a valid Weinstein diagnosis. Provisional or unavailable data remains explicitly labelled.
+- A confirmed Stage 1, 2, 3 or 4 is a valid Weinstein diagnosis. Provisional or unavailable data remains explicitly labelled. No Weinstein stage gates Minervini.
 - Every detector result, score, condition and metric is retained and displayed on the stock card.
 - No Weinstein diagnosis removes a card or disables its diagnostic display.
 - The weekly 30-week simple moving average is the common trend reference.

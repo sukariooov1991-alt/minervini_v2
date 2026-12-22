@@ -101,6 +101,10 @@ class WeinsteinFinalRuleTests(unittest.TestCase):
         )
         self.assertFalse(result["scores_are_probabilities"])
         self.assertFalse(result["thresholds_are_source_rules"])
+        for report in result["stage_results"].values():
+            if report["available"]:
+                self.assertEqual(report["maximum_score"], 100.0)
+                self.assertEqual(sum(report["condition_weights"].values()), 100)
         self.assertIn(
             result["classification_status"],
             {"CONFIRMED", "CONFLICTED", "PROVISIONAL", "UNAVAILABLE"},
@@ -110,12 +114,16 @@ class WeinsteinFinalRuleTests(unittest.TestCase):
             result["stage"] == "STAGE_2" and result["is_confirmed"],
         )
 
-    def test_stage1_volume_drying_is_not_a_qualification_condition(self):
+    def test_stage1_volume_drying_is_visible_but_not_required(self):
         result = analyze_weinstein_stages(daily_frame(weeks=90), market_session="CLOSED")
         stage1 = result["stage_results"]["STAGE_1"]
         if stage1["available"]:
-            self.assertNotIn("volume_drying_up", stage1["conditions"])
+            self.assertIn("volume_drying_up", stage1["conditions"])
+            self.assertNotIn("volume_drying_up", stage1["required_conditions"])
+            self.assertEqual(stage1["condition_weights"]["volume_drying_up"], 5)
+            self.assertEqual(stage1["maximum_score"], 100.0)
             self.assertIn("volume_drying_up_observation_only", stage1["metrics"])
+            self.assertFalse(stage1["metrics"]["volume_pattern_is_qualification_rule"])
 
 
 if __name__ == "__main__":

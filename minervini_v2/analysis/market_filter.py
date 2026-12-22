@@ -4,12 +4,11 @@ General Market Health Filter.
 Implements the user's supplied reference:
 - 50-day SMA rising versus six sessions earlier.
 - 200-day SMA rising versus twenty-two sessions earlier.
-- Distribution days: lower close with higher volume in the latest 25 sessions.
+- Distribution days: at least a 0.2% decline on higher volume; they expire after a 5% index rally or 25 sessions.
 - Bullish: close above both averages, both averages rising, and <= 2
   distribution days.
 - Bearish: close below both averages, or >= 5 distribution days.
 - Otherwise sideways.
-- Follow-through day is reported independently and does not change regime.
 - Market state is diagnostic/warning-only; it never gates a stock card.
 """
 
@@ -27,25 +26,55 @@ def _prepare_df(df: pd.DataFrame) -> pd.DataFrame:
     return out.reset_index(drop=True)
 
 
-def count_distribution_days(index_df: pd.DataFrame, lookback: int = 25) -> int | None:
+def count_distribution_days(
+    index_df: pd.DataFrame,
+    lookback: int = 25,
+    *,
+    min_decline_pct: float = 0.2,
+    expiration_gain_pct: float = 5.0,
+) -> int | None:
+    """Count distribution days: >=0.2% decline on higher volume, with 5% expiry."""
     if isinstance(lookback, (bool, np.bool_)) or not isinstance(lookback, (int, np.integer)) or int(lookback) < 1:
         raise ValueError("lookback must be a positive integer")
-    lookback = int(lookback)
-    if index_df is None or not {"close", "volume"}.issubset(index_df.columns):
+    for name, value in (
+        ("min_decline_pct", min_decline_pct),
+        ("expiration_gain_pct", expiration_gain_pct),
+    ):
+        if isinstance(value, (bool, np.bool_)) or not isinstance(value, (int, float, np.integer, np.floating)) or not np.isfinite(value) or value <= 0:
+            raise ValueError(f"{name} must be a positive finite number")
+    if not isinstance(index_df, pd.DataFrame) or not {"close", "volume"}.issubset(index_df.columns):
         return None
+    lookback = int(lookback)
     if len(index_df) < lookback + 1:
         return None
 
     recent = _prepare_df(index_df).tail(lookback + 1)
+    if (
+        recent["close"].map(lambda value: isinstance(value, (bool, np.bool_))).any()
+        or recent["volume"].map(lambda value: isinstance(value, (bool, np.bool_))).any()
+    ):
+        return None
     close = pd.to_numeric(recent["close"], errors="coerce")
     volume = pd.to_numeric(recent["volume"], errors="coerce")
     if not (
         np.isfinite(close.to_numpy(dtype=float)).all()
         and np.isfinite(volume.to_numpy(dtype=float)).all()
-    ):
+    ) or (close <= 0).any() or (volume < 0).any():
         return None
-    distribution = (close < close.shift(1)) & (volume > volume.shift(1))
-    return int(distribution.fillna(False).iloc[1:].sum())
+
+    expiration_multiple = 1.0 + float(expiration_gain_pct) / 100.0
+    count = 0
+    for position in range(1, len(recent)):
+        decline_pct = (float(close.iloc[position]) / float(close.iloc[position - 1]) - 1.0) * 100.0
+        higher_volume = float(volume.iloc[position]) > float(volume.iloc[position - 1])
+        if decline_pct > -float(min_decline_pct) or not higher_volume:
+            continue
+        distribution_close = float(close.iloc[position])
+        subsequent = close.iloc[position + 1:]
+        expired = bool((subsequent >= distribution_close * expiration_multiple).any())
+        if not expired:
+            count += 1
+    return count
 
 
 def check_market_regime(
@@ -62,17 +91,27 @@ def check_market_regime(
         "sma50_rising_6d": False,
         "sma200_rising_22d": False,
         "distribution_days": None,
-        "follow_through_day_today": False,
         "breadth_ok": None,
         "breadth_available": False,
         "breadth_pct": None,
         "conditions": {},
         "reasons": [],
+        "data_stale": False,
+        "stale_sessions": 0,
     }
+
+    data_attrs = getattr(index_df, "attrs", {}) or {}
+    data_stale = bool(data_attrs.get("data_stale", False))
+    try:
+        stale_sessions = max(0, int(data_attrs.get("stale_sessions", 0) or 0))
+    except (TypeError, ValueError, OverflowError):
+        stale_sessions = 0
+    result["data_stale"] = data_stale
+    result["stale_sessions"] = stale_sessions
 
     required = {"open", "high", "low", "close", "volume"}
     if (
-        index_df is None
+        not isinstance(index_df, pd.DataFrame)
         or not required.issubset(index_df.columns)
         or len(index_df) < 260
     ):
@@ -90,13 +129,11 @@ def check_market_regime(
             "breadth_pct": breadth_pct,
             "breadth_available": False,
             "breadth_ok": None,
-            "follow_through_day_today": False,
             "reasons": [f"Index OHLCV data failed validation: {exc}"],
         })
         return result
 
     close = clean["close"].reset_index(drop=True)
-    volume = clean["volume"].reset_index(drop=True)
     sma50 = close.rolling(50, min_periods=50).mean()
     sma200 = close.rolling(200, min_periods=200).mean()
 
@@ -112,24 +149,23 @@ def check_market_regime(
     sma200_rising = current_sma200 > sma200_prior
     distribution_days = count_distribution_days(clean, lookback=25)
 
-    previous_close = float(close.iloc[-2])
-    current_volume = float(volume.iloc[-1])
-    previous_volume = float(volume.iloc[-2])
-    ftd_today = bool(
-        price >= previous_close * 1.015
-        and current_volume > previous_volume
-    )
-
     try:
-        breadth_value = float(breadth_pct) if breadth_pct is not None else None
+        breadth_value = (
+            None if isinstance(breadth_pct, (bool, np.bool_))
+            else float(breadth_pct) if breadth_pct is not None else None
+        )
     except (TypeError, ValueError, OverflowError):
         breadth_value = None
+    if breadth_value is not None and (not np.isfinite(breadth_value) or not 0.0 <= breadth_value <= 100.0):
+        breadth_value = None
+    if isinstance(min_breadth_pct, (bool, np.bool_)):
+        raise ValueError("min_breadth_pct must be between 0 and 100")
     try:
         minimum_breadth = float(min_breadth_pct)
     except (TypeError, ValueError, OverflowError) as exc:
         raise ValueError("min_breadth_pct must be a finite number") from exc
-    if not np.isfinite(minimum_breadth):
-        raise ValueError("min_breadth_pct must be a finite number")
+    if not np.isfinite(minimum_breadth) or not 0.0 <= minimum_breadth <= 100.0:
+        raise ValueError("min_breadth_pct must be between 0 and 100")
     breadth_available = (
         breadth_value is not None
         and np.isfinite(breadth_value)
@@ -163,25 +199,26 @@ def check_market_regime(
         reasons.append("200-day SMA is not rising versus twenty-two sessions earlier")
     if distribution_days > 2:
         reasons.append(f"{distribution_days} distribution days exceed the bullish limit of 2")
+    if data_stale:
+        reasons.append("market index candles are stale; regime is UNKNOWN until fresh data arrives")
+    if data_stale:
+        reasons.append("market index candles are stale; regime is UNKNOWN until fresh data arrives")
     if breadth_available and not breadth_ok:
         reasons.append(
             f"market breadth is weak ({float(breadth_pct):.1f}% < {min_breadth_pct}%)"
         )
     elif not breadth_available:
         reasons.append("market breadth unavailable in manual single-symbol mode")
-    if ftd_today:
-        reasons.append("follow-through day detected today")
 
     result.update({
-        "market_favorable": bullish,
-        "regime": regime,
+        "market_favorable": None if data_stale or regime == "SIDEWAYS" else bullish,
+        "regime": "UNKNOWN" if data_stale else regime,
         "above_sma200": above_200,
         "above_sma50": above_50,
         "sma50_above_sma200": current_sma50 > current_sma200,
         "sma50_rising_6d": sma50_rising,
         "sma200_rising_22d": sma200_rising,
         "distribution_days": distribution_days,
-        "follow_through_day_today": ftd_today,
         "breadth_ok": breadth_ok,
         "breadth_available": bool(breadth_available),
         "breadth_pct": float(breadth_pct) if breadth_available else None,
@@ -191,7 +228,7 @@ def check_market_regime(
             "sma50_rising_6d": sma50_rising,
             "sma200_rising_22d": sma200_rising,
             "distribution_days_within_bullish_limit": distribution_days <= 2,
-            "ftd_today": ftd_today,
+            "index_data_fresh": not data_stale,
         },
         "reasons": reasons,
     })

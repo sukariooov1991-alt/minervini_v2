@@ -1356,7 +1356,6 @@
               diagnostic_only: true,
               setup_path: null,
               retained_setup_path: item.setup_path || item.retained_setup_path || null,
-              weinstein_gate_passed: false,
               weinstein_evaluated: false,
               weinstein_confirmed: false,
               weinstein_stage: "UNAVAILABLE",
@@ -1629,16 +1628,15 @@
         const criteriaRow = document.createElement("div");
         criteriaRow.className = "criteria-row";
 
-        const cWeinstein = createCriterionBox("Weinstein Stage 1–4", "بوابة المرحلة الأولى — متوسط 30 أسبوعاً", "weinstein");
+        const cWeinstein = createCriterionBox("Weinstein Stage 1–4", "تصنيف المراحل الأربع — متوسط 30 أسبوعاً", "weinstein");
         const cTrend = createCriterionBox("Minervini Trend Template", "سبعة شروط إلزامية 7/7 — دون RS", "trend");
-        const cFundamentals = createCriterionBox("SEPA Fundamentals", "نمو EPS والمبيعات الفصلية", "fundamentals");
+        const cFundamentals = createCriterionBox("Minervini EPS Growth", "نمو ربحية السهم الفصلية فقط", "fundamentals");
         const cVcp = createCriterionBox("VCP", "نموذج الانكماش ونقطة الاختراق", "vcp");
         const cPullback = createCriterionBox("Pullback", "نموذج التراجع واستعادة الاتجاه", "pullback");
         const cMarket = createCriterionBox("حالة السوق العام", "S&P 500 — صاعد أو عرضي أو هابط", "market");
 
         criteriaRow.setAttribute("aria-label", "مراحل التحليل المستمر");
-        // Keep the qualification path visually ordered. Independent
-        // evidence panels follow the qualification sequence as diagnostics.
+        // Keep strategy-specific panels ordered within their own card. The shared market context is displayed for both strategies.
         criteriaRow.appendChild(cWeinstein.box);
         criteriaRow.appendChild(cTrend.box);
         criteriaRow.appendChild(cFundamentals.box);
@@ -1825,8 +1823,7 @@
         const weinsteinEvaluated = item.weinstein_evaluated === true;
         const weinsteinConfirmed = item.weinstein_confirmed === true;
         const weinsteinClassification = item.weinstein_classification_status || (weinsteinConfirmed ? "CONFIRMED" : weinsteinEvaluated ? "PROVISIONAL" : "UNAVAILABLE");
-        // Stage 1, 3 and 4 are valid diagnostic classifications, not failed
-        // qualification checks. Only confirmed Stage 2 opens the next gate.
+        // Every confirmed Weinstein stage is a valid diagnosis; none gates Minervini.
         const weinsteinBadgeClass = weinsteinStage === "STAGE_2" && weinsteinConfirmed
           ? "mini-badge ok"
           : weinsteinClassification === "CONFIRMED"
@@ -1846,7 +1843,7 @@
         const weinsteinBadgeText = weinsteinEvaluated
           ? weinsteinClassification === "CONFIRMED"
             ? (weinsteinStage === "STAGE_2"
-              ? "اجتاز Stage 2 ✓ — يبدأ Trend Template"
+              ? "تم تأكيد المرحلة الثانية — الاتجاه الصاعد ✓"
               : "تم تأكيد تصنيف " + (weinsteinNames[weinsteinStage] || item.weinstein_label || "مرحلة Weinstein") + " ✓ — تشخيص فقط")
             : weinsteinClassification === "PROVISIONAL"
               ? "الأقرب: " + (weinsteinNames[weinsteinStage] || item.weinstein_label || "مرحلة غير مؤكدة")

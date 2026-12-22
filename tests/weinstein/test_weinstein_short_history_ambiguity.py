@@ -23,6 +23,18 @@ class WeinsteinShortHistoryAmbiguityTests(unittest.TestCase):
             index=dates,
         )
 
+    def test_all_stage_detectors_unavailable_when_weekly_history_is_too_short(self):
+        result = analyze_weinstein_stages(
+            self._daily_history(0.008).iloc[:150],
+            market_session="CLOSED",
+        )
+        self.assertFalse(result["available"])
+        self.assertEqual(result["stage"], "UNAVAILABLE")
+        self.assertEqual(result["classification_status"], "UNAVAILABLE")
+        self.assertTrue(all(
+            not report["available"] for report in result["stage_results"].values()
+        ))
+
     def test_flat_rising_30_week_average_is_provisional_if_stage1_and3_lack_history(self):
         result = analyze_weinstein_stages(
             self._daily_history(0.002),

@@ -74,14 +74,15 @@ machine-readable cutoffs. Accordingly:
   is sufficient to distinguish it from adjacent stages.
 - If Stage 1 or Stage 3 lacks the weekly history needed for its detector and a
   rising Stage 2 30-week average is still inside the configured 3.5% flat-zone
-  threshold shared by those stages, Stage 2 remains PROVISIONAL; no Trend
-  Template gate is opened.
-- Multiple confirmed stage detectors produce CONFLICTED; no gate is opened.
+  threshold shared by those stages, Stage 2 remains PROVISIONAL rather than
+  being overstated as a confirmed Weinstein stage.
+- Multiple confirmed stage detectors produce CONFLICTED; the stage is not treated as uniquely confirmed.
 - A best-fit stage with unmet required conditions is
   PROVISIONAL; it is display-only.
 - Insufficient/invalid weekly data produces UNAVAILABLE.
 - stage2_confirmed is true only when stage == STAGE_2 and
-  is_confirmed == true.
+  is_confirmed == true. This field describes Weinstein classification only; it is
+  never a Minervini prerequisite.
 
 ## References
 

@@ -9,7 +9,7 @@ from typing import Optional
 import math
 import pandas as pd
 
-from .ohlcv_validation import validate_daily_ohlcv
+from ..ohlcv_validation import validate_daily_ohlcv
 
 from minervini_v2.data.market_time import session_for_time, next_trading_day
 from .trade_plan import generate_trade_plan

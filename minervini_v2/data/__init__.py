@@ -1,5 +1,5 @@
 """
-Data layer for the Minervini SEPA package.
+Shared data layer for the independent Minervini and Weinstein strategies.
 """
 
 from .data_provider import (

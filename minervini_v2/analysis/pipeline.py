@@ -7,13 +7,13 @@ import logging
 import time
 import pandas as pd
 
-from .trend_template import check_trend_template
-from .vcp import analyze_vcp, vcp_path_passed
-from .pullback import detect_pullback, pullback_path_passed
+from .minervini.trend_template import check_trend_template
+from .minervini.vcp import analyze_vcp, vcp_path_passed
+from .minervini.pullback import detect_pullback, pullback_path_passed
 from .market_filter import check_market_regime
-from .entry_alerts import LiveEntryAlertMonitor, calculate_entry_alert
+from .minervini.entry_alerts import LiveEntryAlertMonitor, calculate_entry_alert
 from .weinstein import analyze_weinstein_stages
-from .fundamentals import evaluate_eps_growth
+from .minervini.fundamentals import evaluate_eps_growth
 from minervini_v2.data.yahoo_provider import fetch_yahoo_quarterly_fundamentals
 
 logger = logging.getLogger("minervini_v2.scanner")
@@ -162,7 +162,6 @@ def evaluate_stock(
 
     # Minervini is an independent strategy: no Weinstein stage gate is applied.
     result["weinstein"] = None
-    result["weinstein_gate_passed"] = None
 
     # The seven-condition Trend Template is evaluated independently in Minervini mode.
     stage_started = time.perf_counter()
@@ -234,7 +233,7 @@ def evaluate_stock(
         result["stage"] = "WAITING"
 
     # VCP and Pullback are the next qualification layer, not parallel
-    # diagnostics for stocks that have not passed the preceding SEPA gates.
+    # diagnostics for stocks that have not passed the preceding Minervini Trend Template and EPS gates.
     # Keep explicit NOT_REACHED states so the card explains the sequence.
     if trend_template_passed and fundamentals_passed:
         if allow_completed_signal_confirmation is None:
