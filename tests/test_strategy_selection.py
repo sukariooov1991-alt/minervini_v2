@@ -38,7 +38,7 @@ class IndependentStrategyPipelineTests(unittest.TestCase):
         with (
             patch("minervini_v2.analysis.pipeline.analyze_weinstein_stages", side_effect=AssertionError("Weinstein must not run")),
             patch("minervini_v2.analysis.pipeline.check_trend_template", return_value=trend),
-            patch("minervini_v2.analysis.pipeline.evaluate_fundamentals", return_value=fundamentals) as eps,
+            patch("minervini_v2.analysis.pipeline.evaluate_eps_growth", return_value=fundamentals) as eps,
             patch("minervini_v2.analysis.pipeline.analyze_vcp", return_value={"is_vcp": False, "pattern_state": "VCP_WAITING_BREAKOUT", "evaluated": True}),
             patch("minervini_v2.analysis.pipeline.detect_pullback", return_value=pullback),
         ):
@@ -70,7 +70,7 @@ class IndependentStrategyPipelineTests(unittest.TestCase):
         with (
             patch("minervini_v2.analysis.pipeline.analyze_weinstein_stages", return_value=diagnosis),
             patch("minervini_v2.analysis.pipeline.check_trend_template", side_effect=AssertionError("Trend Template must not run")),
-            patch("minervini_v2.analysis.pipeline.evaluate_fundamentals", side_effect=AssertionError("EPS must not run")),
+            patch("minervini_v2.analysis.pipeline.evaluate_eps_growth", side_effect=AssertionError("EPS must not run")),
             patch("minervini_v2.analysis.pipeline.analyze_vcp", side_effect=AssertionError("VCP must not run")),
             patch("minervini_v2.analysis.pipeline.detect_pullback", side_effect=AssertionError("Pullback must not run")),
         ):
