@@ -6,7 +6,7 @@ import numpy as np
 import pandas as pd
 
 from minervini_v2.analysis.pipeline import evaluate_stock
-from minervini_v2.analysis.fundamentals import evaluate_fundamentals
+from minervini_v2.analysis.fundamentals import evaluate_eps_growth
 from minervini_v2.scanner import MinerviniScanner
 
 
@@ -112,8 +112,8 @@ class EpsOnlyQualificationTests(unittest.TestCase):
             "reported_at": periods + pd.Timedelta(days=30),
             "eps": [1.0, 1.1, 1.0, 1.2, 1.5],
         })
-        result = evaluate_fundamentals(
-            frame, as_of_date="2025-05-15", require_sales_growth=False
+        result = evaluate_eps_growth(
+            frame, as_of_date="2025-05-15"
         )
         self.assertTrue(result["passed"])
         self.assertEqual(
