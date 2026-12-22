@@ -356,6 +356,7 @@ class _WaitingCandidateMonitor:
                 quarterly_fundamentals=self.quarterly_fundamentals,
                 allow_fundamentals_fetch=False,
                 strategy=self.strategy,
+                market_context_override=self.scanner.market_status,
             )
             refreshed_setup = self._confirmed_setup_snapshot(daily_result)
             previous_setup = self.confirmed_setup
@@ -601,6 +602,7 @@ class _WaitingCandidateMonitor:
             quarterly_fundamentals=self.quarterly_fundamentals,
             allow_fundamentals_fetch=False,
             strategy=self.strategy,
+            market_context_override=self.scanner.market_status,
         )
         if result.get("stage") == "FUNDAMENTALS_UNAVAILABLE" and self.quarterly_fundamentals is None:
             result["fundamentals_fetch_pending"] = self._schedule_fundamentals_refresh()
@@ -938,6 +940,7 @@ class MinerviniScanner:
                 market_session="CLOSED",
                 allow_completed_signal_confirmation=True,
                 strategy=self.strategy,
+                market_context_override=self.market_status,
             )
         except Exception as exc:
             logger.error(
@@ -1413,10 +1416,10 @@ class MinerviniScanner:
             "fundamentals_ok": bool((item.get("fundamentals") or {}).get("passed")),
             "fundamentals_status": (item.get("fundamentals") or {}).get("status"),
             "fundamentals_label": (
-                "نمو الأرباح والمبيعات مؤكد ✓" if (item.get("fundamentals") or {}).get("passed") is True
+                "نمو EPS مؤكد ✓" if (item.get("fundamentals") or {}).get("passed") is True
                 else "لم يتم الفحص — المراحل السابقة لم تجتز" if (item.get("fundamentals") or {}).get("status") == "NOT_REACHED"
                 else "بيانات الأساسيات غير متاحة" if (item.get("fundamentals") or {}).get("available") is not True
-                else "نمو الأرباح والمبيعات دون العتبة"
+                else "نمو EPS دون العتبة"
             ),
             "fundamentals_reason": (item.get("fundamentals") or {}).get("reason"),
             "fundamentals_conditions": (item.get("fundamentals") or {}).get("conditions") or {},
