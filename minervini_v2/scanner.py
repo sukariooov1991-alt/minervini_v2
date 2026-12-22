@@ -917,9 +917,8 @@ class MinerviniScanner:
         elif isinstance(alert_or_result, dict):
             if "stage" in alert_or_result:
                 # The waiting monitor returns the complete re-evaluated
-                # pipeline result on every quote. Merge it so live Trend Template,
-                # Trend Template, VCP/Pullback, and setup-path changes reach
-                # the card instead of updating only the quote fields.
+                # pipeline result on every quote. Merge it so Trend Template,
+                # VCP/Pullback, and setup-path changes reach the card.
                 result.update(alert_or_result)
             elif "latest_alert" in alert_or_result:
                 # Quote-only fallback has no strategy fields to merge.
@@ -947,17 +946,10 @@ class MinerviniScanner:
         from minervini_v2.analysis.market_filter import check_market_regime
 
         if self.index_df is None:
-            self.market_status = {
-                "market_favorable": None,
-                "regime": "UNKNOWN",
-                "breadth_available": False,
-                "distribution_days": None,
-                "above_50": False,
-                "above_200": False,
-                "aligned": False,
-                "breadth": dict(self.breadth_status),
-                "reasons": ["market index data is unavailable; stock setup evaluation continues"],
-            }
+            self.market_status = check_market_regime(None)
+            self.market_status["reasons"] = [
+                "market index data is unavailable; stock setup evaluation continues"
+            ]
         else:
             try:
                 self.market_status = check_market_regime(
@@ -965,31 +957,27 @@ class MinerviniScanner:
                     breadth_pct=self.breadth_pct,
                 )
             except Exception as exc:
-                # Market context is warning-only. An unexpected diagnostic
-                # failure must never prevent a stock's own strategy analysis.
+                # Market context is warning-only. Keep the same result schema
+                # as check_market_regime so the dashboard never sees missing
+                # keys when an index diagnostic fails.
                 logger.exception("MARKET_FILTER_DIAGNOSTIC_FAILED")
-                self.market_status = {
-                    "market_favorable": None,
-                    "regime": "UNKNOWN",
-                    "breadth_available": False,
-                    "distribution_days": None,
-                    "above_50": False,
-                    "above_200": False,
-                    "aligned": False,
-                    "breadth": dict(self.breadth_status),
-                    "data_stale": bool(self.index_df.attrs.get("data_stale", False)),
-                    "stale_sessions": self.index_df.attrs.get("stale_sessions", 0),
+                self.market_status = check_market_regime(None)
+                attrs = getattr(self.index_df, "attrs", {}) or {}
+                self.market_status.update({
+                    "data_stale": bool(attrs.get("data_stale", False)),
+                    "stale_sessions": attrs.get("stale_sessions", 0),
                     "data_error": str(exc),
                     "warning_only": True,
                     "reasons": [
                         "market regime diagnostic failed; stock qualification continues",
                         str(exc),
                     ],
-                }
-            self.market_status["breadth"] = dict(self.breadth_status)
-            index_is_stale = bool(self.index_df.attrs.get("data_stale", False))
+                })
+
+            attrs = getattr(self.index_df, "attrs", {}) or {}
+            index_is_stale = bool(attrs.get("data_stale", False))
             self.market_status["data_stale"] = index_is_stale
-            self.market_status["stale_sessions"] = self.index_df.attrs.get("stale_sessions", 0)
+            self.market_status["stale_sessions"] = attrs.get("stale_sessions", 0)
             if index_is_stale:
                 self.market_status["market_favorable"] = None
                 self.market_status["regime"] = "UNKNOWN"
@@ -999,6 +987,7 @@ class MinerviniScanner:
                 )
                 self.market_status["reasons"] = reasons
 
+        self.market_status["breadth"] = dict(self.breadth_status)
         for result in self.results.values():
             result["market_filter"] = dict(self.market_status)
         for card in self._saved_cards.values():

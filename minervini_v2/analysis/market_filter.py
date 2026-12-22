@@ -200,6 +200,8 @@ def check_market_regime(
         reasons.append("200-day SMA is not rising versus twenty-two sessions earlier")
     if distribution_days > 2:
         reasons.append(f"{distribution_days} distribution days exceed the bullish limit of 2")
+    if data_stale:
+        reasons.append("market index candles are stale; regime is UNKNOWN until fresh data arrives")
     if breadth_available and not breadth_ok:
         reasons.append(
             f"market breadth is weak ({float(breadth_pct):.1f}% < {min_breadth_pct}%)"
@@ -225,6 +227,7 @@ def check_market_regime(
             "sma50_rising_6d": sma50_rising,
             "sma200_rising_22d": sma200_rising,
             "distribution_days_within_bullish_limit": distribution_days <= 2,
+            "index_data_fresh": not data_stale,
         },
         "reasons": reasons,
     })

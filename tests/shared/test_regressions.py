@@ -115,6 +115,7 @@ class MarketDiagnosticTests(unittest.TestCase):
         self.assertIsNone(result["market_favorable"])
         self.assertTrue(result["data_stale"])
         self.assertEqual(result["stale_sessions"], 2)
+        self.assertTrue(any("stale" in reason.lower() for reason in result["reasons"]))
 
     def test_distribution_day_requires_real_decline_and_expires_after_five_percent_rally(self):
         dates = pd.bdate_range("2026-01-02", periods=30)
@@ -124,7 +125,7 @@ class MarketDiagnosticTests(unittest.TestCase):
         volume[5] = 2_000.0
         close[10] = 99.7
         volume[10] = 2_000.0
-        close[15] = 104.7
+        close[15:20] = 104.7
         close[20] = 104.0
         volume[20] = 2_000.0
         data = pd.DataFrame({"close": close, "volume": volume}, index=dates)
