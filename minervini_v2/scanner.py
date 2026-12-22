@@ -647,6 +647,17 @@ class _WaitingCandidateMonitor:
         )
         if previous_result.get("live_monitor_error"):
             result["live_monitor_error"] = previous_result["live_monitor_error"]
+        if self.strategy != self.scanner.strategy:
+            # A quote callback from the strategy that was just deselected must
+            # never overwrite the newly selected strategy's result snapshot.
+            return {
+                "latest_alert": {
+                    "last_price": float(price),
+                    "last_volume": float(volume) if volume_available else None,
+                    "price_is_live": True,
+                    "volume_is_live": volume_available,
+                }
+            }
         self.scanner.results[self.symbol] = result
         self.scanner._stock_data[self.symbol] = combined
         logger.info("LIVE_MONITOR_REEVALUATION_RESULT | symbol=%s | price=%.6f | stage=%s | setup_path=%s | vcp_state=%s | pullback_active=%s | reason=%s", self.symbol, float(price), result.get("stage"), result.get("setup_path"), (result.get("vcp") or {}).get("pattern_state"), (result.get("pullback") or {}).get("pullback_active"), result.get("reason"))
