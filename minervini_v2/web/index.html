@@ -2268,6 +2268,7 @@
 
       async function changeStrategy(nextStrategy) {
         const normalized = String(nextStrategy || "").toUpperCase();
+        const previousSymbols = cardOrder.slice();
         if (!["MINERVINI", "WEINSTEIN"].includes(normalized)) return;
         strategySelect.disabled = true;
         try {
@@ -2287,6 +2288,18 @@
           cardOrder.splice(0, cardOrder.length);
           liveQuoteCards.clear();
           applyCardsSnapshot(data.cards || [], true);
+          for (const symbol of previousSymbols) {
+            if (cardsBySymbol.has(symbol) || dismissedSymbols.has(symbol)) continue;
+            try {
+              const analyzeResponse = await fetch("/api/analyze", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ symbol, strategy: selectedStrategy })
+              });
+              const analyzeData = await analyzeResponse.json();
+              if (analyzeResponse.ok && analyzeData.card) upsertCardIncremental(analyzeData.card);
+            } catch (_) {}
+          }
           persistCardsState();
         } catch (error) {
           strategySelect.value = selectedStrategy;
@@ -2375,9 +2388,11 @@
       // Restore the last manually searched symbol and its saved card before
       // connecting; the server snapshot then refreshes it when still available.
       loadPersistedState();
-      // The server supplies the authoritative session from market_time.py.
-      connectWebSocket();
-      refreshStatus();
+      // Synchronize the persisted strategy with the server before restoring any cards.
+      changeStrategy(selectedStrategy).finally(() => {
+        connectWebSocket();
+        refreshStatus();
+      });
       // Refresh the exchange session label periodically so it advances
       // automatically across overnight, pre-market, regular and after-hours.
       setInterval(refreshStatus, 30000);
