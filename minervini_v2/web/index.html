@@ -1653,6 +1653,7 @@
 
         const refs = {
           card,
+          footer,
           symCode,
           pVal,
           pLbl,
@@ -1776,6 +1777,7 @@
         refs.cFundamentalsBox.hidden = isWeinsteinStrategy;
         refs.cVcpBox.hidden = isWeinsteinStrategy;
         refs.cPullbackBox.hidden = isWeinsteinStrategy;
+        refs.footer.hidden = isWeinsteinStrategy;
         const symbol = item.symbol || refs.symCode.textContent || "AAPL";
         if (refs.symCode.textContent !== symbol) refs.symCode.textContent = symbol;
         refs.pLbl.textContent = item.price_is_live ? "السعر اللحظي" : "آخر إغلاق يومي";
