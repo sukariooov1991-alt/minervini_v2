@@ -7,11 +7,7 @@ stock. It reports Stage 1, Stage 2, Stage 3, Stage 4, or an explicitly
 unconfirmed/transition state. A stock card remains visible regardless of
 the diagnosis.
 
-Only a uniquely confirmed Stage 2 opens the separate Minervini Trend
-Template. Stage 1, Stage 3, Stage 4, provisional diagnoses, conflicting
-detectors, and unavailable data do not open that gate. The Trend Template
-remains the project's seven conditions; this module does not add a relative
-strength condition to it.
+Weinstein is selected as an independent strategy in the dashboard. Its output is the weekly Stage 1–4 diagnosis and supporting evidence only. It does not gate or invoke the separate Minervini Trend Template, EPS, VCP or Pullback pipeline.
 
 ## Source principles
 
