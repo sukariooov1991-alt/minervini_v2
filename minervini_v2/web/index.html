@@ -196,6 +196,8 @@
       margin-top: 2px;
     }
 
+    .criterion-box[hidden] { display: none !important; }
+
     .stock-card {
       background-color: var(--bg-card);
       border: 1px solid var(--border-subtle);
@@ -1622,7 +1624,7 @@
         const cFundamentals = createCriterionBox("SEPA Fundamentals", "نمو EPS والمبيعات الفصلية", "fundamentals");
         const cVcp = createCriterionBox("VCP", "نموذج الانكماش ونقطة الاختراق", "vcp");
         const cPullback = createCriterionBox("Pullback", "نموذج التراجع واستعادة الاتجاه", "pullback");
-        const cMarket = createCriterionBox("السوق العام", "اتجاه السوق والمؤشرات العامة", "market");
+        const cMarket = createCriterionBox("حالة السوق العام", "S&P 500 — صاعد أو عرضي أو هابط", "market");
 
         criteriaRow.setAttribute("aria-label", "مراحل التحليل المستمر");
         // Keep the qualification path visually ordered. Independent
@@ -1966,7 +1968,6 @@
           fundamentalsDetails.push(`${translateDiagnosticText(key)}: ${passed === true ? "اجتاز" : passed === false ? "لم يجتز" : "غير متاح"}`);
         });
         if (fundamentals.eps_yoy_growth_pct != null) fundamentalsDetails.push(`نمو EPS سنوياً: ${Number(fundamentals.eps_yoy_growth_pct).toFixed(1)}%`);
-        if (fundamentals.sales_yoy_growth_pct != null) fundamentalsDetails.push(`نمو المبيعات سنوياً: ${Number(fundamentals.sales_yoy_growth_pct).toFixed(1)}%`);
         if (fundamentals.latest_report_date) fundamentalsDetails.push(`تاريخ آخر تقرير: ${fundamentals.latest_report_date}`);
         if (fundamentals.latest_report_age_days != null) fundamentalsDetails.push(`عمر التقرير: ${fundamentals.latest_report_age_days} يوم`);
         setDetails(refs.fundamentalsDetails, fundamentalsDetails);
@@ -2011,7 +2012,10 @@
       // displayed on the card but must never demote an otherwise valid setup.
       function cardPriority(item) {
         if (!item || typeof item !== "object") return 0;
-        const trendTemplateOk = item.trend_template_ok === true && item.weinstein_gate_passed === true && item.fundamentals_ok === true;
+        if (String(item.strategy || "MINERVINI").toUpperCase() === "WEINSTEIN") {
+          return String(item.weinstein_stage || "").startsWith("STAGE_") && item.weinstein_confirmed === true ? 1 : 0;
+        }
+        const trendTemplateOk = item.trend_template_ok === true && item.fundamentals_ok === true;
         const vcpOk = item.vcp_ok === true;
         const pullbackOk = item.pullback_ok === true;
         if (!trendTemplateOk) return 0;
