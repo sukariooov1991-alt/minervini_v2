@@ -291,6 +291,7 @@ def fetch_yahoo_quarterly_fundamentals(symbol: str) -> pd.DataFrame:
     # Yahoo exposes a shorter quarterly history than annual history. Fetch
     # annual statements separately so annual EPS is never guessed from too
     # few quarterly rows.
+    annual_data = None
     try:
         with _YAHOO_DOWNLOAD_SEMAPHORE:
             _wait_for_yahoo_cooldown()
@@ -384,6 +385,8 @@ def fetch_yahoo_quarterly_fundamentals(symbol: str) -> pd.DataFrame:
     except Exception as exc:
         logger.debug("Yahoo EPS release-date mapping failed | symbol=%s | error=%s", symbol, exc)
 
+    if isinstance(annual_data, pd.DataFrame):
+        out.attrs["annual_data"] = annual_data.copy()
     with _FUNDAMENTALS_CACHE_LOCK:
         _FUNDAMENTALS_CACHE[canonical] = (now, out.copy())
     return out.copy()
