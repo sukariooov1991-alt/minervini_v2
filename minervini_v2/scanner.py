@@ -364,7 +364,7 @@ class _WaitingCandidateMonitor:
                 daily_trend = daily_result.get("trend_template") or {}
                 daily_fundamentals = daily_result.get("fundamentals") or {}
                 upstream_gates_passed = (
-                    daily_result.get("weinstein_gate_passed") is True
+                    (self.strategy == "MINERVINI" or daily_result.get("weinstein_gate_passed") is True)
                     and daily_trend.get("passed") is True
                 )
                 previous_fundamentals = previous_setup.get("fundamentals") or {}
@@ -782,7 +782,10 @@ class MinerviniScanner:
         if selected == self.strategy:
             return self.to_ui_cards(include_waiting=True)
         self.strategy = selected
-        for symbol, frame in list(self._stock_data.items()):
+        frames = dict(self._stock_data)
+        self.results.clear()
+        self._saved_cards.clear()
+        for symbol, frame in frames.items():
             self._evaluate_loaded_symbol(symbol, frame)
             monitor = self.live_monitors.get(symbol)
             if isinstance(monitor, _WaitingCandidateMonitor):
@@ -1241,6 +1244,7 @@ class MinerviniScanner:
             )
             return {
                 "symbol": canonical,
+                "strategy": self.strategy,
                 "stage": stage,
                 "setup_path": None,
                 "price": latest_alert.get("last_price") if latest_alert_price_is_live else reference_price,
