@@ -88,6 +88,10 @@ def _card_status_label(
         return f"تشخيص Weinstein: {stage.replace('WEINSTEIN_', '').replace('_', ' ')}"
     if stage == "WEINSTEIN_UNAVAILABLE":
         return "بيانات Weinstein غير متاحة"
+    if stage.startswith("WEINSTEIN_STAGE_"):
+        return f"تشخيص Weinstein — {stage.replace('WEINSTEIN_STAGE_', 'المرحلة ')}"
+    if stage == "WEINSTEIN_UNAVAILABLE":
+        return "بيانات Weinstein غير متاحة"
     if stage == "WEINSTEIN_NOT_STAGE2":
         if weinstein_stage in {"STAGE_1", "STAGE_3", "STAGE_4"}:
             return f"تشخيص Weinstein: {weinstein_stage.replace('_', ' ')} — لا ينتقل إلى Trend Template"
