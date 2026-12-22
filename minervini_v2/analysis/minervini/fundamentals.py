@@ -120,6 +120,10 @@ def evaluate_eps_growth(
             margins[label] = None
             margin_expansion[label] = None
             continue
+        if not _finite(q[source].iloc[-1]) or not _finite(q[source].iloc[-5]):
+            margins[label] = None
+            margin_expansion[label] = None
+            continue
         current_margin = float(q[source].iloc[-1] / q["revenue"].iloc[-1] * 100.0)
         prior_margin = float(q[source].iloc[-5] / q["revenue"].iloc[-5] * 100.0)
         margins[label] = current_margin
