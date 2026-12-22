@@ -1312,10 +1312,19 @@
 
         let savedCards = [];
         try {
-          const rawCards = localStorage.getItem(strategyStorageKey(STORAGE_CARDS_KEY));
+          let rawCards = localStorage.getItem(strategyStorageKey(STORAGE_CARDS_KEY));
+          let legacySnapshot = false;
+          if (!rawCards) {
+            rawCards = localStorage.getItem("minervini_saved_cards_v1");
+            legacySnapshot = Boolean(rawCards);
+          }
           if (rawCards) {
             const parsed = JSON.parse(rawCards);
-            if (Array.isArray(parsed)) savedCards = parsed.filter(item => String(item.strategy || "MINERVINI").toUpperCase() === selectedStrategy);
+            if (Array.isArray(parsed)) {
+              savedCards = legacySnapshot
+                ? parsed.map(item => ({ ...item, strategy: selectedStrategy }))
+                : parsed.filter(item => String(item.strategy || "MINERVINI").toUpperCase() === selectedStrategy);
+            }
           }
         } catch (_) {}
 
