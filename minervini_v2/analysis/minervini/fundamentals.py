@@ -65,8 +65,8 @@ def evaluate_eps_growth(
         if column in q:
             q[column] = pd.to_numeric(q[column], errors="coerce")
     q = q.dropna(subset=["period", "eps", "revenue"]).sort_values("period").reset_index(drop=True)
-    if len(q) < 8:
-        raise ValueError("at least 8 quarterly EPS and revenue observations are required for YoY and TTM comparisons")
+    if len(q) < 5:
+        raise ValueError("at least 5 quarterly EPS and revenue observations are required for YoY comparison")
     if q["period"].duplicated().any():
         raise ValueError("quarterly fiscal periods must be unique")
     if not q["eps"].map(_finite).all() or not q["revenue"].map(_finite).all():
@@ -105,13 +105,25 @@ def evaluate_eps_growth(
     eps_accelerating = _acceleration(eps_yoy)
     sales_accelerating = _acceleration(sales_yoy)
 
-    # TTM sums compare the latest four reported quarters with the preceding four.
-    eps_ttm_now = float(q["eps"].iloc[-4:].sum())
-    eps_ttm_prior = float(q["eps"].iloc[-8:-4].sum())
-    revenue_ttm_now = float(q["revenue"].iloc[-4:].sum())
-    revenue_ttm_prior = float(q["revenue"].iloc[-8:-4].sum())
-    annual_eps_growth = _growth(eps_ttm_now, eps_ttm_prior)
-    annual_revenue_growth = _growth(revenue_ttm_now, revenue_ttm_prior)
+    # Use Yahoo's separately reported annual statements. Yahoo commonly
+    # exposes fewer quarterly periods than the one-to-two-year comparison
+    # window described in the source, so do not fabricate TTM annual data.
+    annual_data = quarterly_data.attrs.get("annual_data")
+    if not isinstance(annual_data, pd.DataFrame):
+        raise ValueError("Yahoo annual EPS and revenue statements are unavailable")
+    annual = annual_data.copy()
+    if not {"period", "eps", "revenue"}.issubset(annual.columns):
+        raise ValueError("annual fundamentals must contain period, EPS and revenue")
+    annual["period"] = pd.to_datetime(annual["period"], errors="coerce", utc=True).dt.tz_convert(None)
+    annual["eps"] = pd.to_numeric(annual["eps"], errors="coerce")
+    annual["revenue"] = pd.to_numeric(annual["revenue"], errors="coerce")
+    annual = annual.dropna(subset=["period", "eps", "revenue"]).sort_values("period").reset_index(drop=True)
+    if len(annual) < 2:
+        raise ValueError("at least 2 annual EPS and revenue observations are required")
+    if annual["period"].duplicated().any():
+        raise ValueError("annual fiscal periods must be unique")
+    annual_eps_growth = _growth(float(annual["eps"].iloc[-1]), float(annual["eps"].iloc[-2]))
+    annual_revenue_growth = _growth(float(annual["revenue"].iloc[-1]), float(annual["revenue"].iloc[-2]))
 
     margins: dict[str, float | None] = {}
     margin_expansion: dict[str, bool | None] = {}
@@ -150,8 +162,8 @@ def evaluate_eps_growth(
     conditions = {
         "quarterly_eps_yoy_growth_meets_threshold": bool(eps_growth is not None and eps_growth >= float(min_eps_yoy_growth_pct) and eps_positive),
         "quarterly_revenue_yoy_growth_supports_eps": bool(sales_supported),
-        "annual_ttm_eps_growth_positive": bool(annual_eps_positive),
-        "annual_ttm_revenue_growth_positive": bool(annual_revenue_growth is not None and annual_revenue_growth > 0),
+        "annual_eps_growth_positive": bool(annual_eps_positive),
+        "annual_revenue_growth_positive": bool(annual_revenue_growth is not None and annual_revenue_growth > 0),
         "eps_growth_accelerating": eps_accelerating,
         "revenue_growth_accelerating": sales_accelerating,
         "gross_margin_expanding": margin_expansion["gross_margin"],
@@ -164,8 +176,8 @@ def evaluate_eps_growth(
             False if eps_accelerating is not None and sales_accelerating is not None else None
         ),
     }
-    required_count = 4
-    required_passed = sum(conditions[key] is True for key in list(conditions)[:4])
+    required_count = 3
+    required_passed = sum(conditions[key] is True for key in ("quarterly_eps_yoy_growth_meets_threshold", "quarterly_revenue_yoy_growth_supports_eps", "annual_eps_growth_positive"))
     return {
         "stage": "MINERVINI_FUNDAMENTALS",
         "available": True,
@@ -180,8 +192,8 @@ def evaluate_eps_growth(
             "latest_report_age_days": age,
             "eps_yoy_growth_pct": eps_growth,
             "revenue_yoy_growth_pct": sales_growth,
-            "annual_ttm_eps_growth_pct": annual_eps_growth,
-            "annual_ttm_revenue_growth_pct": annual_revenue_growth,
+            "annual_eps_growth_pct": annual_eps_growth,
+            "annual_revenue_growth_pct": annual_revenue_growth,
             "eps_growth_accelerating": eps_accelerating,
             "revenue_growth_accelerating": sales_accelerating,
             **margins,
