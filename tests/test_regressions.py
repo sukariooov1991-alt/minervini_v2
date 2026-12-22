@@ -613,7 +613,7 @@ class PipelineSetupConfirmationTests(unittest.TestCase):
             }),
             patch("minervini_v2.analysis.pipeline.check_trend_template", return_value=trend_template),
             patch("minervini_v2.analysis.pipeline.fetch_yahoo_quarterly_fundamentals", return_value=pd.DataFrame()),
-            patch("minervini_v2.analysis.pipeline.evaluate_fundamentals", return_value={
+            patch("minervini_v2.analysis.pipeline.evaluate_eps_growth", return_value={
                 "available": True, "passed": True, "score": 100,
                 "conditions": {"eps": True, "sales": True}, "metrics": {},
             }),
