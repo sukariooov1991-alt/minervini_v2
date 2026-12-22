@@ -1978,8 +1978,8 @@
         });
         if (fundamentals.eps_yoy_growth_pct != null) fundamentalsDetails.push(`نمو EPS الفصلي سنوياً: ${Number(fundamentals.eps_yoy_growth_pct).toFixed(1)}%`);
         if (fundamentals.revenue_yoy_growth_pct != null) fundamentalsDetails.push(`نمو المبيعات/الإيرادات الفصلي: ${Number(fundamentals.revenue_yoy_growth_pct).toFixed(1)}%`);
-        if (fundamentals.annual_ttm_eps_growth_pct != null) fundamentalsDetails.push(`نمو EPS السنوي (TTM): ${Number(fundamentals.annual_ttm_eps_growth_pct).toFixed(1)}%`);
-        if (fundamentals.annual_ttm_revenue_growth_pct != null) fundamentalsDetails.push(`نمو الإيرادات السنوي (TTM): ${Number(fundamentals.annual_ttm_revenue_growth_pct).toFixed(1)}%`);
+        if (fundamentals.annual_eps_growth_pct != null) fundamentalsDetails.push(`نمو EPS السنوي (TTM): ${Number(fundamentals.annual_eps_growth_pct).toFixed(1)}%`);
+        if (fundamentals.annual_revenue_growth_pct != null) fundamentalsDetails.push(`نمو الإيرادات السنوي (TTM): ${Number(fundamentals.annual_revenue_growth_pct).toFixed(1)}%`);
         for (const [key, label] of [["gross_margin", "هامش الربح الإجمالي"], ["operating_margin", "هامش الربح التشغيلي"], ["net_margin", "هامش صافي الربح"]]) {
           if (fundamentals[key] != null) fundamentalsDetails.push(`${label}: ${Number(fundamentals[key]).toFixed(1)}%`);
         }
