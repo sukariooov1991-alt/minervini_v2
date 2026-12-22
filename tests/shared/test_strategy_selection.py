@@ -97,7 +97,7 @@ class IndependentStrategyPipelineTests(unittest.TestCase):
             scanner._dismissed_symbols.add("TEST")
             scanner.live_monitors["TEST"] = old_monitor
             scanner.longbridge.register_monitor("TEST", old_monitor)
-            scanner.longbridge._subscribed_symbols.add("TEST")
+            scanner.longbridge._subscribed_symbols.add(scanner.longbridge.normalize_symbol("TEST"))
 
             def evaluate(symbol, frame):
                 scanner.results[symbol] = {
