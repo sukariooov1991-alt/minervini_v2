@@ -1976,7 +1976,13 @@
         Object.entries(item.fundamentals_conditions || {}).forEach(([key, passed]) => {
           fundamentalsDetails.push(`${translateDiagnosticText(key)}: ${passed === true ? "اجتاز" : passed === false ? "لم يجتز" : "غير متاح"}`);
         });
-        if (fundamentals.eps_yoy_growth_pct != null) fundamentalsDetails.push(`نمو EPS سنوياً: ${Number(fundamentals.eps_yoy_growth_pct).toFixed(1)}%`);
+        if (fundamentals.eps_yoy_growth_pct != null) fundamentalsDetails.push(`نمو EPS الفصلي سنوياً: ${Number(fundamentals.eps_yoy_growth_pct).toFixed(1)}%`);
+        if (fundamentals.revenue_yoy_growth_pct != null) fundamentalsDetails.push(`نمو المبيعات/الإيرادات الفصلي: ${Number(fundamentals.revenue_yoy_growth_pct).toFixed(1)}%`);
+        if (fundamentals.annual_ttm_eps_growth_pct != null) fundamentalsDetails.push(`نمو EPS السنوي (TTM): ${Number(fundamentals.annual_ttm_eps_growth_pct).toFixed(1)}%`);
+        if (fundamentals.annual_ttm_revenue_growth_pct != null) fundamentalsDetails.push(`نمو الإيرادات السنوي (TTM): ${Number(fundamentals.annual_ttm_revenue_growth_pct).toFixed(1)}%`);
+        for (const [key, label] of [["gross_margin", "هامش الربح الإجمالي"], ["operating_margin", "هامش الربح التشغيلي"], ["net_margin", "هامش صافي الربح"]]) {
+          if (fundamentals[key] != null) fundamentalsDetails.push(`${label}: ${Number(fundamentals[key]).toFixed(1)}%`);
+        }
         if (fundamentals.latest_report_date) fundamentalsDetails.push(`تاريخ آخر تقرير: ${fundamentals.latest_report_date}`);
         if (fundamentals.latest_report_age_days != null) fundamentalsDetails.push(`عمر التقرير: ${fundamentals.latest_report_age_days} يوم`);
         setDetails(refs.fundamentalsDetails, fundamentalsDetails);
