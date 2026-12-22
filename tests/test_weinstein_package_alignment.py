@@ -83,7 +83,7 @@ class WeinsteinPackageAlignmentTests(unittest.TestCase):
         result = analyze_weinstein_stages(daily, market_session="CLOSED")
         self.assertIn("score_margin_diagnostic_only", result)
         self.assertFalse(result["scores_are_probabilities"])
-        self.assertEqual(result["qualification_role"], "qualification_gate")
+        self.assertEqual(result["qualification_role"], "strategy_diagnosis")
 
 
     def test_stage4_uses_confirmed_weekly_swing_highs_and_lows(self):
