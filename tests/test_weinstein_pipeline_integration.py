@@ -22,13 +22,6 @@ class WeinsteinPipelineIntegrationTests(unittest.TestCase):
             },
             index=dates,
         )
-        trend_template = {
-            "passed": False,
-            "score": 3,
-            "total_criteria": 7,
-            "status": "TREND_TEMPLATE_FAILED",
-            "criteria": {},
-        }
         weinstein = {
             "stage": "STAGE_3",
             "label": "Stage 3 — التوزيع",
@@ -38,7 +31,7 @@ class WeinsteinPipelineIntegrationTests(unittest.TestCase):
             "stage_results": {"STAGE_3": {"is_stage": True, "score": 70}},
         }
         with (
-            patch("minervini_v2.analysis.pipeline.check_trend_template", return_value=trend_template) as trend_template,
+            patch("minervini_v2.analysis.pipeline.check_trend_template", side_effect=AssertionError("Minervini must not run in Weinstein mode")),
             patch("minervini_v2.analysis.pipeline.analyze_weinstein_stages", return_value=weinstein),
             patch("minervini_v2.analysis.pipeline.analyze_vcp", return_value={"is_vcp": False}) as vcp,
             patch(
