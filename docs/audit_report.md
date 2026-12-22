@@ -60,4 +60,11 @@ Minervini V2 is the authoritative base for its existing Trend Template, VCP, Pul
 
 ## Verification status
 
-CI results are recorded after the reorganization pull request runs. A successful compile/lint/unit-test run does not prove live Yahoo authentication, Longbridge entitlements, WebSocket delivery in production, or historical backtest performance.
+GitHub Actions completed successfully on the reorganization branch:
+
+- Python compilation: passed.
+- Ruff static checks: passed.
+- Dashboard JavaScript syntax check: passed.
+- Regression suite: **129 tests passed**.
+
+The CI run validates the checked-in code and regression tests. It does not prove live Yahoo authentication, Longbridge account entitlements, WebSocket delivery in a production session, or historical backtest performance. No live external smoke test or backtest is claimed.
