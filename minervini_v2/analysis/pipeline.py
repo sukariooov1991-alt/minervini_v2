@@ -138,6 +138,16 @@ def evaluate_stock(
         )
         result["reason"] = weinstein.get("reason") or weinstein.get("label")
         result["diagnostic_only"] = not bool(weinstein.get("is_confirmed"))
+        result["vcp"] = {
+            "is_vcp": False, "pattern_state": "NOT_REACHED", "evaluated": False,
+            "qualification_role": "not_applicable", "conditions": {},
+            "reason": "VCP is not part of the selected Weinstein strategy.",
+        }
+        result["pullback"] = {
+            "pullback_active": False, "resume_signal": False, "evaluated": False,
+            "status": "NOT_REACHED", "qualification_role": "not_applicable",
+            "reason": "Pullback is not part of the selected Weinstein strategy.",
+        }
         try:
             result["market_filter"] = dict(market_context_override) if market_context_override is not None else check_market_regime(index_df, breadth_pct=breadth_pct)
         except Exception as exc:
