@@ -229,7 +229,6 @@ def check_market_regime(
             "sma200_rising_22d": sma200_rising,
             "distribution_days_within_bullish_limit": distribution_days <= 2,
             "index_data_fresh": not data_stale,
-            "index_data_fresh": not data_stale,
         },
         "reasons": reasons,
     })

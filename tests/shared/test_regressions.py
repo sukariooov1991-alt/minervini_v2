@@ -613,7 +613,7 @@ class PipelineSetupConfirmationTests(unittest.TestCase):
             patch("minervini_v2.analysis.pipeline.fetch_yahoo_quarterly_fundamentals", return_value=pd.DataFrame()),
             patch("minervini_v2.analysis.pipeline.evaluate_eps_growth", return_value={
                 "available": True, "passed": True, "score": 100,
-                "conditions": {"eps": True, "sales": True}, "metrics": {},
+                "conditions": {"quarterly_eps_yoy_growth_meets_threshold": True}, "metrics": {},
             }),
             patch("minervini_v2.analysis.pipeline.analyze_vcp", return_value={"is_vcp": True, "pattern_state": "VCP_BREAKOUT"}),
             patch("minervini_v2.analysis.pipeline.detect_pullback", return_value=SimpleNamespace(to_dict=lambda: {"pullback_active": False, "resume_signal": False})),
