@@ -40,7 +40,6 @@ class WeinsteinPipelineIntegrationTests(unittest.TestCase):
         with (
             patch("minervini_v2.analysis.pipeline.check_trend_template", return_value=trend_template) as trend_template,
             patch("minervini_v2.analysis.pipeline.analyze_weinstein_stages", return_value=weinstein),
-            patch("minervini_v2.analysis.pipeline.analyze_institutional_accumulation", return_value={"qualification_role": "diagnostic_only"}),
             patch("minervini_v2.analysis.pipeline.analyze_vcp", return_value={"is_vcp": False}) as vcp,
             patch(
                 "minervini_v2.analysis.pipeline.detect_pullback",
@@ -50,14 +49,12 @@ class WeinsteinPipelineIntegrationTests(unittest.TestCase):
             ) as pb,
             patch("minervini_v2.analysis.pipeline.check_market_regime", return_value={"market_favorable": None}),
         ):
-            result = evaluate_stock("TEST", frame, index_df=None, market_session="CLOSED")
+            result = evaluate_stock("TEST", frame, index_df=None, market_session="CLOSED", strategy="WEINSTEIN")
 
-        self.assertEqual(result["stage"], "WEINSTEIN_NOT_STAGE2")
+        self.assertEqual(result["stage"], "WEINSTEIN_STAGE_3")
         self.assertEqual(result["weinstein"]["stage"], "STAGE_3")
-        self.assertFalse(result["weinstein_gate_passed"])
-        self.assertEqual(result["trend_template"]["status"], "SKIPPED_WEINSTEIN_GATE")
-        self.assertEqual(result["fundamentals"]["status"], "NOT_REACHED")
-        trend_template.assert_not_called()
+        self.assertIsNone(result["trend_template"])
+        self.assertIsNone(result.get("fundamentals"))
         vcp.assert_not_called()
         pb.assert_not_called()
         self.assertEqual(result["vcp"]["pattern_state"], "NOT_REACHED")
@@ -96,7 +93,6 @@ class WeinsteinPipelineIntegrationTests(unittest.TestCase):
         with (
             patch("minervini_v2.analysis.pipeline.analyze_weinstein_stages", return_value=weinstein),
             patch("minervini_v2.analysis.pipeline.check_trend_template", return_value=trend_template),
-            patch("minervini_v2.analysis.pipeline.analyze_institutional_accumulation", return_value={}),
             patch("minervini_v2.analysis.pipeline.evaluate_fundamentals", return_value={
                 "available": True, "passed": True, "conditions": {}, "metrics": {}, "status": "PASSED"
             }),
