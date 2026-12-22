@@ -213,7 +213,9 @@ def get_cached_yahoo_quarterly_fundamentals(symbol: str) -> pd.DataFrame | None:
 def _statement_row(statement: pd.DataFrame, aliases: tuple[str, ...]) -> pd.Series | None:
     # yfinance returns compact keys such as TotalRevenue by default, while
     # pretty statements use "Total Revenue". Normalize both forms identically.
-    normalize = lambda value: "".join(char for char in str(value).casefold() if char.isalnum())
+    def normalize(value: object) -> str:
+        return "".join(char for char in str(value).casefold() if char.isalnum())
+
     rows = {normalize(label): label for label in statement.index}
     label = next((rows[normalize(name)] for name in aliases if normalize(name) in rows), None)
     if label is None:
