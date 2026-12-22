@@ -84,6 +84,10 @@ def _card_status_label(
         return "جاهز — اشتراك Longbridge غير نشط"
     if is_ready:
         return "جاهز للمراقبة — دون سعر حي"
+    if stage.startswith("WEINSTEIN_STAGE_"):
+        return f"تشخيص Weinstein: {stage.replace('WEINSTEIN_', '').replace('_', ' ')}"
+    if stage == "WEINSTEIN_UNAVAILABLE":
+        return "بيانات Weinstein غير متاحة"
     if stage == "WEINSTEIN_NOT_STAGE2":
         if weinstein_stage in {"STAGE_1", "STAGE_3", "STAGE_4"}:
             return f"تشخيص Weinstein: {weinstein_stage.replace('_', ' ')} — لا ينتقل إلى Trend Template"
@@ -392,7 +396,7 @@ class _WaitingCandidateMonitor:
                     )
             self.confirmed_setup = refreshed_setup
             daily_trend = daily_result.get("trend_template")
-            daily_gate_passed = bool(daily_result.get("weinstein_gate_passed"))
+            daily_gate_passed = self.strategy == "MINERVINI" or bool(daily_result.get("weinstein_gate_passed"))
             if daily_trend is None and daily_gate_passed:
                 daily_trend = check_trend_template(self.base_df)
             self.weinstein_gate_passed = daily_gate_passed
