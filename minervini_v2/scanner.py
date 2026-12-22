@@ -759,6 +759,7 @@ class MinerviniScanner:
     def __init__(self, index_symbol: str = "^GSPC", breadth_pct: Optional[float] = None):
         self.index_symbol = index_symbol
         self.strategy = "MINERVINI"
+        self._strategy_lock = threading.RLock()
         self.breadth_pct = breadth_pct
         self._explicit_breadth_pct = breadth_pct is not None
         self._explicit_breadth_value = breadth_pct
@@ -789,23 +790,24 @@ class MinerviniScanner:
         )
     def set_strategy(self, strategy: str) -> list[Dict[str, Any]]:
         """Switch the active strategy and recompute every visible symbol from source candles."""
-        selected = str(strategy or "").strip().upper()
-        if selected not in {"MINERVINI", "WEINSTEIN"}:
-            raise ValueError("strategy must be MINERVINI or WEINSTEIN")
-        if selected == self.strategy:
+        with self._strategy_lock:
+            selected = str(strategy or "").strip().upper()
+            if selected not in {"MINERVINI", "WEINSTEIN"}:
+                raise ValueError("strategy must be MINERVINI or WEINSTEIN")
+            if selected == self.strategy:
+                return self.to_ui_cards(include_waiting=True)
+            self.strategy = selected
+            frames = dict(self._stock_data)
+            self.results.clear()
+            self._saved_cards.clear()
+            for symbol, frame in frames.items():
+                self._evaluate_loaded_symbol(symbol, frame)
+                monitor = self.live_monitors.get(symbol)
+                if isinstance(monitor, _WaitingCandidateMonitor):
+                    replacement = _WaitingCandidateMonitor(self, symbol, frame)
+                    self.live_monitors[symbol] = replacement
+                    self.longbridge.register_monitor(symbol, replacement)
             return self.to_ui_cards(include_waiting=True)
-        self.strategy = selected
-        frames = dict(self._stock_data)
-        self.results.clear()
-        self._saved_cards.clear()
-        for symbol, frame in frames.items():
-            self._evaluate_loaded_symbol(symbol, frame)
-            monitor = self.live_monitors.get(symbol)
-            if isinstance(monitor, _WaitingCandidateMonitor):
-                replacement = _WaitingCandidateMonitor(self, symbol, frame)
-                self.live_monitors[symbol] = replacement
-                self.longbridge.register_monitor(symbol, replacement)
-        return self.to_ui_cards(include_waiting=True)
 
     @staticmethod
     def _canonical_symbol(symbol: str) -> str:
@@ -935,6 +937,13 @@ class MinerviniScanner:
             self._card_order.remove(canonical)
 
     def _evaluate_loaded_symbol(self, symbol: str, stock_df: pd.DataFrame) -> Dict[str, Any]:
+        lock = getattr(self, "_strategy_lock", None)
+        if lock is None:
+            return self._evaluate_loaded_symbol_locked(symbol, stock_df)
+        with lock:
+            return self._evaluate_loaded_symbol_locked(symbol, stock_df)
+
+    def _evaluate_loaded_symbol_locked(self, symbol: str, stock_df: pd.DataFrame) -> Dict[str, Any]:
         canonical = self._canonical_symbol(symbol)
         self._stock_data[canonical] = stock_df
         started_at = time.perf_counter()
