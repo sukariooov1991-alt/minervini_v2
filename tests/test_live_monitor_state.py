@@ -33,12 +33,13 @@ class ConfirmedSetupPersistenceTests(unittest.TestCase):
         self.assertEqual(result["stage"], "READY_FOR_LIVE_MONITORING")
         self.assertTrue(result["fundamentals_gate_passed"])
 
-    def test_live_monitor_does_not_fallback_to_trend_template_without_stage2(self):
+    def test_weinstein_monitor_does_not_run_minervini_trend_template(self):
         scanner = SimpleNamespace(
+            strategy="WEINSTEIN",
             results={
                 "TEST": {
-                    "stage": "WEINSTEIN_NOT_STAGE2",
-                    "weinstein_gate_passed": False,
+                    "strategy": "WEINSTEIN",
+                    "stage": "WEINSTEIN_STAGE_3",
                     "trend_template": None,
                 }
             }
@@ -60,7 +61,7 @@ class ConfirmedSetupPersistenceTests(unittest.TestCase):
             monitor = _WaitingCandidateMonitor(scanner, "TEST", frame)
 
         trend_check.assert_not_called()
-        self.assertEqual(monitor.trend_template["status"], "SKIPPED_WEINSTEIN_GATE")
+        self.assertEqual(monitor.trend_template["status"], "NOT_APPLICABLE_WEINSTEIN_STRATEGY")
 
     def test_daily_refresh_does_not_erase_confirmed_setup_on_temporary_fundamentals_outage(self):
         monitor = object.__new__(_WaitingCandidateMonitor)
@@ -70,7 +71,8 @@ class ConfirmedSetupPersistenceTests(unittest.TestCase):
              "close": [10.0, 10.0], "volume": [100.0, 100.0]},
             index=pd.bdate_range("2026-01-02", periods=2),
         )
-        monitor.scanner = SimpleNamespace(index_df=pd.DataFrame(), breadth_pct=None)
+        monitor.scanner = SimpleNamespace(index_df=pd.DataFrame(), breadth_pct=None, market_status={}, strategy="MINERVINI")
+        monitor.strategy = "MINERVINI"
         monitor.quarterly_fundamentals = None
         monitor.confirmed_setup = dict(self.confirmed)
         with patch(
@@ -93,10 +95,12 @@ class ConfirmedSetupPersistenceTests(unittest.TestCase):
              "close": [10.0, 10.0], "volume": [100.0, 100.0]},
             index=pd.bdate_range("2026-01-02", periods=2),
         )
-        monitor.scanner = SimpleNamespace(index_df=pd.DataFrame(), breadth_pct=None)
+        monitor.scanner = SimpleNamespace(index_df=pd.DataFrame(), breadth_pct=None, market_status={}, strategy="MINERVINI")
+        monitor.strategy = "MINERVINI"
         monitor.quarterly_fundamentals = pd.DataFrame()
         monitor.confirmed_setup = dict(self.confirmed)
         monitor.data_quality = {}
+        monitor.strategy = "MINERVINI"
         monitor.weinstein_gate_passed = True
         monitor.trend_template = {"passed": True, "score": 7}
         with patch(
@@ -112,8 +116,8 @@ class ConfirmedSetupPersistenceTests(unittest.TestCase):
         self.assertEqual(monitor.confirmed_setup["setup_path"], "PULLBACK_PATH")
         self.assertEqual(monitor.confirmed_setup["entry_preview"]["pivot_price"], 50.0)
 
-    def test_weinstein_gate_failure_does_not_retain_an_old_setup(self):
-        result = {"stage": "WEINSTEIN_NOT_STAGE2"}
+    def test_weinstein_strategy_does_not_retain_a_minervini_setup(self):
+        result = {"strategy": "WEINSTEIN", "stage": "WEINSTEIN_STAGE_3"}
         self.assertFalse(
             _restore_confirmed_setup_for_monitoring(result, self.confirmed, "REGULAR")
         )
@@ -136,7 +140,8 @@ class ConfirmedSetupPersistenceTests(unittest.TestCase):
             index=dates,
         )
         scanner = SimpleNamespace(
-            results={"TEST": {"stage": "WEINSTEIN_NOT_STAGE2", "weinstein_gate_passed": False}},
+            strategy="MINERVINI",
+            results={"TEST": {"strategy": "MINERVINI", "stage": "WAITING"}},
             index_df=None,
             breadth_pct=None,
             market_status={},
@@ -173,8 +178,8 @@ class ConfirmedSetupPersistenceTests(unittest.TestCase):
             patch(
                 "minervini_v2.scanner.evaluate_stock",
                 return_value={
-                    "stage": "WEINSTEIN_NOT_STAGE2",
-                    "weinstein_gate_passed": False,
+                    "strategy": "MINERVINI",
+                    "stage": "WAITING",
                     "trend_template": live_template,
                 },
             ) as evaluate,
