@@ -853,6 +853,7 @@ def create_handler(state: ScannerAppState) -> Callable[..., SimpleHTTPRequestHan
                 return
             path = self.path.split("?", 1)[0]
             if path == "/api/strategy":
+                payload = {}
                 try:
                     payload = _read_json_payload(self)
                     if payload is None:
@@ -884,6 +885,12 @@ def create_handler(state: ScannerAppState) -> Callable[..., SimpleHTTPRequestHan
                     if len(symbol) > 24 or any(ch.isspace() for ch in symbol):
                         self._send_json({"error": "رمز السهم غير صالح."}, status=400)
                         return
+                    requested_strategy = str(payload.get("strategy") or state.scanner.strategy).strip().upper()
+                    if requested_strategy not in {"MINERVINI", "WEINSTEIN"}:
+                        self._send_json({"error": "الاستراتيجية غير صالحة."}, status=400)
+                        return
+                    if requested_strategy != state.scanner.strategy:
+                        state.scanner.set_strategy(requested_strategy)
                     canonical = state.scanner._canonical_symbol(symbol)
                     service_generation = state.begin_symbol_analysis(canonical)
                     result = state.scanner.scan_symbol(canonical)
