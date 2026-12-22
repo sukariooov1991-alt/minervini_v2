@@ -17,7 +17,7 @@ class MinerviniFundamentalsTests(unittest.TestCase):
             "operating_cash_flow": [12, 12, 13, 13, 14, 15, 16, 17, 19, 21, 24, 28],
         })
         self.data.attrs["annual_data"] = pd.DataFrame({
-            "period": pd.to_datetime(["2025-12-31", "2026-12-31", "2027-12-31"]),
+            "period": pd.to_datetime(["2024-12-31", "2025-12-31", "2026-12-31"]),
             "eps": [2.0, 3.0, 4.5],
             "revenue": [400, 500, 650],
         })
@@ -44,7 +44,11 @@ class MinerviniFundamentalsTests(unittest.TestCase):
 
     def test_annual_eps_growth_is_required(self):
         data = self.data.copy()
-        data.attrs["annual_data"] = pd.DataFrame({\n            "period": pd.to_datetime(["2025-12-31", "2026-12-31"]),\n            "eps": [3.0, 2.0],\n            "revenue": [400, 500],\n        })
+        data.attrs["annual_data"] = pd.DataFrame({
+            "period": pd.to_datetime(["2025-12-31", "2026-12-31"]),
+            "eps": [3.0, 2.0],
+            "revenue": [400, 500],
+        })
         result = evaluate_eps_growth(data, as_of_date="2027-06-30")
         self.assertFalse(result["passed"])
         self.assertFalse(result["conditions"]["annual_eps_growth_positive"])
@@ -64,8 +68,8 @@ class MinerviniFundamentalsTests(unittest.TestCase):
             evaluate_eps_growth(self.data, as_of_date="2028-01-01")
 
     def test_insufficient_history_does_not_fake_annual_comparisons(self):
-        with self.assertRaisesRegex(ValueError, "8 quarterly"):
-            evaluate_eps_growth(self.data.tail(5), as_of_date="2027-06-30")
+        with self.assertRaisesRegex(ValueError, "5 quarterly"):
+            evaluate_eps_growth(self.data.tail(4), as_of_date="2027-06-30")
 
 
 if __name__ == "__main__":
