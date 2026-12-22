@@ -1,9 +1,8 @@
-"""SEPA quarterly growth gate with supporting reported-financial diagnostics.
+"""Reported quarterly EPS growth qualification and optional financial diagnostics.
 
-Only the latest-quarter EPS and revenue growth checks affect qualification.
-Rolling two-quarter growth, estimate revisions, TTM/three-year growth,
-margins and earnings surprises are diagnostic metrics.
-Thresholds are configurable screening defaults, not universal numeric rules.
+The dedicated Minervini strategy gate uses evaluate_eps_growth (EPS only).
+evaluate_fundamentals remains available for legacy research that requires both
+EPS and revenue growth. Thresholds are screening defaults, not universal rules.
 """
 from __future__ import annotations
 
