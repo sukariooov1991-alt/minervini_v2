@@ -580,11 +580,19 @@ class ScannerAppState:
                 result_snapshot = dict(source_result)
                 frame_snapshot = source_frame.copy() if source_frame is not None else None
 
-            if gemini_is_configured() and frame_snapshot is not None:
+            if (
+                gemini_is_configured()
+                and frame_snapshot is not None
+                and result_snapshot.get("strategy", "MINERVINI") == "MINERVINI"
+            ):
                 audit = audit_symbol(symbol, frame_snapshot, result_snapshot)
             else:
                 audit = {
-                    "status": "NOT_CONFIGURED" if not gemini_is_configured() else "NO_CANDLE_DATA",
+                    "status": (
+                        "NOT_APPLICABLE_WEINSTEIN"
+                        if result_snapshot.get("strategy") == "WEINSTEIN"
+                        else "NOT_CONFIGURED" if not gemini_is_configured() else "NO_CANDLE_DATA"
+                    ),
                     "summary": (
                         "Gemini API key is not configured."
                         if not gemini_is_configured()
@@ -618,8 +626,13 @@ class ScannerAppState:
 
             if (
                 telegram_is_configured()
-                and notification_snapshot.get("stage")
-                in {"WAITING", "READY_FOR_LIVE_MONITORING"}
+                and (
+                    notification_snapshot.get("stage") in {"WAITING", "READY_FOR_LIVE_MONITORING"}
+                    or (
+                        notification_snapshot.get("strategy") == "WEINSTEIN"
+                        and str(notification_snapshot.get("stage", "")).startswith("WEINSTEIN_")
+                    )
+                )
             ):
                 send_candidate_notification(symbol, notification_snapshot, audit)
 
