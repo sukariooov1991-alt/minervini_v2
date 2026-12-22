@@ -27,6 +27,13 @@ def _acceleration(values: list[float | None]) -> bool | None:
     return valid[-1] > valid[-2] > valid[-3]
 
 
+def _increasing(values: list[float | None]) -> bool | None:
+    valid = [value for value in values if value is not None and np.isfinite(value)]
+    if len(valid) < 3:
+        return None
+    return valid[-1] > valid[-2] > valid[-3]
+
+
 def _finite(value: Any) -> bool:
     try:
         return value is not None and np.isfinite(float(value))
@@ -159,6 +166,31 @@ def evaluate_eps_growth(
         and sales_supported
         and annual_eps_positive
     )
+    margin_acceleration: dict[str, bool | None] = {}
+    for source, label in (("gross_profit", "gross_margin"), ("operating_income", "operating_margin"), ("net_income", "net_margin")):
+        if source not in q:
+            margin_acceleration[label] = None
+            continue
+        margin_yoy = []
+        for index in range(4, len(q)):
+            current_revenue = float(q["revenue"].iloc[index])
+            prior_revenue = float(q["revenue"].iloc[index - 4])
+            current_profit = q[source].iloc[index]
+            prior_profit = q[source].iloc[index - 4]
+            if not _finite(current_profit) or not _finite(prior_profit) or current_revenue == 0 or prior_revenue == 0:
+                margin_yoy.append(None)
+            else:
+                current_margin = float(current_profit) / current_revenue * 100.0
+                prior_margin = float(prior_profit) / prior_revenue * 100.0
+                margin_yoy.append(current_margin - prior_margin)
+        margin_acceleration[label] = _increasing(margin_yoy)
+
+    code_33 = (
+        True if eps_accelerating is True and sales_accelerating is True
+        and any(value is True for value in margin_acceleration.values()) else
+        False if eps_accelerating is not None and sales_accelerating is not None
+        and any(value is not None for value in margin_acceleration.values()) else None
+    )
     conditions = {
         "quarterly_eps_yoy_growth_meets_threshold": bool(eps_growth is not None and eps_growth >= float(min_eps_yoy_growth_pct) and eps_positive),
         "quarterly_revenue_yoy_growth_supports_eps": bool(sales_supported),
@@ -170,11 +202,10 @@ def evaluate_eps_growth(
         "operating_margin_expanding": margin_expansion["operating_margin"],
         "net_margin_expanding": margin_expansion["net_margin"],
         "cash_flow_supports_net_income": cash_flow_quality,
-        "code_33_three_quarter_acceleration": (
-            True if eps_accelerating is True and sales_accelerating is True
-            and any(value is True for value in margin_expansion.values()) else
-            False if eps_accelerating is not None and sales_accelerating is not None else None
-        ),
+        "gross_margin_accelerating": margin_acceleration["gross_margin"],
+        "operating_margin_accelerating": margin_acceleration["operating_margin"],
+        "net_margin_accelerating": margin_acceleration["net_margin"],
+        "code_33_three_quarter_acceleration": code_33,
     }
     required_count = 3
     required_passed = sum(conditions[key] is True for key in ("quarterly_eps_yoy_growth_meets_threshold", "quarterly_revenue_yoy_growth_supports_eps", "annual_eps_growth_positive"))
