@@ -164,7 +164,6 @@ def evaluate_stock(
         time.perf_counter() - stage_started,
     )
     trend_template_passed = bool(trend_template.get("passed", False))
-    if not weinstein_stage2_passed:
     if not trend_template_passed:
         result["stage"] = "TREND_TEMPLATE_FAILED"
         result["reason"] = (
