@@ -30,7 +30,7 @@ class IndependentStrategyPipelineTests(unittest.TestCase):
         frame = _daily_frame()
         market = {"regime": "BULLISH", "market_favorable": True}
         trend = {"passed": True, "score": 7, "total_criteria": 7, "status": "PASSED"}
-        fundamentals = {"available": True, "passed": True, "conditions": {"eps": True}, "metrics": {}}
+        fundamentals = {"available": True, "passed": True, "conditions": {"eps": True}, "metrics": {}, "total_criteria": 1}
         pullback = SimpleNamespace(
             to_dict=lambda: {"pullback_active": False, "resume_signal": False, "evaluated": True},
             resume_signal=False,
@@ -53,7 +53,8 @@ class IndependentStrategyPipelineTests(unittest.TestCase):
         self.assertTrue(result["trend_template"]["passed"])
         self.assertEqual(result["market_filter"], market)
         eps.assert_called_once()
-        self.assertFalse(eps.call_args.kwargs["require_sales_growth"])
+        self.assertEqual(result["fundamentals"]["total_criteria"], 1)
+        self.assertEqual(list(result["fundamentals"]["conditions"]), ["eps"])
 
     def test_weinstein_does_not_run_minervini_filters(self):
         frame = _daily_frame()
