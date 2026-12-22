@@ -131,6 +131,7 @@ def _build_prompt(symbol: str, stock_df, scanner_result: dict) -> str:
         "symbol": symbol,
         "candles_oldest_to_newest": _bars_payload(stock_df),
         "scanner_result_to_audit": {
+            "strategy": scanner_result.get("strategy", "MINERVINI"),
             "stage": scanner_result.get("stage"),
             "setup_path": scanner_result.get("setup_path"),
             "weinstein": weinstein,
@@ -149,7 +150,7 @@ reliably reproduce a complex pattern from the available specification, mark
 that section UNABLE_TO_VERIFY rather than guessing.
 
 AUDIT SCOPE: independently review the seven-rule Minervini Trend Template, VCP, and Pullback.
-The Weinstein four-stage classification and SEPA fundamentals are supplied as upstream context only; do not treat Weinstein Trend Template as the Trend Template, and do not claim to independently verify quarterly financial data from daily OHLCV candles. The Trend Template is a separate seven-rule filter. Never add Relative Strength as an eighth rule.
+Weinstein is an independent alternative strategy, not an upstream gate for Minervini. In Minervini mode, reported quarterly EPS growth is the only fundamentals qualification condition; revenue and sales growth are not gates. Do not claim to independently verify reported EPS from daily OHLCV candles. The Trend Template is a separate seven-rule filter. Never add Relative Strength as an eighth rule.
 
 Apply the user's selected seven-rule Trend Template subset below. The original book lists an eighth relative-strength rule, intentionally excluded by the user; do not add it:
 1. latest close > SMA150 and > SMA200
@@ -327,7 +328,7 @@ def audit_symbol(symbol: str, stock_df, scanner_result: dict) -> dict:
         ]
         audit["not_independently_verified"] = [
             "Weinstein four-stage classification",
-            "SEPA quarterly fundamentals",
+            "Quarterly EPS growth (scanner-supplied reported data; not independently auditable from OHLCV)",
         ]
         audit["status"] = audit.get("status", "UNABLE_TO_VERIFY")
 

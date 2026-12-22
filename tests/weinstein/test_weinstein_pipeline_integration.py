@@ -44,7 +44,9 @@ class WeinsteinPipelineIntegrationTests(unittest.TestCase):
         ):
             result = evaluate_stock("TEST", frame, index_df=None, market_session="CLOSED", strategy="WEINSTEIN")
 
+        self.assertEqual(result["strategy"], "WEINSTEIN")
         self.assertEqual(result["stage"], "WEINSTEIN_STAGE_3")
+        self.assertNotIn("weinstein_gate_passed", result)
         self.assertEqual(result["weinstein"]["stage"], "STAGE_3")
         self.assertIsNone(result["trend_template"])
         self.assertIsNone(result.get("fundamentals"))

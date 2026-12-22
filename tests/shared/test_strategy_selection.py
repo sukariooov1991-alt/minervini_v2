@@ -6,7 +6,7 @@ import numpy as np
 import pandas as pd
 
 from minervini_v2.analysis.pipeline import evaluate_stock
-from minervini_v2.analysis.fundamentals import evaluate_eps_growth
+from minervini_v2.analysis.minervini.fundamentals import evaluate_eps_growth
 from minervini_v2.scanner import MinerviniScanner
 
 
@@ -87,17 +87,81 @@ class IndependentStrategyPipelineTests(unittest.TestCase):
         self.assertNotIn("fundamentals", result)
         self.assertEqual(result["market_filter"], market)
 
-    def test_switching_strategy_clears_previous_strategy_snapshots(self):
+    def test_switching_strategy_rebuilds_monitors_and_clears_previous_snapshots(self):
         scanner = MinerviniScanner()
+        old_monitor, new_monitor = object(), object()
         try:
             scanner._stock_data["TEST"] = _daily_frame()
             scanner.results["TEST"] = {"strategy": "MINERVINI", "stage": "WAITING"}
             scanner._saved_cards["TEST"] = {"strategy": "MINERVINI", "symbol": "TEST"}
-            with patch.object(scanner, "_evaluate_loaded_symbol") as evaluate:
+            scanner._dismissed_symbols.add("TEST")
+            scanner.live_monitors["TEST"] = old_monitor
+            scanner.longbridge.register_monitor("TEST", old_monitor)
+            scanner.longbridge._subscribed_symbols.add("TEST")
+
+            def evaluate(symbol, frame):
+                scanner.results[symbol] = {
+                    "symbol": symbol, "strategy": "WEINSTEIN", "stage": "WEINSTEIN_STAGE_3"
+                }
+
+            with (
+                patch.object(scanner, "_evaluate_loaded_symbol", side_effect=evaluate) as evaluate_mock,
+                patch("minervini_v2.scanner._WaitingCandidateMonitor", return_value=new_monitor),
+                patch.object(scanner.longbridge, "subscribe_many", return_value=[]),
+                patch.object(scanner, "to_ui_cards", return_value=[]),
+            ):
                 scanner.set_strategy("WEINSTEIN")
+
             self.assertEqual(scanner.strategy, "WEINSTEIN")
             self.assertEqual(scanner._saved_cards, {})
-            evaluate.assert_called_once_with("TEST", scanner._stock_data["TEST"])
+            self.assertEqual(scanner._dismissed_symbols, set())
+            evaluate_mock.assert_called_once_with("TEST", scanner._stock_data["TEST"])
+            self.assertIs(scanner.live_monitors["TEST"], new_monitor)
+            self.assertIs(scanner.longbridge._monitors["TEST"], new_monitor)
+            self.assertEqual(scanner.results["TEST"]["strategy"], "WEINSTEIN")
+            self.assertNotIn("weinstein_gate_passed", scanner.results["TEST"])
+            self.assertTrue(scanner.results["TEST"]["live_monitor_subscribed"])
+        finally:
+            scanner.close()
+
+    def test_strategy_switch_without_history_never_keeps_previous_strategy_result(self):
+        scanner = MinerviniScanner()
+        try:
+            scanner.results["TEST"] = {
+                "symbol": "TEST", "strategy": "MINERVINI",
+                "stage": "READY_FOR_LIVE_MONITORING", "setup_path": "VCP_PATH",
+            }
+            scanner._card_order.append("TEST")
+            with (
+                patch.object(scanner.longbridge, "subscribe_many", return_value=[]),
+                patch.object(scanner, "to_ui_cards", return_value=[]),
+            ):
+                scanner.set_strategy("WEINSTEIN")
+            result = scanner.results["TEST"]
+            self.assertEqual(result["strategy"], "WEINSTEIN")
+            self.assertEqual(result["stage"], "DATA_ERROR")
+            self.assertIsNone(result["setup_path"])
+            self.assertIsNone(result["weinstein"])
+            self.assertNotIn("weinstein_gate_passed", result)
+            self.assertEqual(type(scanner.live_monitors["TEST"]).__name__, "_QuoteOnlyMonitor")
+        finally:
+            scanner.close()
+
+    def test_live_callbacks_from_previous_strategy_cannot_overwrite_current_card(self):
+        scanner = MinerviniScanner()
+        try:
+            scanner.strategy = "WEINSTEIN"
+            scanner.results["TEST"] = {
+                "symbol": "TEST", "strategy": "WEINSTEIN", "stage": "WEINSTEIN_STAGE_3"
+            }
+            scanner._handle_live_alert("TEST", {
+                "strategy": "MINERVINI", "stage": "READY_FOR_LIVE_MONITORING",
+                "setup_path": "VCP_PATH",
+            })
+            scanner._handle_live_alert("TEST", SimpleNamespace(to_dict=lambda: {"last_price": 99.0}))
+            self.assertEqual(scanner.results["TEST"]["stage"], "WEINSTEIN_STAGE_3")
+            self.assertNotIn("setup_path", scanner.results["TEST"])
+            self.assertNotIn("latest_alert", scanner.results["TEST"])
         finally:
             scanner.close()
 

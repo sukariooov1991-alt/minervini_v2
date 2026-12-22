@@ -18,7 +18,7 @@ from minervini_v2.analysis import (
     calculate_entry_alert,
     check_trend_template,
 )
-from minervini_v2.analysis.entry_alerts import _merge_live_bar
+from minervini_v2.analysis.minervini.entry_alerts import _merge_live_bar
 from minervini_v2.data import (
     sync_symbol,
     LongbridgeLiveProvider,
@@ -289,9 +289,9 @@ class _WaitingCandidateMonitor:
         self.fundamentals_error = None
         initial_trend = initial_result.get("trend_template")
         self.strategy = str(initial_result.get("strategy") or getattr(scanner, "strategy", "MINERVINI")).upper()
-        self.weinstein_gate_passed = self.strategy == "MINERVINI" or bool(initial_result.get("weinstein_gate_passed"))
+        self.minervini_enabled = self.strategy == "MINERVINI"
         self.trend_template = dict(initial_trend) if initial_trend is not None else None
-        if self.trend_template is None and self.weinstein_gate_passed:
+        if self.trend_template is None and self.minervini_enabled:
             self.trend_template = check_trend_template(self.base_df)
         elif self.trend_template is None:
             self.trend_template = {
@@ -365,7 +365,7 @@ class _WaitingCandidateMonitor:
                 daily_trend = daily_result.get("trend_template") or {}
                 daily_fundamentals = daily_result.get("fundamentals") or {}
                 upstream_gates_passed = (
-                    (self.strategy == "MINERVINI" or daily_result.get("weinstein_gate_passed") is True)
+                    (self.strategy == "MINERVINI")
                     and daily_trend.get("passed") is True
                 )
                 previous_fundamentals = previous_setup.get("fundamentals") or {}
@@ -397,10 +397,10 @@ class _WaitingCandidateMonitor:
                     )
             self.confirmed_setup = refreshed_setup
             daily_trend = daily_result.get("trend_template")
-            daily_gate_passed = self.strategy == "MINERVINI" or bool(daily_result.get("weinstein_gate_passed"))
+            minervini_enabled = self.strategy == "MINERVINI"
             if daily_trend is None and daily_gate_passed:
                 daily_trend = check_trend_template(self.base_df)
-            self.weinstein_gate_passed = daily_gate_passed
+            self.minervini_enabled = minervini_enabled
             self.trend_template = dict(daily_trend) if daily_trend is not None else None
             self.data_quality = _data_quality_from_frame(self.base_df)
             logger.info(
@@ -544,13 +544,13 @@ class _WaitingCandidateMonitor:
             trend_template_low = float(price)
             include_current_range = False
         # Do not run Minervini's daily Trend Template outside Weinstein
-        # Stage 2. Its live recalculation is conditional on the same first gate
+        # in Minervini mode, independent of Weinstein
         # used by the historical pipeline.
         # The monitor owns the latest completed-daily gate state. A daily
-        # refresh can advance Weinstein Stage 2 before the previous scanner
-        # snapshot is replaced; rereading that stale snapshot here would
-        # overwrite the refreshed gate and keep Trend Template disabled.
-        if self.weinstein_gate_passed:
+        # refresh can refresh Minervini qualification before the previous scanner
+        # snapshot is replaced; reusing a stale cross-strategy snapshot here would
+        # overwrite the refreshed gate and keep Minervini recalculation disabled.
+        if self.minervini_enabled:
             try:
                 self.trend_template = check_trend_template(
                     trend_template_history,
@@ -790,24 +790,93 @@ class MinerviniScanner:
             max_workers=2, thread_name_prefix="quarterly-fundamentals-refresh"
         )
     def set_strategy(self, strategy: str) -> list[Dict[str, Any]]:
-        """Switch the active strategy and recompute every visible symbol from source candles."""
+        """Switch strategy, discard cross-strategy state, and rebuild every live monitor."""
         with self._strategy_lock:
             selected = str(strategy or "").strip().upper()
             if selected not in {"MINERVINI", "WEINSTEIN"}:
                 raise ValueError("strategy must be MINERVINI or WEINSTEIN")
             if selected == self.strategy:
                 return self.to_ui_cards(include_waiting=True)
-            self.strategy = selected
+
+            symbols = list(dict.fromkeys([
+                *self._card_order,
+                *self.results.keys(),
+                *self._saved_cards.keys(),
+                *self.live_monitors.keys(),
+                *self._stock_data.keys(),
+            ]))
             frames = dict(self._stock_data)
+            self.strategy = selected
             self.results.clear()
             self._saved_cards.clear()
-            for symbol, frame in frames.items():
-                self._evaluate_loaded_symbol(symbol, frame)
-                monitor = self.live_monitors.get(symbol)
-                if isinstance(monitor, _WaitingCandidateMonitor):
-                    replacement = _WaitingCandidateMonitor(self, symbol, frame)
-                    self.live_monitors[symbol] = replacement
-                    self.longbridge.register_monitor(symbol, replacement)
+            self._dismissed_symbols.clear()
+
+            for symbol in symbols:
+                frame = frames.get(symbol)
+                if isinstance(frame, pd.DataFrame) and not frame.empty:
+                    self._evaluate_loaded_symbol(symbol, frame)
+                    result = self.results.get(symbol) or {}
+                    if result.get("stage") in {"DATA_ERROR", "ANALYSIS_ERROR"}:
+                        monitor = _QuoteOnlyMonitor(symbol)
+                    else:
+                        try:
+                            monitor = _WaitingCandidateMonitor(self, symbol, frame)
+                        except Exception as exc:
+                            logger.exception(
+                                "STRATEGY_SWITCH_MONITOR_REBUILD_FAILED | symbol=%s | strategy=%s",
+                                symbol, selected,
+                            )
+                            monitor = _QuoteOnlyMonitor(symbol)
+                            result["live_monitor_error"] = str(exc)
+                else:
+                    result = {
+                        "symbol": symbol,
+                        "strategy": selected,
+                        "stage": "DATA_ERROR",
+                        "setup_path": None,
+                        "trend_template": None,
+                        "weinstein": None,
+                        "fundamentals": None,
+                        "vcp": None,
+                        "pullback": None,
+                        "market_filter": dict(self.market_status),
+                        "live_monitor_created": False,
+                        "live_monitor_subscribed": False,
+                        "reason": "Historical OHLCV data is unavailable; the selected strategy cannot be re-evaluated.",
+                        "data_quality": _data_quality_from_frame(None),
+                    }
+                    self.results[symbol] = result
+                    self._record_card_order(symbol)
+                    monitor = _QuoteOnlyMonitor(symbol)
+
+                self.live_monitors[symbol] = monitor
+                self.longbridge.register_monitor(symbol, monitor)
+                current_result = self.results.get(symbol)
+                if current_result is not None:
+                    current_result["strategy"] = selected
+                    current_result["live_monitor_created"] = True
+
+            subscribe_error = None
+            if symbols:
+                try:
+                    self.longbridge.subscribe_many(symbols)
+                except Exception as exc:
+                    subscribe_error = str(exc)
+                    logger.warning(
+                        "STRATEGY_SWITCH_SUBSCRIPTION_RECONCILE_FAILED | strategy=%s | error=%s",
+                        selected, exc,
+                    )
+
+            active = set(getattr(self.longbridge, "_subscribed_symbols", set()))
+            for symbol in symbols:
+                current_result = self.results.get(symbol)
+                if current_result is None:
+                    continue
+                normalized = LongbridgeLiveProvider.normalize_symbol(symbol)
+                current_result["live_monitor_subscribed"] = normalized in active
+                if subscribe_error:
+                    current_result["live_monitor_error"] = subscribe_error
+
             return self.to_ui_cards(include_waiting=True)
 
     @staticmethod
@@ -819,6 +888,21 @@ class MinerviniScanner:
         result = self.results.get(canonical)
         if result is None:
             logger.warning("LIVE_ALERT_DROPPED_NO_SCAN_RESULT | symbol=%s | alert_type=%s", canonical, type(alert_or_result).__name__)
+            return
+        current_strategy = str(result.get("strategy", self.strategy)).upper()
+        event_strategy = (
+            str(alert_or_result.get("strategy")).upper()
+            if isinstance(alert_or_result, dict) and alert_or_result.get("strategy")
+            else None
+        )
+        is_entry_alert = hasattr(alert_or_result, "to_dict")
+        if current_strategy != self.strategy or (
+            event_strategy is not None and event_strategy != self.strategy
+        ) or (is_entry_alert and self.strategy != "MINERVINI"):
+            logger.warning(
+                "LIVE_ALERT_DROPPED_STALE_STRATEGY | symbol=%s | active=%s | card=%s | event=%s",
+                canonical, self.strategy, current_strategy, event_strategy,
+            )
             return
         logger.info("LIVE_ALERT_RECEIVED_BY_SCANNER | symbol=%s | alert_type=%s", canonical, type(alert_or_result).__name__)
         # Reaching this callback proves that a subscribed Longbridge quote
@@ -908,6 +992,7 @@ class MinerviniScanner:
             self.market_status["stale_sessions"] = self.index_df.attrs.get("stale_sessions", 0)
             if index_is_stale:
                 self.market_status["market_favorable"] = None
+                self.market_status["regime"] = "UNKNOWN"
                 reasons = list(self.market_status.get("reasons") or [])
                 reasons.append(
                     "market index candles are stale; regime is warning-only until fresh data arrives"
@@ -1025,6 +1110,7 @@ class MinerviniScanner:
                     self.refresh_market_filter()
                 else:
                     self.market_status["market_favorable"] = None
+                    self.market_status["regime"] = "UNKNOWN"
                     self.market_status["data_stale"] = True
                     reasons = list(self.market_status.get("reasons") or [])
                     reasons.append("market index refresh failed; using the last available snapshot")
@@ -1213,7 +1299,6 @@ class MinerviniScanner:
                         "هذه نتيجة سابقة محفوظة للرجوع فقط؛ تعذر تحديث البيانات "
                         "ولذلك لا تُعد مؤهلة حالياً."
                     ),
-                    "weinstein_gate_passed": False,
                     "weinstein_evaluated": False,
                     "weinstein_stage": "UNAVAILABLE",
                     "weinstein_label": "غير متاح — تعذر تحديث البيانات",
@@ -1427,7 +1512,6 @@ class MinerviniScanner:
             "setup_path": item.get("setup_path") if is_ready else None,
             "market_filter": dict(item.get("market_filter") or self.market_status),
             # Strategy-specific diagnostics are shown without cross-strategy gating.
-            "weinstein_gate_passed": bool(item.get("weinstein_gate_passed")) if item.get("strategy", self.strategy) == "WEINSTEIN" else None,
             "weinstein_evaluated": bool(weinstein.get("available")),
             "weinstein_stage": weinstein.get("stage", "UNAVAILABLE"),
             "weinstein_label": weinstein.get("label", "بيانات Weinstein غير متاحة"),

@@ -79,7 +79,6 @@ class ConfirmedSetupPersistenceTests(unittest.TestCase):
             "minervini_v2.scanner.evaluate_stock",
             return_value={
                 "stage": "FUNDAMENTALS_UNAVAILABLE",
-                "weinstein_gate_passed": True,
                 "trend_template": {"passed": True, "score": 7},
             },
         ):
@@ -101,13 +100,12 @@ class ConfirmedSetupPersistenceTests(unittest.TestCase):
         monitor.confirmed_setup = dict(self.confirmed)
         monitor.data_quality = {}
         monitor.strategy = "MINERVINI"
-        monitor.weinstein_gate_passed = True
+        monitor.minervini_enabled = True
         monitor.trend_template = {"passed": True, "score": 7}
         with patch(
             "minervini_v2.scanner.evaluate_stock",
             return_value={
                 "stage": "WAITING",
-                "weinstein_gate_passed": True,
                 "trend_template": {"passed": True, "score": 7},
                 "fundamentals": {"available": True, "passed": True},
             },
@@ -124,7 +122,7 @@ class ConfirmedSetupPersistenceTests(unittest.TestCase):
         self.assertNotIn("setup_path", result)
 
 
-    def test_live_update_keeps_gate_advanced_by_completed_daily_refresh(self):
+    def test_live_update_keeps_minervini_enabled_after_completed_daily_refresh(self):
         from types import SimpleNamespace
         from unittest.mock import patch
 
@@ -160,7 +158,7 @@ class ConfirmedSetupPersistenceTests(unittest.TestCase):
         monitor.fundamentals_future = None
         monitor.fundamentals_retry_after = 0.0
         monitor.fundamentals_error = None
-        monitor.weinstein_gate_passed = True
+        monitor.minervini_enabled = True
         monitor.trend_template = {"passed": True, "score": 7}
         monitor.entry_monitor = None
         monitor.entry_monitor_kwargs = None

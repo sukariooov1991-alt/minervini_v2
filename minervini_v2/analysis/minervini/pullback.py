@@ -10,7 +10,7 @@ from typing import Optional
 import numpy as np
 import pandas as pd
 
-from .ohlcv_validation import validate_daily_ohlcv
+from ..ohlcv_validation import validate_daily_ohlcv
 
 
 @dataclass

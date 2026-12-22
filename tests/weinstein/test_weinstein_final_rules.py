@@ -101,6 +101,10 @@ class WeinsteinFinalRuleTests(unittest.TestCase):
         )
         self.assertFalse(result["scores_are_probabilities"])
         self.assertFalse(result["thresholds_are_source_rules"])
+        for report in result["stage_results"].values():
+            if report["available"]:
+                self.assertEqual(report["maximum_score"], 100.0)
+                self.assertEqual(sum(report["condition_weights"].values()), 100)
         self.assertIn(
             result["classification_status"],
             {"CONFIRMED", "CONFLICTED", "PROVISIONAL", "UNAVAILABLE"},
@@ -115,6 +119,7 @@ class WeinsteinFinalRuleTests(unittest.TestCase):
         stage1 = result["stage_results"]["STAGE_1"]
         if stage1["available"]:
             self.assertNotIn("volume_drying_up", stage1["conditions"])
+            self.assertEqual(stage1["maximum_score"], 100.0)
             self.assertIn("volume_drying_up_observation_only", stage1["metrics"])
 
 

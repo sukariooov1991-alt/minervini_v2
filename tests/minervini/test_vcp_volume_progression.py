@@ -4,7 +4,7 @@ from unittest.mock import patch
 import numpy as np
 import pandas as pd
 
-from minervini_v2.analysis.vcp import analyze_vcp
+from minervini_v2.analysis.minervini.vcp import analyze_vcp
 
 
 class VCPVolumeProgressionTests(unittest.TestCase):
@@ -42,7 +42,7 @@ class VCPVolumeProgressionTests(unittest.TestCase):
 
     def test_final_contraction_volume_must_be_lower_than_first(self):
         with patch(
-            "minervini_v2.analysis.vcp._contraction_sequence",
+            "minervini_v2.analysis.minervini.vcp._contraction_sequence",
             return_value=self._contractions(900_000.0),
         ):
             result = analyze_vcp(self._frame())
@@ -52,7 +52,7 @@ class VCPVolumeProgressionTests(unittest.TestCase):
 
     def test_final_contraction_volume_below_first_and_baseline_passes(self):
         with patch(
-            "minervini_v2.analysis.vcp._contraction_sequence",
+            "minervini_v2.analysis.minervini.vcp._contraction_sequence",
             return_value=self._contractions(600_000.0),
         ):
             result = analyze_vcp(self._frame())
@@ -85,7 +85,7 @@ class VCPVolumeProgressionTests(unittest.TestCase):
             },
         ]
         with patch(
-            "minervini_v2.analysis.vcp._contraction_sequence",
+            "minervini_v2.analysis.minervini.vcp._contraction_sequence",
             return_value=contractions,
         ):
             result = analyze_vcp(self._frame())

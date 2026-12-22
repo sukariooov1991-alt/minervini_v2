@@ -3,8 +3,8 @@
 The 30-week simple moving average is the primary Weinstein reference.
 Numeric tolerances and score weights are implementation heuristics, not
 numeric thresholds stated by Weinstein. Scores are screening diagnostics,
-not probabilities. Only a confirmed Stage 2 opens Minervini's separate
-Trend Template gate.
+not probabilities. Weinstein is an independent strategy; no stage opens or
+blocks Minervini's separate Trend Template.
 """
 from __future__ import annotations
 
@@ -139,6 +139,8 @@ def _finish(
         "is_stage": bool(passed),
         "score": score,
         "threshold": threshold,
+        "condition_weights": dict(weights),
+        "maximum_score": round(sum(weights.values()), 2),
         "conditions": conditions,
         "metrics": metrics,
         "score_is_probability": False,

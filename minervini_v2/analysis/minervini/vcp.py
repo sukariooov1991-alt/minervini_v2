@@ -12,7 +12,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from .ohlcv_validation import validate_daily_ohlcv
+from ..ohlcv_validation import validate_daily_ohlcv
 
 
 VERSION = "6.1.0"

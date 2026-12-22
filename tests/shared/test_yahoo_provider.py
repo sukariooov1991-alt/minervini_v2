@@ -71,7 +71,7 @@ class YahooRepairRegressionTests(unittest.TestCase):
             result = fetch_yahoo_quarterly_fundamentals("EPS_ONLY_TEST")
 
         self.assertEqual(len(result), 5)
-        self.assertTrue(result["revenue"].isna().all())
+        self.assertEqual(set(result.columns), {"period", "eps", "reported_at"})
         self.assertTrue(result["reported_at"].notna().all())
         yahoo_provider._FUNDAMENTALS_CACHE.clear()
 

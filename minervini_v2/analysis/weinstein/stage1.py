@@ -90,7 +90,7 @@ def detect_weinstein_stage1(
         "preceding_price_decline": 15,
         "preceding_30_week_average_declining": 10,
         "sideways_base": 20,
-        "base_range_not_excessively_wide": 10,
+        "base_range_not_excessively_wide": 15,
         "30_week_average_flattening": 25,
         "price_near_30_week_average": 15,
     }

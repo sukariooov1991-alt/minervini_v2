@@ -10,7 +10,7 @@ from typing import Any
 import pandas as pd
 import numpy as np
 
-from .ohlcv_validation import validate_daily_ohlcv
+from ..ohlcv_validation import validate_daily_ohlcv
 
 
 def _prepare_trade_data(df: pd.DataFrame) -> pd.DataFrame:

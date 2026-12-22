@@ -15,7 +15,7 @@ import numpy as np
 import pandas as pd
 
 from minervini_v2.data.market_time import last_trading_day_of_week
-from .ohlcv_validation import validate_daily_ohlcv
+from ..ohlcv_validation import validate_daily_ohlcv
 
 
 @dataclass(frozen=True)
