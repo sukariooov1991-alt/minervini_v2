@@ -80,7 +80,7 @@ machine-readable cutoffs. Accordingly:
 - A best-fit stage with unmet required conditions is
   PROVISIONAL; it is display-only.
 - Insufficient/invalid weekly data produces UNAVAILABLE.
-- stage2_gate_passed is true only when stage == STAGE_2 and
+- stage2_confirmed is true only when stage == STAGE_2 and
   is_confirmed == true.
 
 ## References
