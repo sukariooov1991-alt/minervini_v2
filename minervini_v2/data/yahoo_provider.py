@@ -288,6 +288,55 @@ def fetch_yahoo_quarterly_fundamentals(symbol: str) -> pd.DataFrame:
         raise ValueError(f"Yahoo quarterly EPS/revenue rows are unusable for {symbol}")
     out["reported_at"] = pd.NaT
 
+    # Yahoo exposes a shorter quarterly history than annual history. Fetch
+    # annual statements separately so annual EPS is never guessed from too
+    # few quarterly rows.
+    try:
+        with _YAHOO_DOWNLOAD_SEMAPHORE:
+            _wait_for_yahoo_cooldown()
+            annual_statement = ticker.get_income_stmt(freq="yearly")
+        if isinstance(annual_statement, pd.DataFrame) and not annual_statement.empty:
+            annual_eps = _statement_row(
+                annual_statement, ("diluted eps", "basic eps", "normalized diluted eps")
+            )
+            annual_revenue = _statement_row(
+                annual_statement, ("total revenue", "operating revenue", "revenue")
+            )
+            if annual_eps is not None and annual_revenue is not None:
+                annual_periods = pd.DatetimeIndex(
+                    pd.to_datetime(annual_statement.columns, errors="coerce", utc=True)
+                ).tz_convert(None)
+                annual_data = pd.DataFrame({
+                    "period": annual_periods,
+                    "eps": annual_eps.to_numpy(),
+                    "revenue": annual_revenue.to_numpy(),
+                }).dropna().sort_values("period").reset_index(drop=True)
+                out.attrs["annual_data"] = annual_data
+    except Exception as exc:
+        logger.debug("Yahoo annual fundamentals unavailable | symbol=%s | error=%s", symbol, exc)
+
+    # Cash-flow support is optional quality evidence, never a required field.
+    try:
+        with _YAHOO_DOWNLOAD_SEMAPHORE:
+            _wait_for_yahoo_cooldown()
+            cashflow = ticker.get_cash_flow(freq="quarterly")
+        if isinstance(cashflow, pd.DataFrame) and not cashflow.empty:
+            operating_cash_flow = _statement_row(
+                cashflow,
+                ("operating cash flow", "cash flow from continuing operating activities"),
+            )
+            if operating_cash_flow is not None:
+                cash_periods = pd.DatetimeIndex(
+                    pd.to_datetime(cashflow.columns, errors="coerce", utc=True)
+                ).tz_convert(None)
+                cash = pd.DataFrame({
+                    "period": cash_periods,
+                    "operating_cash_flow": operating_cash_flow.to_numpy(),
+                }).dropna(subset=["period"]).drop_duplicates("period")
+                out = out.merge(cash, on="period", how="left", validate="one_to_one")
+    except Exception as exc:
+        logger.debug("Yahoo quarterly cash-flow quality data unavailable | symbol=%s | error=%s", symbol, exc)
+
     # Map actual release dates to fiscal quarters only when a unique match exists.
     try:
         for attempt in range(1, 3):
