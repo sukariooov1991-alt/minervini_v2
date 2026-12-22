@@ -16,6 +16,11 @@ class MinerviniFundamentalsTests(unittest.TestCase):
             "operating_income": [15, 15, 16, 16, 17, 18, 19, 20, 22, 24, 27, 31],
             "operating_cash_flow": [12, 12, 13, 13, 14, 15, 16, 17, 19, 21, 24, 28],
         })
+        self.data.attrs["annual_data"] = pd.DataFrame({
+            "period": pd.to_datetime(["2025-12-31", "2026-12-31", "2027-12-31"]),
+            "eps": [2.0, 3.0, 4.5],
+            "revenue": [400, 500, 650],
+        })
 
     def test_quarterly_eps_must_be_supported_by_revenue_and_annual_eps(self):
         result = evaluate_eps_growth(self.data, as_of_date="2027-06-30")
@@ -23,7 +28,7 @@ class MinerviniFundamentalsTests(unittest.TestCase):
         self.assertTrue(result["passed"])
         self.assertGreater(result["metrics"]["eps_yoy_growth_pct"], 20)
         self.assertGreater(result["metrics"]["revenue_yoy_growth_pct"], 0)
-        self.assertGreater(result["metrics"]["annual_ttm_eps_growth_pct"], 0)
+        self.assertGreater(result["metrics"]["annual_eps_growth_pct"], 0)
         self.assertTrue(result["conditions"]["quarterly_revenue_yoy_growth_supports_eps"])
 
     def test_eps_growth_without_sales_growth_fails(self):
@@ -39,10 +44,10 @@ class MinerviniFundamentalsTests(unittest.TestCase):
 
     def test_annual_eps_growth_is_required(self):
         data = self.data.copy()
-        data.loc[data.index[-4:], "eps"] = data.loc[data.index[-8:-4], "eps"].to_numpy() * 0.8
+        data.attrs["annual_data"] = pd.DataFrame({\n            "period": pd.to_datetime(["2025-12-31", "2026-12-31"]),\n            "eps": [3.0, 2.0],\n            "revenue": [400, 500],\n        })
         result = evaluate_eps_growth(data, as_of_date="2027-06-30")
         self.assertFalse(result["passed"])
-        self.assertFalse(result["conditions"]["annual_ttm_eps_growth_positive"])
+        self.assertFalse(result["conditions"]["annual_eps_growth_positive"])
 
     def test_acceleration_and_margin_diagnostics_are_exposed(self):
         result = evaluate_eps_growth(self.data, as_of_date="2027-06-30")
