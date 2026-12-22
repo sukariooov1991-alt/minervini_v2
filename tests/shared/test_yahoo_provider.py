@@ -33,14 +33,19 @@ class YahooRepairRegressionTests(unittest.TestCase):
             index=["Diluted EPS", "Total Revenue"],
             columns=periods,
         )
-        annual_statement = pd.DataFrame(\n            [[2.0, 3.0], [400, 500]],\n            index=["Diluted EPS", "Total Revenue"],\n            columns=pd.to_datetime(["2023-12-31", "2024-12-31"]),\n        )\n        earnings = pd.DataFrame(
+        annual_statement = pd.DataFrame(
+            [[2.0, 3.0], [400, 500]],
+            index=["Diluted EPS", "Total Revenue"],
+            columns=pd.to_datetime(["2023-12-31", "2024-12-31"]),
+        )
+        earnings = pd.DataFrame(
             {"epsActual": [1.0, 1.1, 1.0, 1.2, 1.5]},
             index=releases,
         )
 
         class FakeTicker:
             def get_income_stmt(self, freq="quarterly"):
-                return statement if freq == "quarterly" else pd.DataFrame()
+                return statement if freq == "quarterly" else annual_statement
 
             def get_earnings_history(self):
                 return earnings
@@ -73,7 +78,9 @@ class YahooRepairRegressionTests(unittest.TestCase):
         self.assertEqual(len(result), 5)
         self.assertTrue({"period", "eps", "revenue", "reported_at"}.issubset(result.columns))
         self.assertEqual(result["revenue"].tolist(), [100, 105, 110, 115, 130])
-        self.assertTrue(result["reported_at"].notna().all())\n        self.assertIn("annual_data", result.attrs)\n        self.assertEqual(len(result.attrs["annual_data"]), 2)
+        self.assertTrue(result["reported_at"].notna().all())
+        self.assertIn("annual_data", result.attrs)
+        self.assertEqual(len(result.attrs["annual_data"]), 2)
         yahoo_provider._FUNDAMENTALS_CACHE.clear()
 
     def test_yahoo_history_requests_repair_without_changing_raw_price_basis(self):
