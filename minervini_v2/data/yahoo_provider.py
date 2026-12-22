@@ -210,8 +210,16 @@ def get_cached_yahoo_quarterly_fundamentals(symbol: str) -> pd.DataFrame | None:
     return None
 
 
+def _statement_row(statement: pd.DataFrame, aliases: tuple[str, ...]) -> pd.Series | None:
+    rows = {str(label).strip().casefold(): label for label in statement.index}
+    label = next((rows[name] for name in aliases if name in rows), None)
+    if label is None:
+        return None
+    return pd.to_numeric(statement.loc[label], errors="coerce")
+
+
 def fetch_yahoo_quarterly_fundamentals(symbol: str) -> pd.DataFrame:
-    """Fetch only reported quarterly EPS and its actual release date."""
+    """Fetch quarterly EPS, revenue and profit data plus actual EPS release dates."""
     canonical = _yahoo_symbol(symbol)
     now = time.monotonic()
     with _FUNDAMENTALS_CACHE_LOCK:
@@ -222,7 +230,7 @@ def fetch_yahoo_quarterly_fundamentals(symbol: str) -> pd.DataFrame:
     try:
         import yfinance as yf
     except ImportError as exc:
-        raise ImportError("yfinance is required for Yahoo quarterly EPS data") from exc
+        raise ImportError("yfinance is required for Yahoo quarterly fundamentals") from exc
 
     ticker = None
     statement = None
@@ -254,28 +262,33 @@ def fetch_yahoo_quarterly_fundamentals(symbol: str) -> pd.DataFrame:
             else:
                 time.sleep(delay)
     if not isinstance(statement, pd.DataFrame) or statement.empty:
-        raise ValueError(f"Yahoo quarterly EPS fetch failed for {symbol} after retries: {last_error}")
-
-    rows = {str(label).strip().casefold(): label for label in statement.index}
-    eps_label = next(
-        (rows[name] for name in ("diluted eps", "basic eps", "normalized diluted eps") if name in rows),
-        None,
-    )
-    if eps_label is None:
-        raise ValueError(f"Yahoo quarterly statement is missing EPS for {symbol}")
+        raise ValueError(f"Yahoo quarterly fundamentals fetch failed for {symbol} after retries: {last_error}")
 
     periods = pd.DatetimeIndex(
         pd.to_datetime(statement.columns, errors="coerce", utc=True)
     ).tz_convert(None)
-    eps_values = pd.to_numeric(statement.loc[eps_label].to_numpy(), errors="coerce")
-    out = pd.DataFrame({"period": periods, "eps": eps_values})
-    out = out.dropna(subset=["period", "eps"]).sort_values("period").reset_index(drop=True)
+    rows = {
+        "eps": _statement_row(statement, ("diluted eps", "basic eps", "normalized diluted eps")),
+        "revenue": _statement_row(statement, ("total revenue", "operating revenue", "revenue")),
+        "net_income": _statement_row(statement, ("net income", "net income common stockholders")),
+        "gross_profit": _statement_row(statement, ("gross profit",)),
+        "operating_income": _statement_row(statement, ("operating income",)),
+    }
+    if rows["eps"] is None:
+        raise ValueError(f"Yahoo quarterly statement is missing EPS for {symbol}")
+    if rows["revenue"] is None:
+        raise ValueError(f"Yahoo quarterly statement is missing reported revenue for {symbol}")
+
+    out = pd.DataFrame({"period": periods})
+    for name, values in rows.items():
+        out[name] = values.to_numpy() if values is not None else float("nan")
+    out = out.dropna(subset=["period", "eps", "revenue"])
+    out = out.sort_values("period").drop_duplicates("period").reset_index(drop=True)
     if out.empty:
-        raise ValueError(f"Yahoo quarterly EPS rows are unusable for {symbol}")
+        raise ValueError(f"Yahoo quarterly EPS/revenue rows are unusable for {symbol}")
     out["reported_at"] = pd.NaT
 
-    # Only map a uniquely identifiable actual EPS release to each fiscal
-    # quarter. Never infer a release date from the quarter-end date.
+    # Map actual release dates to fiscal quarters only when a unique match exists.
     try:
         for attempt in range(1, 3):
             try:
@@ -293,9 +306,7 @@ def fetch_yahoo_quarterly_fundamentals(symbol: str) -> pd.DataFrame:
                             pd.to_datetime(earnings.index, errors="coerce", utc=True)
                         ).tz_convert(None).normalize()
                         actual = pd.to_numeric(earnings[actual_col], errors="coerce")
-                        valid_dates = sorted(set(
-                            dates[actual.notna().to_numpy() & ~dates.isna()]
-                        ))
+                        valid_dates = sorted(set(dates[actual.notna().to_numpy() & ~dates.isna()]))
                         used_dates = set()
                         for index, period_end in enumerate(out["period"]):
                             upper = (
@@ -313,18 +324,16 @@ def fetch_yahoo_quarterly_fundamentals(symbol: str) -> pd.DataFrame:
                                 used_dates.add(matches[0])
                 break
             except Exception as exc:
-                error_text = str(exc).lower()
-                is_auth = "401" in error_text or "unauthorized" in error_text or "invalid crumb" in error_text
-                is_rate = "429" in error_text or "too many requests" in error_text or "rate limited" in error_text
                 if attempt >= 2:
-                    logger.debug("Yahoo actual EPS release dates unavailable | symbol=%s | error=%s", symbol, exc)
+                    logger.debug("Yahoo EPS release dates unavailable | symbol=%s | error=%s", symbol, exc)
                     break
-                if is_auth or is_rate:
+                error_text = str(exc).lower()
+                if "401" in error_text or "429" in error_text or "too many requests" in error_text:
                     _extend_yahoo_cooldown(30)
                 else:
                     time.sleep(RETRY_DELAY_SECONDS)
     except Exception as exc:
-        logger.debug("Yahoo actual EPS release dates unavailable | symbol=%s | error=%s", symbol, exc)
+        logger.debug("Yahoo EPS release-date mapping failed | symbol=%s | error=%s", symbol, exc)
 
     with _FUNDAMENTALS_CACHE_LOCK:
         _FUNDAMENTALS_CACHE[canonical] = (now, out.copy())
