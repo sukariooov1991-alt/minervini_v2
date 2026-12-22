@@ -658,7 +658,7 @@ class GeminiVcpAuditTests(unittest.TestCase):
 class DashboardStage2LabelTests(unittest.TestCase):
     def test_dashboard_translates_the_two_first_current_trend_template_criteria(self):
         dashboard = (
-            Path(__file__).resolve().parents[1]
+            Path(__file__).resolve().parents[2]
             / "minervini_v2"
             / "web"
             / "index.html"

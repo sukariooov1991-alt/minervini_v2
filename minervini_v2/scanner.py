@@ -889,19 +889,20 @@ class MinerviniScanner:
         if result is None:
             logger.warning("LIVE_ALERT_DROPPED_NO_SCAN_RESULT | symbol=%s | alert_type=%s", canonical, type(alert_or_result).__name__)
             return
-        current_strategy = str(result.get("strategy", self.strategy)).upper()
+        active_strategy = str(getattr(self, "strategy", "MINERVINI")).upper()
+        current_strategy = str(result.get("strategy", active_strategy)).upper()
         event_strategy = (
             str(alert_or_result.get("strategy")).upper()
             if isinstance(alert_or_result, dict) and alert_or_result.get("strategy")
             else None
         )
         is_entry_alert = hasattr(alert_or_result, "to_dict")
-        if current_strategy != self.strategy or (
-            event_strategy is not None and event_strategy != self.strategy
-        ) or (is_entry_alert and self.strategy != "MINERVINI"):
+        if current_strategy != active_strategy or (
+            event_strategy is not None and event_strategy != active_strategy
+        ) or (is_entry_alert and active_strategy != "MINERVINI"):
             logger.warning(
                 "LIVE_ALERT_DROPPED_STALE_STRATEGY | symbol=%s | active=%s | card=%s | event=%s",
-                canonical, self.strategy, current_strategy, event_strategy,
+                canonical, active_strategy, current_strategy, event_strategy,
             )
             return
         logger.info("LIVE_ALERT_RECEIVED_BY_SCANNER | symbol=%s | alert_type=%s", canonical, type(alert_or_result).__name__)
