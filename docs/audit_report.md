@@ -2,7 +2,7 @@
 
 ## Scope
 
-This report records the strategy and architecture review performed against the user-provided `Stock Stage System 1.4.0` and Weinstein reference packages, the current Python modules, dashboard card logic, persistence/strategy switching, Yahoo EPS retrieval, Longbridge quote routing, and the regression suite.
+Minervini V2 is the authoritative base for its existing Trend Template, VCP, Pullback, card visibility and entry-monitor behavior. Stock Stage System 1.4.0 is used only as a source for selected additions (especially Weinstein Stage 1–4 and EPS data handling), not as a replacement engine. This report records the comparison with those packages and the current Python modules, dashboard card logic, persistence/strategy switching, Yahoo EPS retrieval, Longbridge quote routing, and regression suite.
 
 ## Strategy boundaries
 
@@ -11,6 +11,8 @@ This report records the strategy and architecture review performed against the u
 - Seven mandatory Trend Template checks only; no eighth Relative Strength rule.
 - Latest actual quarterly EPS growth versus the same fiscal quarter one year earlier is the only fundamentals gate.
 - A confirmed VCP OR a confirmed Pullback path is sufficient after Trend Template and EPS qualification.
+- Existing V2 VCP and five-condition Pullback implementations are preserved; the Stock Stage 1.4 prior-breakout retest helper is not substituted.
+- Cards remain visible when any individual filter fails; the card reports the failed/waiting/confirmed status rather than hiding the symbol.
 - VCP, Pullback, trade planning, and live entry alerts are in `analysis/minervini/`.
 - The EPS provider now retrieves only quarterly EPS and actual earnings-release dates; revenue and analyst-estimate tables are not qualification inputs.
 

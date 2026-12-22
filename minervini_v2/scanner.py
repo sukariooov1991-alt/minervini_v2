@@ -543,13 +543,10 @@ class _WaitingCandidateMonitor:
             trend_template_high = float(price)
             trend_template_low = float(price)
             include_current_range = False
-        # Do not run Minervini's daily Trend Template outside Weinstein
-        # in Minervini mode, independent of Weinstein
-        # used by the historical pipeline.
-        # The monitor owns the latest completed-daily gate state. A daily
-        # refresh can refresh Minervini qualification before the previous scanner
-        # snapshot is replaced; reusing a stale cross-strategy snapshot here would
-        # overwrite the refreshed gate and keep Minervini recalculation disabled.
+        # Recalculate Minervini's price-dependent Trend Template only when
+        # Minervini is selected. Weinstein cards never run this filter.
+        # The monitor owns the latest completed-daily Minervini state; do not
+        # reuse an older strategy snapshot after a daily refresh.
         if self.minervini_enabled:
             try:
                 self.trend_template = check_trend_template(

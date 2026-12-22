@@ -142,6 +142,8 @@ def _finish(
         "condition_weights": dict(weights),
         "maximum_score": round(sum(weights.values()), 2),
         "conditions": conditions,
+        "required_conditions": list(required_conditions),
+        "supporting_conditions": [key for key in conditions if key not in required_conditions],
         "metrics": metrics,
         "score_is_probability": False,
         "threshold_is_source_rule": False,

@@ -1,12 +1,12 @@
 # Strategy-to-code map
 
-The dashboard exposes two independent selectable strategies. Changing the selection triggers a new backend analysis for every currently displayed symbol; results, card snapshots, dismissals and monitor state are scoped to the selected strategy.
+The dashboard exposes two independent selectable strategies. Minervini V2 remains the authoritative base for its existing Trend Template, VCP, Pullback, card visibility and entry-monitor behavior. Stock Stage System 1.4.0 is used only as a source for selected additions (especially Weinstein Stage 1–4 and EPS data handling), not as a replacement for the V2 setup engine. Changing the selection triggers a new backend analysis for every currently displayed symbol; results, card snapshots, dismissals and monitor state are scoped to the selected strategy.
 
 ## Minervini
 
 1. Trend Template: the project's seven mandatory conditions only. Relative Strength is deliberately excluded.
 2. Quarterly EPS growth: the latest actual reported quarter is compared with the same fiscal quarter one year earlier. EPS is the only fundamentals qualification condition; revenue/sales growth is not a gate and is no longer fetched for this evaluator.
-3. VCP and Pullback are independent setup paths. Either confirmed path is sufficient.
+3. VCP and Pullback are the existing V2 setup paths and remain independent. Either confirmed path is sufficient. The V2 five-condition Pullback filter is preserved; the Stock Stage 1.4 prior-breakout pivot-retest helper is not substituted for it.
 4. Entry/stop/target previews are calculated only for a confirmed setup and a valid plan. Longbridge updates quotes and recalculates price-dependent entry models; it does not submit orders.
 
 ## Weinstein
@@ -23,6 +23,10 @@ Both strategies display the same general-market state based on S&P 500 daily his
 - **UNKNOWN** — insufficient, invalid or stale market data.
 
 A distribution day requires at least a 0.2% index decline on higher volume. It expires after a 5% rally from its close or after 25 sessions. Breadth is supporting context only. Market state is contextual and warning-only; it does not silently qualify or disqualify a stock.
+
+## Card visibility
+
+A stock card remains visible when Trend Template, EPS, VCP or Pullback fails. Failed, waiting, provisional, unavailable and confirmed checks are shown as statuses on the selected strategy's card; a failed setup filter does not silently remove the symbol.
 
 ## Explicit exclusions
 
