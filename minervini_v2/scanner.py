@@ -85,10 +85,6 @@ def _card_status_label(
     if is_ready:
         return "جاهز للمراقبة — دون سعر حي"
     if stage.startswith("WEINSTEIN_STAGE_"):
-        return f"تشخيص Weinstein: {stage.replace('WEINSTEIN_', '').replace('_', ' ')}"
-    if stage == "WEINSTEIN_UNAVAILABLE":
-        return "بيانات Weinstein غير متاحة"
-    if stage.startswith("WEINSTEIN_STAGE_"):
         return f"تشخيص Weinstein — {stage.replace('WEINSTEIN_STAGE_', 'المرحلة ')}"
     if stage == "WEINSTEIN_UNAVAILABLE":
         return "بيانات Weinstein غير متاحة"
@@ -206,6 +202,8 @@ def _restore_confirmed_setup_for_monitoring(
     levels remain monitored until an upstream gate fails for a real reason or
     the live plan reports invalidation.
     """
+    if str(result.get("strategy") or "MINERVINI").upper() == "WEINSTEIN":
+        return False
     if not confirmed_setup:
         return False
 
@@ -289,7 +287,7 @@ class _WaitingCandidateMonitor:
         self.fundamentals_retry_after = 0.0
         self.fundamentals_error = None
         initial_trend = initial_result.get("trend_template")
-        self.strategy = str(initial_result.get("strategy") or scanner.strategy).upper()
+        self.strategy = str(initial_result.get("strategy") or getattr(scanner, "strategy", "MINERVINI")).upper()
         self.weinstein_gate_passed = self.strategy == "MINERVINI" or bool(initial_result.get("weinstein_gate_passed"))
         self.trend_template = dict(initial_trend) if initial_trend is not None else None
         if self.trend_template is None and self.weinstein_gate_passed:
@@ -344,7 +342,8 @@ class _WaitingCandidateMonitor:
         return True
 
     def _refresh_daily_qualification(self) -> None:
-        """Refresh daily stages only when a new completed daily base is available."""
+        """Refresh the selected strategy only when a new completed daily base is available."""
+        self.strategy = str(getattr(self, "strategy", getattr(self.scanner, "strategy", "MINERVINI"))).upper()
         try:
             daily_result = evaluate_stock(
                 symbol=self.symbol,
@@ -356,7 +355,7 @@ class _WaitingCandidateMonitor:
                 quarterly_fundamentals=self.quarterly_fundamentals,
                 allow_fundamentals_fetch=False,
                 strategy=self.strategy,
-                market_context_override=self.scanner.market_status,
+                market_context_override=getattr(self.scanner, "market_status", None),
             )
             refreshed_setup = self._confirmed_setup_snapshot(daily_result)
             previous_setup = self.confirmed_setup
@@ -439,6 +438,7 @@ class _WaitingCandidateMonitor:
         open_price: Optional[float] = None,
         **kwargs,
     ):
+        self.strategy = str(getattr(self, "strategy", getattr(self.scanner, "strategy", "MINERVINI"))).upper()
         values = [price, high, low, volume]
         if open_price is not None:
             values.append(open_price)
@@ -643,7 +643,7 @@ class _WaitingCandidateMonitor:
         )
         if previous_result.get("live_monitor_error"):
             result["live_monitor_error"] = previous_result["live_monitor_error"]
-        if self.strategy != self.scanner.strategy:
+        if self.strategy != getattr(self.scanner, "strategy", self.strategy):
             # A quote callback from the strategy that was just deselected must
             # never overwrite the newly selected strategy's result snapshot.
             return {
