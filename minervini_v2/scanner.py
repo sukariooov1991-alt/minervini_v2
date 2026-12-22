@@ -569,11 +569,11 @@ class _WaitingCandidateMonitor:
                 "passed": False,
                 "score": None,
                 "total_criteria": 7,
-                "status": "SKIPPED_WEINSTEIN_GATE",
+                "status": "NOT_APPLICABLE_WEINSTEIN_STRATEGY",
                 "criteria": {},
                 "conditions": {},
                 "metrics": {},
-                "reason": "لم يتأكد Weinstein Stage 2؛ لم يتم تشغيل Trend Template.",
+                "reason": "Trend Template لا ينتمي إلى الاستراتيجية المختارة (Weinstein).",
                 "qualification_role": "not_reached",
             }
 
