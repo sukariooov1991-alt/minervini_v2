@@ -90,6 +90,7 @@ def evaluate_stock(
     quarterly_fundamentals: Optional[pd.DataFrame] = None,
     allow_fundamentals_fetch: bool = True,
     strategy: str = "MINERVINI",
+    market_context_override: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     """Evaluate one explicitly selected strategy; market context is shared."""
     strategy = str(strategy or "MINERVINI").strip().upper()
@@ -138,7 +139,7 @@ def evaluate_stock(
         result["reason"] = weinstein.get("reason") or weinstein.get("label")
         result["diagnostic_only"] = not bool(weinstein.get("is_confirmed"))
         try:
-            result["market_filter"] = check_market_regime(index_df, breadth_pct=breadth_pct)
+            result["market_filter"] = dict(market_context_override) if market_context_override is not None else check_market_regime(index_df, breadth_pct=breadth_pct)
         except Exception as exc:
             logger.exception("MARKET_CONTEXT_DIAGNOSTIC_FAILED | symbol=%s", symbol)
             result["market_filter"] = {
@@ -350,7 +351,7 @@ def evaluate_stock(
     # The general market filter remains contextual and warning-only; it is
     # not inserted as a stock qualification stage.
     try:
-        market = check_market_regime(index_df, breadth_pct=breadth_pct)
+        market = dict(market_context_override) if market_context_override is not None else check_market_regime(index_df, breadth_pct=breadth_pct)
     except Exception as exc:
         # Market context is warning-only; an index/breadth error cannot revoke
         # an otherwise confirmed VCP or Pullback setup.
