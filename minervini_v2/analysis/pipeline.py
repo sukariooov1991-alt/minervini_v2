@@ -13,7 +13,7 @@ from .pullback import detect_pullback, pullback_path_passed
 from .market_filter import check_market_regime
 from .entry_alerts import LiveEntryAlertMonitor, calculate_entry_alert
 from .weinstein import analyze_weinstein_stages
-from .fundamentals import evaluate_fundamentals
+from .fundamentals import evaluate_eps_growth
 from minervini_v2.data.yahoo_provider import fetch_yahoo_quarterly_fundamentals
 
 logger = logging.getLogger("minervini_v2.scanner")
@@ -200,7 +200,7 @@ def evaluate_stock(
                         "a background refresh is required."
                     )
                 quarterly = fetch_yahoo_quarterly_fundamentals(symbol)
-            fundamentals = evaluate_fundamentals(quarterly, require_sales_growth=False)
+            fundamentals = evaluate_eps_growth(quarterly)
         except Exception as exc:
             logger.warning("FUNDAMENTALS_UNAVAILABLE | symbol=%s | error=%s", symbol, exc)
             fundamentals = {
