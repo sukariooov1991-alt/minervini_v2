@@ -117,7 +117,7 @@ class IndependentStrategyPipelineTests(unittest.TestCase):
             self.assertEqual(scanner._dismissed_symbols, set())
             evaluate_mock.assert_called_once_with("TEST", scanner._stock_data["TEST"])
             self.assertIs(scanner.live_monitors["TEST"], new_monitor)
-            self.assertIs(scanner.longbridge._monitors["TEST"], new_monitor)
+            self.assertIs(scanner.longbridge.get_monitor("TEST"), new_monitor)
             self.assertEqual(scanner.results["TEST"]["strategy"], "WEINSTEIN")
             self.assertNotIn("weinstein_gate_passed", scanner.results["TEST"])
             self.assertTrue(scanner.results["TEST"]["live_monitor_subscribed"])
