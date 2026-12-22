@@ -140,7 +140,7 @@ def analyze_weinstein_stages(
                 "Stage 2 fits the available data, but the 30-week average "
                 "slope remains inside the Stage 1/Stage 3 flat zone while "
                 "one of those stage detectors is unavailable. More weekly "
-                "history is required before opening the Stage 2 gate."
+                "history is required before confirming a Stage 2 diagnosis."
             )
         else:
             confirmed = True
@@ -149,7 +149,7 @@ def analyze_weinstein_stages(
     elif len(candidates) > 1:
         # Do not arbitrarily choose between multiple fully qualifying stages.
         # Keep a provisional best-fit label for display, but explicitly surface
-        # the conflict and prohibit qualification-gate advancement.
+        # the conflict and prevent a unique confirmed diagnosis.
         label = top_name or "UNAVAILABLE"
         confirmed = False
         classification_status = "CONFLICTED"
@@ -166,7 +166,7 @@ def analyze_weinstein_stages(
         )
     else:
         # Best-fit stage is a diagnostic hint, not an assertion that the stock
-        # has entered that stage. It never qualifies the stock for Stage 2.
+        # has entered that stage. It remains provisional and is not reported as a confirmed Stage 2.
         label = top_name
         confirmed = False
         classification_status = "PROVISIONAL"
@@ -217,11 +217,10 @@ def analyze_weinstein_stages(
         "stage_results": reports,
         "scores_are_probabilities": False,
         "thresholds_are_source_rules": False,
-        "qualification_role": "qualification_gate",
-        "stage2_gate_passed": label == "STAGE_2" and confirmed,
+        "qualification_role": "strategy_diagnosis",
+        "stage2_confirmed": label == "STAGE_2" and confirmed,
         "reason": (
-            "Weinstein Stage 2 is uniquely confirmed; the stock may advance "
-            "to Minervini Trend Template."
+            "Weinstein Stage 2 is uniquely confirmed."
             if label == "STAGE_2" and confirmed else diagnosis_reason
         ),
     }
