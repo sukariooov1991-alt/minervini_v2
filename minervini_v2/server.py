@@ -875,6 +875,9 @@ def create_handler(state: ScannerAppState) -> Callable[..., SimpleHTTPRequestHan
                     if strategy not in {"MINERVINI", "WEINSTEIN"}:
                         self._send_json({"error": "الاستراتيجية يجب أن تكون MINERVINI أو WEINSTEIN."}, status=400)
                         return
+                    if strategy != state.scanner.strategy:
+                        for symbol in set(state.scanner._card_order) | set(state.scanner.results):
+                            state.invalidate_symbol_services(symbol)
                     cards = state.scanner.set_strategy(strategy)
                     state._publish_all_symbol_updates()
                     self._send_json({
@@ -903,6 +906,8 @@ def create_handler(state: ScannerAppState) -> Callable[..., SimpleHTTPRequestHan
                         self._send_json({"error": "الاستراتيجية غير صالحة."}, status=400)
                         return
                     if requested_strategy != state.scanner.strategy:
+                        for existing_symbol in set(state.scanner._card_order) | set(state.scanner.results):
+                            state.invalidate_symbol_services(existing_symbol)
                         state.scanner.set_strategy(requested_strategy)
                     canonical = state.scanner._canonical_symbol(symbol)
                     service_generation = state.begin_symbol_analysis(canonical)
